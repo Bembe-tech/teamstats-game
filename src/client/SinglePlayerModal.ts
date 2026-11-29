@@ -13,6 +13,7 @@ import {
   maps,
   UnitType,
 } from "../core/game/Game";
+import { tspMapValue } from "../core/game/TspMaps";
 import { UserSettings } from "../core/game/UserSettings";
 import {
   MAX_NATIONS,
@@ -49,6 +50,7 @@ import {
 } from "./utilities/GameConfigHelpers";
 
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
+import { loadTspMaps } from "./TspMapsClient";
 
 /**
  * Ceiling on how long a Start Game click will wait for the player's name and
@@ -777,7 +779,22 @@ export class SinglePlayerModal extends BaseModal {
     this.overtimeStartMinutes = DEFAULT_OPTIONS.overtimeStartMinutes;
   }
 
-  protected onOpen(): void {
+  protected onOpen(args?: Record<string, unknown>): void {
+    // "Play this map" from the teamstats.pro Map Gallery / Map Creator: #modal=single-player&map=tsp:<gallery id>
+    const wanted =
+      typeof args?.map === "string"
+        ? /^tsp:([A-Za-z0-9_-]{4,20})(?::\d+)?$/.exec(args.map)
+        : null;
+    if (wanted) {
+      void loadTspMaps().then((list) => {
+        const item = list.items.find((m) => m.id === wanted[1]);
+        if (item) this.handleMapSelection(tspMapValue(item.id, item.v));
+        else
+          void showInGameAlert(
+            "This TeamStats map is not public yet (or still being prepared). Try again in a minute.",
+          );
+      });
+    }
     void this.loadNationCount();
     // Spend the cosmetics round trip while the player is picking a map, not
     // after they commit. startGame() still resolves cosmetics properly; this
