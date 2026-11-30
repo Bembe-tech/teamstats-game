@@ -7,6 +7,7 @@ import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import {
   Difficulty,
   Game,
+  GameMode,
   GameType,
   Gold,
   Player,
@@ -275,7 +276,19 @@ export class Config {
     private _isReplay: boolean,
     public readonly listed: boolean = false,
     private _spectator: boolean = false,
-  ) {}
+  ) {
+    // TeamStats.Pro Boss Mode: always two teams (boss vs everyone else) and
+    // teammates can send each other troops and gold
+    if (_gameConfig.bossMode) {
+      this._gameConfig = {
+        ..._gameConfig,
+        gameMode: GameMode.Team,
+        playerTeams: 2,
+        donateGold: true,
+        donateTroops: true,
+      };
+    }
+  }
 
   isReplay(): boolean {
     return this._isReplay;
@@ -410,6 +423,8 @@ export class Config {
     return this._gameConfig.disableNavMesh ?? false;
   }
   disableAlliances(): boolean {
+    // TeamStats.Pro Boss Mode: two fixed sides, no alliances
+    if (this.bossMode()) return true;
     // customAllianceDuration === 0 disables alliances (the "custom alliances"
     // control at 0). The legacy boolean is still honored for older configs.
     return (
@@ -470,6 +485,23 @@ export class Config {
   }
   homeEconomy(): boolean {
     return this._gameConfig.homeEconomy ?? false;
+  }
+  /** TeamStats.Pro Boss Mode (game/BossMode.ts). */
+  bossMode(): boolean {
+    return this._gameConfig.bossMode ?? false;
+  }
+  /**
+   * Self Economy rules for this player: everyone with the Self Economy mode,
+   * only the boss in Boss Mode.
+   */
+  selfEconomy(player: Player | PlayerView): boolean {
+    return this.homeEconomy() || (this.bossMode() && player.bossPower() > 0);
+  }
+  /** Boss Mode: the boss's multiplier on troop cap, growth and gold (1 for everyone else). */
+  bossMultiplier(player: Player | PlayerView): number {
+    if (!this.bossMode()) return 1;
+    const p = player.bossPower();
+    return p > 0 ? p / 100 : 1;
   }
   fogOfWar(): boolean {
     return this._gameConfig.fogOfWar ?? false;
@@ -552,7 +584,7 @@ export class Config {
     player: Player | PlayerView,
   ): Gold {
     // TeamStats.Pro Self Economy: every stop pays a flat 35k
-    if (this.homeEconomy()) {
+    if (this.selfEconomy(player)) {
       return toInt(35_000 * this.goldMultiplierFor(player));
     }
     // No penalty for the first 10 cities.
@@ -800,7 +832,7 @@ export class Config {
     if (hc?.goldMultiplier && player.isLobbyCreator()) {
       return hc.goldMultiplier;
     }
-    return base;
+    return base * this.bossMultiplier(player);
   }
 
   public conquerGoldAmount(captured: Player): Gold {
@@ -1093,6 +1125,10 @@ export class Config {
   }
 
   maxTroops(player: Player | PlayerView): number {
+    return this.maxTroopsBase(player) * this.bossMultiplier(player);
+  }
+
+  private maxTroopsBase(player: Player | PlayerView): number {
     const maxTroops =
       player.type() === PlayerType.Human && this.hasInfiniteTroopsFor(player)
         ? 1_000_000_000
@@ -1147,6 +1183,8 @@ export class Config {
     if (player.type() === PlayerType.Bot) {
       toAdd *= 0.5;
     }
+    // Boss Mode: the boss grows faster too
+    toAdd *= this.bossMultiplier(player);
 
     if (player.type() === PlayerType.Nation) {
       switch (this._gameConfig.difficulty) {

@@ -69,6 +69,11 @@ export class ControlPanel extends LitElement implements Controller {
   private _troopPercent = 70;
   @state()
   private _goldRate: bigint = 0n;
+  // Boss Mode: the boss's power in percent (0 = no boss mode) and whether it is me
+  @state()
+  private _bossPower = 0;
+  @state()
+  private _iAmBoss = false;
   private _troopPercentDragging = false;
   private _troopPercentSentAt = -1;
 
@@ -156,6 +161,11 @@ export class ControlPanel extends LitElement implements Controller {
       .reduce((a, b) => a + b, 0);
     this.troopRate = config.troopIncreaseRate(player) * 10;
     this._taw = config.troopsAndWorkers();
+    if (config.bossMode() && this.game.ticks() % 10 === 0) {
+      const boss = this.game.players().find((p) => p.bossPower() > 0);
+      this._bossPower = boss?.bossPower() ?? 0;
+      this._iAmBoss = boss === player;
+    }
     if (this._taw) {
       this._workers = player.workers();
       this._goldRate = config.goldAdditionRate(player) * 10n;
@@ -435,6 +445,27 @@ export class ControlPanel extends LitElement implements Controller {
     `;
   }
 
+  // Boss Mode: the boss's current power (grows while it is losing, shrinks
+  // while it is winning)
+  private renderBossRow(mobile: boolean) {
+    if (this._bossPower <= 0) return html``;
+    return html`<div
+      class="mt-1 font-bold text-red-400 tabular-nums ${mobile
+        ? "text-xs"
+        : "text-sm"}"
+      translate="no"
+      title=${translateText("control_panel.boss_power_hint")}
+    >
+      👹
+      ${translateText(
+        this._iAmBoss
+          ? "control_panel.boss_power_me"
+          : "control_panel.boss_power",
+        { power: this._bossPower },
+      )}
+    </div>`;
+  }
+
   private workersBarPercent(green: number, orange: number): number {
     if (!this._taw) return 0;
     const base = Math.max(this._maxTroops, 1);
@@ -688,7 +719,7 @@ export class ControlPanel extends LitElement implements Controller {
           class="flex-1 h-1.5 accent-aquarius cursor-pointer"
         />
       </div>
-      ${this.renderTroopRatioRow(false)}
+      ${this.renderTroopRatioRow(false)} ${this.renderBossRow(false)}
     `;
   }
 
@@ -756,7 +787,7 @@ export class ControlPanel extends LitElement implements Controller {
           />
         </div>
       </div>
-      ${this.renderTroopRatioRow(true)}
+      ${this.renderTroopRatioRow(true)} ${this.renderBossRow(true)}
     `;
   }
 

@@ -1,3 +1,4 @@
+import { bossSpawnRadius } from "../game/BossMode";
 import {
   Execution,
   Game,
@@ -125,9 +126,31 @@ export class SpawnExecution implements Execution {
     return true;
   }
 
+  /** Boss Mode: the boss's spawn radius, else 0 (normal spawn). */
+  private bossRadius(): number {
+    if (this.mg.bossID() !== this.playerInfo.id) return 0;
+    return bossSpawnRadius(this.mg.bossChallengers());
+  }
+
+  /**
+   * Boss Mode: the big region may run into water or other players; it is
+   * enough that the center is free land and most of the region is usable.
+   */
+  private bossSpawnTiles(center: TileRef, radius: number): TileRef[] | null {
+    if (!this.mg.isLand(center) || this.mg.hasOwner(center)) return null;
+    const tiles = getSpawnTiles(this.mg, center, false, radius);
+    // A disc of this radius has about pi * r^2 tiles
+    const disc = Math.floor((314 * radius * radius) / 100);
+    return tiles.length * 100 >= disc * 55 ? tiles : null;
+  }
+
   private getSpawn(center?: TileRef): Spawn | undefined {
+    const bossRadius = this.bossRadius();
     if (center !== undefined) {
-      const tiles = getSpawnTiles(this.mg, center, false);
+      const tiles =
+        bossRadius > 0
+          ? getSpawnTiles(this.mg, center, false, bossRadius)
+          : getSpawnTiles(this.mg, center, false);
 
       if (!tiles.length) {
         return;
@@ -186,7 +209,10 @@ export class SpawnExecution implements Execution {
         }
       }
 
-      const tiles = getSpawnTiles(this.mg, center, true);
+      const tiles =
+        bossRadius > 0
+          ? this.bossSpawnTiles(center, bossRadius)
+          : getSpawnTiles(this.mg, center, true);
       if (!tiles) {
         // if some of the spawn tile is outside of the land, we want to find another spawn tile
         continue;

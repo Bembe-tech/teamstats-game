@@ -115,7 +115,7 @@ export class PortExecution implements Execution {
       .filter(
         (p) =>
           // TeamStats.Pro Self Economy: a player's own ports trade with each other
-          (p === this.port!.owner() && this.mg.config().homeEconomy()) ||
+          (p === this.port!.owner() && this.mg.config().selfEconomy(p)) ||
           (p !== this.port!.owner() && p.canTrade(this.port!.owner())),
       )
       .flatMap((p) => p.units(UnitType.Port))

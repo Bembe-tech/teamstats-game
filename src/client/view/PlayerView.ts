@@ -87,6 +87,7 @@ function stateFromUpdate(pu: PlayerUpdate): PlayerState {
     crownTicks: pu.crownTicks ?? 0,
     throne: pu.throne ?? null,
     workforce: pu.workforce ?? null,
+    bossPower: pu.bossPower ?? 0,
     delayedOrders: pu.delayedOrders ?? [],
     loopUses: pu.loopUses ?? 0,
     lastParadox: pu.lastParadox ?? null,
@@ -570,6 +571,11 @@ export class PlayerView {
 
   throneGarrison(): number {
     return this.state.throne?.garrison ?? 0;
+  }
+
+  /** Boss Mode: boss power in percent, 0 = not the boss. */
+  bossPower(): number {
+    return this.state.bossPower ?? 0;
   }
 
   /** Troops and Workers mode: workers (refreshed every second). */

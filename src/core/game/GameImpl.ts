@@ -9,6 +9,7 @@ import { ATTACK_INDEX_SENT } from "../StatsSchemas";
 import { simpleHash } from "../Util";
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
+import { bossBasePower, challengerWeight } from "./BossMode";
 import {
   Alliance,
   AllianceRequest,
@@ -121,6 +122,9 @@ export class GameImpl implements Game {
   private _teamGameSpawnAreas: TeamGameSpawnAreas | undefined;
   /** Tiles from nuke blast radii this tick, drained by the renderer. */
   private _nukeImpactQueue: TileRef[] = [];
+  // TeamStats.Pro Boss Mode (game/BossMode.ts)
+  private _bossID: PlayerID | null = null;
+  private _bossChallengers = 0;
 
   constructor(
     private _humans: PlayerInfo[],
@@ -146,6 +150,7 @@ export class GameImpl implements Game {
     this._sharedWaterCache = new SharedWaterCache(this);
     if (_config.timeWarp()) this._chronoLog = new ChronoLog();
 
+    if (_config.bossMode()) this.pickBoss();
     if (_config.gameConfig().gameMode === GameMode.Team) {
       this.populateTeams();
     }
@@ -156,7 +161,38 @@ export class GameImpl implements Game {
     );
   }
 
+  /**
+   * Boss Mode: the lobby host is the boss (a nation flagged as lobby creator
+   * in simulations, else the first human); every other human and nation is a
+   * challenger.
+   */
+  private pickBoss() {
+    const all = [...this._humans, ...this._nations.map((n) => n.playerInfo)];
+    const boss =
+      all.find((p) => p.isLobbyCreator && p.playerType !== PlayerType.Bot) ??
+      this._humans[0] ??
+      null;
+    if (boss === null) return;
+    this._bossID = boss.id;
+    const difficulty = this._config.gameConfig().difficulty;
+    this._bossChallengers = all
+      .filter((p) => p !== boss)
+      .reduce((s, p) => s + challengerWeight(p.playerType, difficulty), 0);
+  }
+
+  bossID(): PlayerID | null {
+    return this._bossID;
+  }
+
+  bossChallengers(): number {
+    return this._bossChallengers;
+  }
+
   private populateTeams() {
+    if (this._config.bossMode()) {
+      this.playerTeams = [ColoredTeams.Red, ColoredTeams.Blue];
+      return;
+    }
     const totalPlayers = this._humans.length + this._nations.length;
     this.playerTeams = resolveTeamsList(
       this._config.playerTeams(),
@@ -176,6 +212,20 @@ export class GameImpl implements Game {
       this._nations.forEach((n) =>
         this.addPlayer(n.playerInfo, ColoredTeams.Nations),
       );
+      return;
+    }
+
+    // Boss Mode: the boss alone on Red, everyone else on Blue
+    if (this._config.bossMode()) {
+      for (const p of [
+        ...this._humans,
+        ...this._nations.map((n) => n.playerInfo),
+      ]) {
+        this.addPlayer(
+          p,
+          p.id === this._bossID ? ColoredTeams.Red : ColoredTeams.Blue,
+        );
+      }
       return;
     }
 
@@ -693,6 +743,9 @@ export class GameImpl implements Game {
       this.config().startManpower(playerInfo),
       team ?? this.maybeAssignTeam(playerInfo),
     );
+    if (playerInfo.id === this._bossID) {
+      player.setBossPower(bossBasePower(this._bossChallengers));
+    }
     this._playersBySmallID.push(player);
     this.nextPlayerID++;
     this._players.set(playerInfo.id, player);

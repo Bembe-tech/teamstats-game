@@ -661,6 +661,9 @@ export interface Player {
   throne(): ThroneView | null;
   setThrone(view: ThroneView | null): void;
   throneGarrison(): number;
+  // TeamStats.Pro Boss Mode: boss power in percent (0 = not the boss, game/BossMode.ts)
+  bossPower(): number;
+  setBossPower(percent: number): void;
   // TeamStats.Pro Troops and Workers: workers make gold, troops fight (game/Workforce.ts)
   workers(): number;
   addWorkers(toAdd: number): void;
@@ -859,6 +862,10 @@ export interface Game extends GameMap {
   teamTilesOwned(team: Team): number;
   totalLandTiles(): number;
   teamSpawnArea(team: Team): SpawnArea | undefined;
+  // TeamStats.Pro Boss Mode: the boss's player id and how many challengers
+  // (humans + nations on the other team) the game started with
+  bossID(): PlayerID | null;
+  bossChallengers(): number;
 
   // Alliances
   expireAlliance(alliance: Alliance): void;

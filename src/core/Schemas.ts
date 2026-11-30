@@ -631,6 +631,10 @@ export const GameConfigSchema = z.object({
   // TeamStats.Pro "Troops and Workers": the old OpenFront population split
   // (game/Workforce.ts). Workers make the gold, troops fight.
   troopsAndWorkers: z.boolean().nullable().optional(),
+  // TeamStats.Pro "Boss Mode": the host is the boss (bigger start, more troops and gold,
+  // self trade), everyone else is one team; the boss scales with the number of
+  // challengers and gets a gentle rubber band during the game (game/BossMode.ts)
+  bossMode: z.boolean().nullable().optional(),
   randomSpawn: z.boolean(),
   maxPlayers: zb.uint().optional(),
   // OFM: allowlist of publicIds allowed to join (admin-only, see create_game).

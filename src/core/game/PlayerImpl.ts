@@ -133,6 +133,8 @@ export class PlayerImpl implements Player {
   private _workers: bigint = 0n;
   private _targetTroopPercent: number = WORKFORCE.startPercent;
   private _workforce: WorkforceView | null = null;
+  // Boss Mode: boss power in percent, 0 for everyone but the boss
+  private _bossPower = 0;
   private _delayedOrders: DelayedOrderView[] = [];
   private _loopUses = 0;
   private _lastParadox: ParadoxView | null = null;
@@ -398,6 +400,7 @@ export class PlayerImpl implements Player {
       crownTicks: this._crownTicks,
       throne: this._throne,
       workforce: this._workforce,
+      bossPower: this._bossPower,
       delayedOrders: this._delayedOrders,
       loopUses: this._loopUses,
       lastParadox: this._lastParadox,
@@ -1240,8 +1243,14 @@ export class PlayerImpl implements Player {
 
   canTrade(other: Player): boolean {
     // TeamStats.Pro Self Economy: no trade with any other player, allies and
-    // teammates included (own ports and stations only)
-    if (this.mg.config().homeEconomy()) return false;
+    // teammates included (own ports and stations only). Boss Mode: the boss
+    // has these rules, so nobody trades with the boss either
+    if (
+      this.mg.config().selfEconomy(this) ||
+      this.mg.config().selfEconomy(other)
+    ) {
+      return false;
+    }
     const embargo =
       other.hasEmbargoAgainst(this) || this.hasEmbargoAgainst(other);
     return !embargo && other.id() !== this.id();
@@ -1358,6 +1367,14 @@ export class PlayerImpl implements Player {
 
   throneGarrison(): number {
     return this._throne?.garrison ?? 0;
+  }
+
+  bossPower(): number {
+    return this._bossPower;
+  }
+
+  setBossPower(percent: number): void {
+    this._bossPower = Math.max(0, Math.round(percent));
   }
 
   workers(): number {

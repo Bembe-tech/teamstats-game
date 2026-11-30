@@ -105,6 +105,11 @@ export function notableLobbySettings(
       label: translateText("game_settings.king_of_the_hill_2"),
       value: `${c.kingOfTheHill2Minutes ?? 5} min, ${c.kingOfTheHill2ArmyShare ?? 30}%`,
     });
+  if (c.bossMode)
+    items.push({
+      label: translateText("game_settings.boss_mode"),
+      value: enabled,
+    });
   if (c.troopsAndWorkers)
     items.push({
       label: translateText("game_settings.troops_and_workers"),

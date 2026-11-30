@@ -531,6 +531,9 @@
   "control_panel": {
     "allied_afk_neighbor_info": "You can attack disconnected players even if you are allied with them.",
     "army_limit_warning": "You're near your army limit! Consider sending troops to teammates.",
+    "boss_power": "Boss power {power}%",
+    "boss_power_hint": "Multiplies the boss's troop cap, troop growth and gold. Grows with the number of challengers, a little higher while the boss is losing and lower while it is winning.",
+    "boss_power_me": "You are the boss: power {power}%",
     "low_troops_warning": "You are very low on troops - You should always keep some troops for defense.",
     "teammate_afk_neighbor_info": "You can attack disconnected teammates.",
     "traitor_neighbor_info": "You can betray traitors without becoming a traitor yourself.",
@@ -776,6 +779,8 @@
     "betrayal_debuff_ends": "{time} seconds left until betrayal debuff ends",
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
+    "boss_buffed": "👑 The boss {name} is losing ground and grows stronger (power {power}%)",
+    "boss_debuffed": "👑 The boss {name} is winning and weakens a little (power {power}%)",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "duration_second": "1 second",
     "duration_seconds_plural": "{seconds} seconds",
@@ -901,6 +906,7 @@
   },
   "game_settings": {
     "airports": "Airports and Planes",
+    "boss_mode": "Boss Mode",
     "bots": "Tribes: ",
     "compact_map": "Compact Map",
     "custom_alliances": "Alliance Duration",

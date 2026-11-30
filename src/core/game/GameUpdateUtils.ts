@@ -53,6 +53,7 @@ export function diffPlayerUpdate(
     prev.crownTicks === next.crownTicks &&
     prev.throne === next.throne &&
     prev.workforce === next.workforce &&
+    prev.bossPower === next.bossPower &&
     prev.delayedOrders === next.delayedOrders &&
     prev.loopUses === next.loopUses &&
     prev.lastParadox === next.lastParadox &&
@@ -118,6 +119,7 @@ export function diffPlayerUpdate(
   setIfDifferent("crownTicks", prev.crownTicks === next.crownTicks);
   setIfDifferent("throne", prev.throne === next.throne);
   setIfDifferent("workforce", prev.workforce === next.workforce);
+  setIfDifferent("bossPower", prev.bossPower === next.bossPower);
   setIfDifferent("delayedOrders", prev.delayedOrders === next.delayedOrders);
   setIfDifferent("loopUses", prev.loopUses === next.loopUses);
   setIfDifferent("lastParadox", prev.lastParadox === next.lastParadox);
@@ -210,6 +212,7 @@ export function applyStateUpdate(target: PlayerState, pu: PlayerUpdate): void {
   if (pu.crownTicks !== undefined) target.crownTicks = pu.crownTicks;
   if (pu.throne !== undefined) target.throne = pu.throne;
   if (pu.workforce !== undefined) target.workforce = pu.workforce;
+  if (pu.bossPower !== undefined) target.bossPower = pu.bossPower;
   if (pu.delayedOrders !== undefined) target.delayedOrders = pu.delayedOrders;
   if (pu.loopUses !== undefined) target.loopUses = pu.loopUses;
   if (pu.lastParadox !== undefined) target.lastParadox = pu.lastParadox;

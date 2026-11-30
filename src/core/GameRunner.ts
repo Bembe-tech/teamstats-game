@@ -1,5 +1,6 @@
 import { placeName, placeSpawnName } from "../client/hud/NameBoxCalculator";
 import { Config } from "./configuration/Config";
+import { BossExecution } from "./execution/BossExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
 import { KingOfTheHillExecution } from "./execution/KingOfTheHillExecution";
@@ -126,6 +127,9 @@ export class GameRunner {
       this.game.addExecution(new KingOfTheHillExecution());
     } else if (this.game.config().kingOfTheHill2()) {
       this.game.addExecution(new ThroneExecution());
+    }
+    if (this.game.config().bossMode()) {
+      this.game.addExecution(new BossExecution());
     }
     if (this.game.config().doomsdayClockConfig().enabled) {
       this.game.addExecution(new DoomsdayClockExecution());

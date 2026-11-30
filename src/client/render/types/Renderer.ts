@@ -74,6 +74,8 @@ export interface PlayerState {
   crownTicks?: number;
   throne?: import("../../../core/game/Throne").ThroneView | null;
   workforce?: import("../../../core/game/Workforce").WorkforceView | null;
+  /** TeamStats.Pro Boss Mode: boss power in percent, 0 = not the boss. */
+  bossPower?: number;
   delayedOrders?: import("../../../core/game/TimeWarp").DelayedOrderView[];
   loopUses?: number;
   lastParadox?: import("../../../core/game/TimeWarp").ParadoxView | null;

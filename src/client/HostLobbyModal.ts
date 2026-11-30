@@ -110,6 +110,7 @@ export class HostLobbyModal extends BaseModal {
   @state() private airports: boolean = false;
   @state() private homeEconomy: boolean = false;
   @state() private troopsAndWorkers: boolean = false;
+  @state() private bossMode: boolean = false;
   @state() private kingOfTheHill: boolean = false;
   @state() private kingOfTheHill2: boolean = false;
   @state() private kingOfTheHill2Minutes: number = 5;
@@ -556,6 +557,22 @@ export class HostLobbyModal extends BaseModal {
           </p>
         </div>
         <div class="ts-mode-grid">
+          ${card(
+            this.bossMode,
+            "👹",
+            "Boss Mode",
+            "You (the host) are the boss, everyone else is one team against you and can send each other troops and gold. The boss starts on a much bigger region with more troops, earns more gold and has Self Economy (own ports trade with each other, every train stop pays 35k, no trade with anyone). The more challengers, the stronger the boss. During the game the boss gets a gentle buff while it is losing and a gentle debuff while it is winning. Kill the boss to win; the boss wins by wiping out the team. Turns on Teams (2).",
+            () => {
+              this.bossMode = !this.bossMode;
+              if (this.bossMode) {
+                this.gameMode = GameMode.Team;
+                this.teamCount = 2;
+                this.donateGold = true;
+                this.donateTroops = true;
+              }
+              this.putGameConfig();
+            },
+          )}
           ${card(
             this.troopsAndWorkers,
             "⚒️",
@@ -1446,6 +1463,7 @@ export class HostLobbyModal extends BaseModal {
     this.airports = false;
     this.homeEconomy = false;
     this.troopsAndWorkers = false;
+    this.bossMode = false;
     this.kingOfTheHill = false;
     this.kingOfTheHill2 = false;
     this.kingOfTheHill2Minutes = 5;
@@ -2077,6 +2095,7 @@ export class HostLobbyModal extends BaseModal {
       airports: this.airports ? true : null,
       homeEconomy: this.homeEconomy ? true : null,
       troopsAndWorkers: this.troopsAndWorkers ? true : null,
+      bossMode: this.bossMode ? true : null,
       kingOfTheHill: this.kingOfTheHill ? true : null,
       kingOfTheHillMinutes: null,
       kingOfTheHill2: this.kingOfTheHill2 ? true : null,

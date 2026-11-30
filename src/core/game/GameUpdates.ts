@@ -256,6 +256,8 @@ export interface PlayerUpdate {
   throne?: ThroneView | null;
   /** TeamStats.Pro Troops and Workers: workers + troop ratio (game/Workforce.ts). */
   workforce?: WorkforceView | null;
+  /** TeamStats.Pro Boss Mode: boss power in percent, 0 = not the boss (game/BossMode.ts). */
+  bossPower?: number;
   /** TeamStats.Pro OpenFront 4D: Time Echo state (see game/TimeWarp.ts). */
   delayedOrders?: DelayedOrderView[];
   loopUses?: number;
