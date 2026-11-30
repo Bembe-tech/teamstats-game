@@ -44,6 +44,12 @@ export const FIGHTER_GUN_RANGE = 3;
 export const FIGHTER_FIRE_COOLDOWN_TICKS = 5;
 /** Damage to another fighter per hit (fighters have 1000 health). */
 export const FIGHTER_DAMAGE = 350;
+/** A fighter at or below this percent of its max health flies home to repair. */
+export const FIGHTER_REPAIR_HEALTH_PERCENT = 50;
+/** Health a fighter gets back per tick parked at an airport, per airport level. */
+export const FIGHTER_REPAIR_PER_LEVEL = 5;
+/** After a move order a damaged fighter keeps fighting this many ticks before it goes to repair. */
+export const FIGHTER_REPAIR_ORDER_GRACE_TICKS = 50;
 
 export function airportsOn(mg: Game): boolean {
   return mg.config().airports();

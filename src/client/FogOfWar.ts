@@ -227,8 +227,12 @@ export class FogOfWar {
     } else {
       for (const ref of frame.changedTiles!) {
         const t = tiles[ref];
+        // Own land that was lost is always known too: a moved spawn must not
+        // leave its old circle in the fog memory.
         if (
-          (this.vis[this.cellOf(ref)] === 1 || friendly[t & OWNER_MASK]) &&
+          (this.vis[this.cellOf(ref)] === 1 ||
+            friendly[t & OWNER_MASK] ||
+            friendly[this.fogTile[ref] & OWNER_MASK]) &&
           this.fogTile[ref] !== t
         ) {
           this.fogTile[ref] = t;

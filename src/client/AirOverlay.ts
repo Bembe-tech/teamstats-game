@@ -1,8 +1,8 @@
 // TeamStats.Pro "Airports and Planes" (lobby option `airports`), the drawing.
 //
 // In this mode troop "boats", trade ships and warships are planes (see
-// core/game/Airports.ts). UnitPass skips them and this canvas overlay draws
-// them instead: owner-colored airplane silhouettes turned to their heading,
+// core/game/Airports.ts). UnitPass skips troop planes and fighters and this
+// canvas overlay draws them instead (trade planes stay UnitPass dots): owner-colored airplane silhouettes turned to their heading,
 // moved smoothly between ticks, with a ground shadow, a fading contrail, the
 // landing line of troop planes, fighter gunfire and a puff where a plane is
 // shot down. Purely visual: nothing here feeds the simulation.
@@ -15,11 +15,9 @@ import {
 } from "./render/gl/utils/Airplane";
 import type { GameView, UnitView } from "./view";
 
-const PLANE_TYPES = [
-  UnitType.TransportShip,
-  UnitType.TradeShip,
-  UnitType.Warship,
-] as const;
+// Trade planes are not here: UnitPass draws them as plain dots, like
+// OpenFront's trade ships (Bembe 2026-11-30).
+const PLANE_TYPES = [UnitType.TransportShip, UnitType.Warship] as const;
 
 /** Plane length in tiles, by type. */
 const LENGTH_TILES: Record<string, number> = {
@@ -288,8 +286,13 @@ export class AirOverlay {
       if (u.type() !== UnitType.Warship) continue;
       const tid = u.targetUnitId();
       if (tid === undefined) continue;
-      const target = positions.get(tid);
-      if (target === undefined) continue;
+      let target = positions.get(tid);
+      if (target === undefined) {
+        // A trade plane (drawn by UnitPass): aim at its tile
+        const tu = this.game.unit(tid);
+        if (tu === undefined || !tu.isActive()) continue;
+        target = [this.game.x(tu.tile()), this.game.y(tu.tile())];
+      }
       nextTargeted.add(tid);
       const [txs, tys] = toScreen(target[0], target[1]);
       const d = Math.hypot(txs - sx, tys - sy);

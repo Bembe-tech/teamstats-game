@@ -860,6 +860,7 @@ export async function startWorker() {
         );
         // TeamStats.Pro: the check means "logged in with teamstats.pro and playing under that
         // account's name" (Bembe 2026-11-15), set by the server alone; what the client asks for is ignored.
+        let lobbyAvatar: string | undefined;
         if (!ServerEnv.openFrontApi()) {
           const others =
             gm
@@ -874,10 +875,8 @@ export async function startWorker() {
           if (siteVerified(req.headers["x-tsp-user"], username, others))
             cosmeticResult.cosmetics.verified = true;
           else delete cosmeticResult.cosmetics.verified;
-          // Discord avatar next to the name: shown in the flag's place when no flag was picked
-          const avatar = siteAvatar(req.headers["x-tsp-avatar"]);
-          if (avatar && !cosmeticResult.cosmetics.flag)
-            cosmeticResult.cosmetics.flag = avatar;
+          // Discord avatar: lobby player list only, no longer shown in the flag's place in the game
+          lobbyAvatar = siteAvatar(req.headers["x-tsp-avatar"]) ?? undefined;
         } else if (
           verifiedOutcome === "custom" &&
           clientMsg.cosmetics?.verified === true
@@ -909,6 +908,7 @@ export async function startWorker() {
           trusted,
           clientMsg.platform,
         );
+        client.siteAvatar = lobbyAvatar;
 
         // TeamStats.Pro: the teamstats.pro account of this socket (set by teamstats/front.cjs)
         rememberSiteUser(

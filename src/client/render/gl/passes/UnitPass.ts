@@ -278,8 +278,8 @@ export class UnitPass {
     this.paletteTex = paletteTex;
     this.effectTex = effectTex;
     this.tickIntervalMs = config.msPerTick();
-    // Airports and Planes: boats, trade ships and warships are planes, drawn
-    // by the client's AirOverlay instead
+    // Airports and Planes: troop planes and fighters are drawn by the client's
+    // AirOverlay instead; trade planes stay plain dots like trade ships
     this.planesMode = config.airports();
 
     // Build unitType string → atlas column mapping
@@ -463,9 +463,7 @@ export class UnitPass {
       if (!unit.isActive || unit.waitTicks > 0) continue;
       if (
         this.planesMode &&
-        (unit.unitType === UT_TRANSPORT ||
-          unit.unitType === UT_TRADE_SHIP ||
-          unit.unitType === UT_WARSHIP)
+        (unit.unitType === UT_TRANSPORT || unit.unitType === UT_WARSHIP)
       ) {
         continue;
       }

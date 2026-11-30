@@ -37,4 +37,7 @@ export class Client {
     // Client-reported and unverified; metric dimension only.
     public readonly platform: ClientPlatform | "unknown" = "unknown",
   ) {}
+  // TeamStats.Pro: Discord avatar of a teamstats.pro login, shown only in the lobby player list
+  // (never in the game itself: Bembe 2026-11-30).
+  public siteAvatar?: string;
 }

@@ -222,6 +222,55 @@ describe("Airports and Planes", () => {
     );
   });
 
+  test("a damaged fighter flies to its airport, repairs and goes back", async () => {
+    const { game, p } = await makeGame(true);
+    constructionExecution(game, p, 5, 5, UnitType.Port);
+    game.addExecution(
+      new ConstructionExecution(p, UnitType.Warship, game.ref(25, 25)),
+    );
+    executeTicks(game, 30);
+    const fighter = p.units(UnitType.Warship)[0];
+    const airport = p.units(UnitType.Port)[0];
+    expect(chebyshev(game, fighter.tile(), game.ref(25, 25))).toBeLessThan(
+      FIGHTER_PATROL_RADIUS + 2,
+    );
+    // Lightly damaged: keeps patrolling
+    fighter.modifyHealth(-300);
+    executeTicks(game, 3);
+    expect(fighter.warshipState().state).toBe("patrolling");
+    // Badly damaged: home to the airport
+    fighter.modifyHealth(-400);
+    executeTicks(game, 1);
+    expect(fighter.warshipState().state).toBe("retreating");
+    executeTicks(game, 20);
+    expect(fighter.tile()).toBe(airport.tile());
+    expect(fighter.warshipState().state).toBe("docked");
+    const before = fighter.health();
+    executeTicks(game, 10);
+    expect(fighter.health()).toBeGreaterThan(before);
+    executeTicks(game, 200);
+    expect(fighter.health()).toBe(fighter.maxHealth());
+    expect(fighter.warshipState().state).toBe("patrolling");
+    executeTicks(game, 30);
+    expect(chebyshev(game, fighter.tile(), game.ref(25, 25))).toBeLessThan(
+      FIGHTER_PATROL_RADIUS + 2,
+    );
+  });
+
+  test("a damaged fighter without an airport keeps fighting", async () => {
+    const { game, p } = await makeGame(true);
+    constructionExecution(game, p, 5, 5, UnitType.Port);
+    game.addExecution(
+      new ConstructionExecution(p, UnitType.Warship, game.ref(25, 25)),
+    );
+    executeTicks(game, 30);
+    const fighter = p.units(UnitType.Warship)[0];
+    p.units(UnitType.Port)[0].delete();
+    fighter.modifyHealth(-700);
+    executeTicks(game, 5);
+    expect(fighter.warshipState().state).toBe("patrolling");
+  });
+
   test("client: a land click is a fighter move only in Airports and Planes", () => {
     expect(moveTargetAllowed(true, false)).toBe(true);
     expect(moveTargetAllowed(false, false)).toBe(false);

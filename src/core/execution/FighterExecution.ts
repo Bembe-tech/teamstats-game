@@ -8,6 +8,11 @@
 // becomes ours and lands at our nearest airport, and we get its gold
 // (CargoPlaneExecution). With no airport left it is shot down instead.
 // Fighters are the only thing that can shoot planes down.
+// Repair (like warships at ports): a fighter at or below
+// FIGHTER_REPAIR_HEALTH_PERCENT flies to its owner's nearest airport, parks
+// there ("docked", out of the fight and not a target) and heals
+// FIGHTER_REPAIR_PER_LEVEL x airport level per tick, then goes back to patrol.
+// A new move order cancels the trip; without an airport it keeps fighting.
 import {
   chebyshev,
   FIGHTER_DAMAGE,
@@ -15,6 +20,9 @@ import {
   FIGHTER_GUN_RANGE,
   FIGHTER_LEASH,
   FIGHTER_PATROL_RADIUS,
+  FIGHTER_REPAIR_HEALTH_PERCENT,
+  FIGHTER_REPAIR_ORDER_GRACE_TICKS,
+  FIGHTER_REPAIR_PER_LEVEL,
   FIGHTER_SIGHT,
   FIGHTER_SPEED,
   stepToward,
@@ -30,6 +38,8 @@ export class FighterExecution implements Execution {
   private random: PseudoRandom;
   private waypoint: TileRef | null = null;
   private lastShot = -1000;
+  private lastPatrolTile: TileRef | undefined = undefined;
+  private lastOrderTick = -1000;
 
   constructor(
     private readonly owner: Player,
@@ -56,6 +66,7 @@ export class FighterExecution implements Execution {
       return;
     }
     const patrol = this.fighter.warshipState().patrolTile ?? this.patrolTile;
+    if (this.repair(ticks, patrol)) return;
 
     let target = this.fighter.targetUnit();
     if (
@@ -128,6 +139,112 @@ export class FighterExecution implements Execution {
     }
   }
 
+  /** Fly home to repair and park there while healing; true while busy with it. */
+  private repair(ticks: number, patrol: TileRef): boolean {
+    const f = this.fighter;
+    if (this.lastPatrolTile !== undefined && patrol !== this.lastPatrolTile) {
+      // A new move order: go there, repair later
+      this.lastOrderTick = ticks;
+      if (f.warshipState().state !== "patrolling") this.stopRepair();
+    }
+    this.lastPatrolTile = patrol;
+
+    // A doomed side (Doomsday Clock) cannot repair, like its warships
+    if (f.owner().inDoomsdayClock()) {
+      if (f.warshipState().state !== "patrolling") this.stopRepair();
+      return false;
+    }
+
+    let state = f.warshipState().state;
+    if (state === "patrolling") {
+      if (ticks - this.lastOrderTick < FIGHTER_REPAIR_ORDER_GRACE_TICKS) {
+        return false;
+      }
+      const threshold = Math.floor(
+        (f.maxHealth() * FIGHTER_REPAIR_HEALTH_PERCENT) / 100,
+      );
+      if (f.health() > threshold) return false;
+      const airport = this.nearestAirport();
+      if (airport === undefined) return false;
+      f.updateWarshipState({
+        state: "retreating",
+        retreatPort: airport.tile(),
+      });
+      f.setTargetUnit(undefined);
+      f.touch();
+      state = "retreating";
+    }
+
+    const airport = this.repairAirport();
+    if (airport === undefined) {
+      // That airport is gone: the nearest other one, or back to the fight
+      const next = this.nearestAirport();
+      if (next === undefined) {
+        this.stopRepair();
+        return false;
+      }
+      f.updateWarshipState({ state: "retreating", retreatPort: next.tile() });
+      return this.repair(ticks, patrol);
+    }
+
+    f.updateWarshipState({ isInCombat: false });
+    if (state === "retreating") {
+      f.move(stepToward(this.mg, f.tile(), airport.tile(), FIGHTER_SPEED));
+      if (f.tile() === airport.tile()) {
+        f.updateWarshipState({ state: "docked" });
+        f.touch();
+      }
+      return true;
+    }
+
+    // Docked: heal, then back to patrol when whole again
+    f.modifyHealth(FIGHTER_REPAIR_PER_LEVEL * Math.max(1, airport.level()));
+    if (f.health() >= f.maxHealth()) this.stopRepair();
+    return true;
+  }
+
+  private stopRepair(): void {
+    this.fighter.updateWarshipState({
+      state: "patrolling",
+      retreatPort: undefined,
+    });
+    this.fighter.touch();
+  }
+
+  private usableAirports(): Unit[] {
+    return this.fighter
+      .owner()
+      .units(UnitType.Port)
+      .filter(
+        (a) =>
+          a.isActive() && !a.isUnderConstruction() && !a.isMarkedForDeletion(),
+      );
+  }
+
+  private nearestAirport(): Unit | undefined {
+    const here = this.fighter.tile();
+    let best: Unit | undefined;
+    let bestD = 0;
+    for (const a of this.usableAirports()) {
+      const d = this.mg.euclideanDistSquared(here, a.tile());
+      if (
+        best === undefined ||
+        d < bestD ||
+        (d === bestD && a.id() < best.id())
+      ) {
+        best = a;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private repairAirport(): Unit | undefined {
+    const tile = this.fighter.warshipState().retreatPort;
+    if (tile === undefined) return undefined;
+    return this.usableAirports().find((a) => a.tile() === tile);
+  }
+
   private hasAirport(p: Player): boolean {
     return p
       .units(UnitType.Port)
@@ -140,6 +257,13 @@ export class FighterExecution implements Execution {
   private isEnemyPlane(unit: Unit): boolean {
     const me = this.fighter.owner();
     if (unit === this.fighter || unit.owner() === me) return false;
+    // Fighters parked at their airport for repair are out of the fight
+    if (
+      unit.type() === UnitType.Warship &&
+      unit.warshipState().state === "docked"
+    ) {
+      return false;
+    }
     if (!me.canAttackPlayer(unit.owner(), true)) return false;
     if (unit.type() === UnitType.TradeShip) {
       // Never shoot cargo flying to us or to an ally
