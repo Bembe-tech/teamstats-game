@@ -338,3 +338,32 @@ describe("createNationsForGame: additionalNations pool", () => {
     expect(new Set(names).size).toBe(8);
   });
 });
+
+describe("createNationsForGame: Boss Mode", () => {
+  const start = (): GameStartInfo => {
+    const gs = makeGameStart(5);
+    return { ...gs, config: { ...gs.config, bossMode: true } };
+  };
+
+  test("no nations with two or more humans", () => {
+    const nations = createNationsForGame(
+      start(),
+      makeManifestNations(10),
+      [],
+      2,
+      new PseudoRandom(1),
+    );
+    expect(nations).toHaveLength(0);
+  });
+
+  test("a lone human (single player) still gets nations to fight", () => {
+    const nations = createNationsForGame(
+      start(),
+      makeManifestNations(10),
+      [],
+      1,
+      new PseudoRandom(1),
+    );
+    expect(nations).toHaveLength(5);
+  });
+});

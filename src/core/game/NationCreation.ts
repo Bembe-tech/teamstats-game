@@ -57,6 +57,12 @@ export function createNationsForGame(
     gameStart.config.playerTeams === HumansVsNations;
 
   const configNations = gameStart.config.nations;
+  // TeamStats.Pro Boss Mode: with two or more humans it is the boss against
+  // the people only (nations made the team too big and the boss too strong);
+  // alone (single player, tests) the nations stay as the boss's opponents
+  if (gameStart.config.bossMode && numHumans >= 2) {
+    return [];
+  }
   if (configNations === "disabled") {
     return [];
   }
