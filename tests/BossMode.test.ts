@@ -114,6 +114,38 @@ describe("Boss Mode", () => {
     );
   });
 
+  test("fair economy: the boss makes about 90% of the whole team's troops", async () => {
+    const { game } = await makeGame();
+    const cfg = game.config();
+    // A stand-in player: `power` 0 is a normal player
+    const fake = (tiles: number, troops: number, power: number) =>
+      ({
+        type: () => PlayerType.Human,
+        numTilesOwned: () => tiles,
+        troops: () => troops,
+        workers: () => 0,
+        throneGarrison: () => 0,
+        units: () => [],
+        bossPower: () => power,
+        isLobbyCreator: () => false,
+      }) as unknown as Player;
+    for (const n of [2, 4, 10, 25]) {
+      const power = bossBasePower(n);
+      // The same land and troops, held by one boss or split over n players
+      const land = 3000 * n;
+      const troops = 60_000 * n;
+      const boss = fake(land, troops, power);
+      const one = fake(land / n, troops / n, 0);
+      const capRatio = cfg.maxTroops(boss) / (n * cfg.maxTroops(one));
+      const growRatio =
+        cfg.troopIncreaseRate(boss) / (n * cfg.troopIncreaseRate(one));
+      expect(capRatio).toBeGreaterThan(0.85);
+      expect(capRatio).toBeLessThan(1.05);
+      expect(growRatio).toBeGreaterThan(0.85);
+      expect(growRatio).toBeLessThan(1.05);
+    }
+  });
+
   test("power grows with the number of challengers", () => {
     expect(bossBasePower(1)).toBeLessThan(bossBasePower(4));
     expect(bossBasePower(4)).toBeLessThan(bossBasePower(10));

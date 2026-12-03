@@ -82,6 +82,8 @@ interface Result {
   challengersAlive: number;
   finalScore: number;
   scoreAt: Record<string, number>;
+  /** Boss vs whole team at 1/3/5/10 min: troops and troop growth per second. */
+  econAt: Record<string, string>;
   rubberMin: number;
   rubberMax: number;
   rubberAvg: number;
@@ -187,6 +189,7 @@ async function runOne(seed: string): Promise<Result> {
 
   const maxTicks = MINUTES * 600;
   const scoreAt: Record<string, number> = {};
+  const econAt: Record<string, string> = {};
   const rubbers: number[] = [];
   const t0 = performance.now();
   let turn = 0;
@@ -214,6 +217,15 @@ async function runOne(seed: string): Promise<Result> {
       }
       finalScore = bossScore(boss.numTilesOwned(), land, boss.troops(), troops);
       if (sec % 300 < 10) scoreAt[`${Math.round(sec / 60)}m`] = finalScore;
+      const min = Math.round(sec / 60);
+      if ([1, 3, 5, 10].includes(min) && sec % 60 < 10 && !econAt[`${min}m`]) {
+        let teamGrowth = 0;
+        for (const p of ch) teamGrowth += config.troopIncreaseRate(p);
+        const k = (n: number) => `${Math.round(n / 1000)}k`;
+        econAt[`${min}m`] =
+          `boss ${k(boss.troops())}/${k(config.maxTroops(boss))} +${k(10 * config.troopIncreaseRate(boss))}/s` +
+          ` | team ${k(troops)} +${k(10 * teamGrowth)}/s`;
+      }
       if (bossExec) rubbers.push(bossExec.rubberBand());
     }
     if (sec >= MINUTES * 60) break;
@@ -242,6 +254,7 @@ async function runOne(seed: string): Promise<Result> {
     challengersAlive,
     finalScore,
     scoreAt,
+    econAt,
     rubberMin: rubbers.length ? Math.min(...rubbers) : 100,
     rubberMax: rubbers.length ? Math.max(...rubbers) : 100,
     rubberAvg: rubbers.length

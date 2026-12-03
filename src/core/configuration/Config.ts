@@ -1125,14 +1125,19 @@ export class Config {
   }
 
   maxTroops(player: Player | PlayerView): number {
-    return this.maxTroopsBase(player) * this.bossMultiplier(player);
+    return this.maxTroopsBase(player, this.bossMultiplier(player));
   }
 
-  private maxTroopsBase(player: Player | PlayerView): number {
+  /**
+   * Boss Mode: the boss (multiplier m) counts as m normal players that share
+   * its land, so its cap is m * cap(land / m), not m * cap(land): a big
+   * boss region must not be multiplied twice.
+   */
+  private maxTroopsBase(player: Player | PlayerView, m: number): number {
     const maxTroops =
       player.type() === PlayerType.Human && this.hasInfiniteTroopsFor(player)
-        ? 1_000_000_000
-        : 2 * (pow(player.numTilesOwned(), 0.6) * 1000 + 50000) +
+        ? 1_000_000_000 * m
+        : 2 * m * (pow(player.numTilesOwned() / m, 0.6) * 1000 + 50000) +
           player
             .units(UnitType.City)
             .filter((u) => !u.isUnderConstruction())
@@ -1171,7 +1176,11 @@ export class Config {
       ? player.troops() + player.workers()
       : player.troops();
 
-    let toAdd = 10 + pow(pop, 0.73) / 4;
+    // Boss Mode: the boss (multiplier m) grows like m normal players that
+    // share its troops: m * (10 + (pop/m)^0.73 / 4). Multiplying the whole
+    // growth by m would count the boss's big army twice (m^1.73).
+    const m = this.bossMultiplier(player);
+    let toAdd = 10 * m + (pow(pop, 0.73) / 4) * (m === 1 ? 1 : pow(m, 0.27));
 
     // King of the Hill 2: the throne garrison still fills the population cap,
     // so parking troops there does not speed up growth
@@ -1183,8 +1192,6 @@ export class Config {
     if (player.type() === PlayerType.Bot) {
       toAdd *= 0.5;
     }
-    // Boss Mode: the boss grows faster too
-    toAdd *= this.bossMultiplier(player);
 
     if (player.type() === PlayerType.Nation) {
       switch (this._gameConfig.difficulty) {

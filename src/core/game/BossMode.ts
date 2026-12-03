@@ -6,8 +6,9 @@
 // Self Economy rules (own ports trade with each other, every train stop pays
 // 35k, no trade with anyone else).
 //
-// Boss power (percent, 100 = a normal player) multiplies the boss's troop cap,
-// troop growth and gold. It is the base power, which grows with the number of
+// Boss power (percent, 100 = a normal player): the boss counts as that many
+// normal players sharing its land and troops (troop cap and growth, see
+// Config.maxTroops / troopIncreaseRate) and its gold is multiplied. It is the base power, which grows with the number of
 // challengers that spawned, times a rubber band that BossExecution moves every
 // few seconds: when the boss is clearly losing (its share of land and troops
 // among boss + challengers is low) it gets a gentle buff, when it is clearly
@@ -30,16 +31,18 @@ export const BOSS_MODE = {
   startTroopsPerChallenger: 25_000,
   /**
    * Base power: basePowerMultiplier * challengers^basePowerExponent +
-   * basePowerBonus, at least basePowerMin. Tuned with
-   * tests/perf/fullgame/BossSim.ts: the team's strength grows a bit slower than linearly
-   * with its size and the power multiplies both troop cap and growth.
+   * basePowerBonus, at least basePowerMin. The boss with power m counts as
+   * m/100 normal players that share its land and troops (Config.maxTroops,
+   * Config.troopIncreaseRate), so 90 * challengers gives the boss about 90%
+   * of the whole team's troop cap and growth: a fair fight that the team
+   * wins by working together. Checked with tests/perf/fullgame/BossSim.ts.
    */
-  basePowerMultiplier: 92,
-  basePowerExponent: 0.62,
+  basePowerMultiplier: 90,
+  basePowerExponent: 1,
   basePowerBonus: 0,
   basePowerMin: 110,
   /** Upper limit of the base power (maps with dozens of nations). */
-  basePowerMax: 2500,
+  basePowerMax: 6000,
   /** Rubber band check interval in ticks (10 s). */
   checkTicks: 100,
   /** Boss score (percent) below which the boss is "losing"... */
