@@ -160,6 +160,20 @@ describe("Boss Mode", () => {
     expect(b.troops()).toBeGreaterThanOrEqual(cap * 0.9);
   });
 
+  test("truce at the start: the boss cannot attack humans for 90 s", async () => {
+    const { game, boss, a } = await makeGame();
+    const cfg = game.config();
+    expect(cfg.gameConfig().spawnImmunityDuration).toBe(BOSS_MODE.truceTicks);
+    // The test config ignores the game config's immunity: apply it here
+    (
+      cfg as unknown as { setSpawnImmunityDuration(t: number): void }
+    ).setSpawnImmunityDuration(BOSS_MODE.truceTicks);
+    expect(boss.canAttackPlayer(a)).toBe(false);
+    expect(a.canAttackPlayer(boss)).toBe(false);
+    executeTicks(game, BOSS_MODE.truceTicks);
+    expect(boss.canAttackPlayer(a)).toBe(true);
+  });
+
   test("power grows with the number of challengers", () => {
     expect(bossBasePower(1)).toBeLessThan(bossBasePower(4));
     expect(bossBasePower(4)).toBeLessThan(bossBasePower(10));

@@ -287,6 +287,12 @@ export class Config {
         playerTeams: 2,
         donateGold: true,
         donateTroops: true,
+        // A truce at the start (spawn immunity): the boss cannot kill its
+        // neighbours in the first minute and nobody can rush the boss
+        spawnImmunityDuration: Math.max(
+          _gameConfig.spawnImmunityDuration ?? 0,
+          BOSS_MODE.truceTicks,
+        ),
       };
     }
   }

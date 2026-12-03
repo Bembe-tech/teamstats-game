@@ -44,6 +44,12 @@ export const BOSS_MODE = {
   /** Upper limit of the base power (maps with dozens of nations). */
   basePowerMax: 6000,
   /**
+   * Truce at the start in ticks (90 s): spawn immunity, humans cannot attack
+   * humans, so the boss expands into free land first and its neighbours get
+   * time to grow and send each other troops.
+   */
+  truceTicks: 900,
+  /**
    * Share of the troops above the cap lost per tick (0.003 = 3% a second,
    * half gone in about 23 s). Normally troops above the cap are cut on the
    * next tick; in Boss Mode the team can pool donations on one player.
