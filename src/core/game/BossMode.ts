@@ -43,6 +43,12 @@ export const BOSS_MODE = {
   basePowerMin: 110,
   /** Upper limit of the base power (maps with dozens of nations). */
   basePowerMax: 6000,
+  /**
+   * Share of the troops above the cap lost per tick (0.003 = 3% a second,
+   * half gone in about 23 s). Normally troops above the cap are cut on the
+   * next tick; in Boss Mode the team can pool donations on one player.
+   */
+  overCapDecay: 0.003,
   /** Rubber band check interval in ticks (10 s). */
   checkTicks: 100,
   /** Boss score (percent) below which the boss is "losing"... */

@@ -3,6 +3,7 @@ import { PlayerView } from "../../client/view";
 import { AssetManifest } from "../AssetUrls";
 import { ClusterConfig } from "../ClusterConfig";
 import { exp, log, pow, pow2 } from "../DetMath";
+import { BOSS_MODE } from "../game/BossMode";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import {
   Difficulty,
@@ -1175,6 +1176,13 @@ export class Config {
     const pop = this.troopsAndWorkers()
       ? player.troops() + player.workers()
       : player.troops();
+
+    // Boss Mode: troops above the cap (donations from the team) fade slowly
+    // instead of being cut to the cap on the next tick, so the team can pool
+    // an army on one player and strike the boss with it
+    if (this.bossMode() && !this.troopsAndWorkers() && pop > max) {
+      return -Math.max(1, Math.floor((pop - max) * BOSS_MODE.overCapDecay));
+    }
 
     // Boss Mode: the boss (multiplier m) grows like m normal players that
     // share its troops: m * (10 + (pop/m)^0.73 / 4). Multiplying the whole

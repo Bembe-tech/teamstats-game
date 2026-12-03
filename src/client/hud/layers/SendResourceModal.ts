@@ -143,6 +143,9 @@ export class SendResourceModal extends LitElement {
     if (!this.isTargetAlive()) return 0;
     if (this.mode !== "troops") return null;
     if (!this.gameView || !this.target) return null;
+    // Boss Mode: troops above the cap only fade slowly, so the team can pool
+    // an army on one player
+    if (this.gameView.config().bossMode()) return null;
     const current = this.toNum(this.target.troops());
     const max = this.toNum(this.gameView.config().maxTroops(this.target));
     return Math.max(0, max - current);

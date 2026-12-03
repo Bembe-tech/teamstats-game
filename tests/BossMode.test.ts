@@ -146,6 +146,20 @@ describe("Boss Mode", () => {
     }
   });
 
+  test("donated troops above the cap fade slowly instead of vanishing", async () => {
+    const { game, a, b } = await makeGame();
+    const cap = game.config().maxTroops(b);
+    a.addTroops(3 * cap);
+    expect(a.donateTroops(b, 2 * cap)).toBe(true);
+    const before = b.troops();
+    expect(before).toBeGreaterThan(2 * cap);
+    executeTicks(game, 10); // 1 s
+    expect(b.troops()).toBeGreaterThan(before * 0.95);
+    executeTicks(game, 600); // 60 s more: most of the extra is gone
+    expect(b.troops()).toBeLessThan(cap + (before - cap) * 0.3);
+    expect(b.troops()).toBeGreaterThanOrEqual(cap * 0.9);
+  });
+
   test("power grows with the number of challengers", () => {
     expect(bossBasePower(1)).toBeLessThan(bossBasePower(4));
     expect(bossBasePower(4)).toBeLessThan(bossBasePower(10));
