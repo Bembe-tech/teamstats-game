@@ -781,6 +781,9 @@
     "betrayed_you": "{name} broke their alliance with you",
     "boss_buffed": "👑 The boss {name} is losing ground and grows stronger (power {power}%)",
     "boss_debuffed": "👑 The boss {name} is winning and weakens a little (power {power}%)",
+    "boss_landed": "👹 The boss {name} has landed! Pick your spawn",
+    "boss_spawn_locked": "👹 The boss cannot move its spawn",
+    "boss_spawn_wait": "👹 Wait: the boss picks its spawn first",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "duration_second": "1 second",
     "duration_seconds_plural": "{seconds} seconds",
@@ -1069,6 +1072,10 @@
     "territory_sat_label": "Territory saturation"
   },
   "heads_up_message": {
+    "boss_landed_boss": "👹 You have landed. The challengers are picking their spawns...",
+    "boss_landed_challenger": "👹 The boss has landed! Pick your spawn",
+    "boss_picking_boss": "👹 You are the boss! Pick your spawn first, you cannot move it later ({seconds}s)",
+    "boss_picking_challenger": "👹 The boss is picking its spawn... ({seconds}s)",
     "catching_up": "Catching up...",
     "choose_spawn": "Choose a starting location",
     "choose_spawn_spectator": "Players are choosing starting locations",

@@ -13,9 +13,11 @@ import {
   ColoredTeams,
   Game,
   GameMode,
+  GameType,
   Player,
   PlayerInfo,
   PlayerType,
+  UnitType,
 } from "../src/core/game/Game";
 import { GameConfigSchema, GameID } from "../src/core/Schemas";
 import { setup } from "./util/Setup";
@@ -97,7 +99,8 @@ describe("Boss Mode", () => {
     expect(boss.bossPower()).toBe(bossBasePower(2));
     expect(a.bossPower()).toBe(0);
     const cfg = game.config();
-    expect(cfg.goldAdditionRate(a)).toBe(100n);
+    // Challengers earn double gold
+    expect(cfg.goldAdditionRate(a)).toBe(200n);
     expect(cfg.goldAdditionRate(boss)).toBe(
       BigInt(Math.floor((100 * bossBasePower(2)) / 100)),
     );
@@ -114,7 +117,7 @@ describe("Boss Mode", () => {
     );
   });
 
-  test("fair economy: the boss makes about 90% of the whole team's troops", async () => {
+  test("fair economy: the boss makes about 70% of the whole team's troops", async () => {
     const { game } = await makeGame();
     const cfg = game.config();
     // A stand-in player: `power` 0 is a normal player
@@ -139,10 +142,10 @@ describe("Boss Mode", () => {
       const capRatio = cfg.maxTroops(boss) / (n * cfg.maxTroops(one));
       const growRatio =
         cfg.troopIncreaseRate(boss) / (n * cfg.troopIncreaseRate(one));
-      expect(capRatio).toBeGreaterThan(0.85);
-      expect(capRatio).toBeLessThan(1.05);
-      expect(growRatio).toBeGreaterThan(0.85);
-      expect(growRatio).toBeLessThan(1.05);
+      expect(capRatio).toBeGreaterThan(0.65);
+      expect(capRatio).toBeLessThan(0.85);
+      expect(growRatio).toBeGreaterThan(0.65);
+      expect(growRatio).toBeLessThan(0.9);
     }
   });
 
@@ -219,5 +222,62 @@ describe("Boss Mode", () => {
     expect(game.bossID()).toBe(null);
     expect(boss.bossPower()).toBe(0);
     expect(boss.canTrade(game.player("a"))).toBe(true);
+  });
+});
+
+describe("Boss Mode multiplayer start", () => {
+  async function makeLobby() {
+    const infos = [
+      new PlayerInfo("boss", PlayerType.Human, "CLboss00", "boss", true),
+      new PlayerInfo("a", PlayerType.Human, "CLa00000", "a"),
+    ];
+    const game = await setup(
+      "big_plains",
+      { bossMode: true, gameType: GameType.Private },
+      infos,
+      undefined,
+      undefined,
+      false,
+    );
+    return { game, infos };
+  }
+  const pick = (game: Game, info: PlayerInfo, x: number, y: number) => {
+    game.addExecution(new SpawnExecution(gameID, info, game.ref(x, y), true));
+    game.executeNextTick();
+    game.executeNextTick();
+  };
+
+  test("the boss picks first, cannot move, then the others spawn", async () => {
+    const { game, infos } = await makeLobby();
+    expect(game.player("boss").bossPower()).toBeGreaterThan(0);
+    pick(game, infos[1], 20, 20);
+    expect(game.player("a").hasSpawned()).toBe(false);
+    pick(game, infos[0], 60, 60);
+    const bossTile = game.player("boss").spawnTile();
+    expect(bossTile).toBe(game.ref(60, 60));
+    pick(game, infos[0], 100, 100);
+    expect(game.player("boss").spawnTile()).toBe(bossTile);
+    pick(game, infos[1], 20, 20);
+    expect(game.player("a").hasSpawned()).toBe(true);
+    expect(game.inSpawnPhase()).toBe(true);
+  });
+
+  test("a boss that does not pick lands on a random spot", async () => {
+    const { game } = await makeLobby();
+    game.addExecution(new BossExecution());
+    for (let i = 0; i < BOSS_MODE.bossPickTicks + 3; i++) {
+      game.executeNextTick();
+    }
+    expect(game.player("boss").hasSpawned()).toBe(true);
+  });
+
+  test("challengers: 5M start gold and double gold, no MIRV", async () => {
+    const { game } = await makeLobby();
+    expect(game.player("a").gold()).toBe(BigInt(BOSS_MODE.challengerStartGold));
+    expect(game.player("boss").gold()).toBe(0n);
+    expect(game.config().isUnitDisabled(UnitType.MIRV)).toBe(true);
+    expect(game.config().numSpawnPhaseTurns()).toBe(
+      200 + BOSS_MODE.bossPickTicks,
+    );
   });
 });

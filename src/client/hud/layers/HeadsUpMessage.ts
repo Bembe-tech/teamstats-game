@@ -1,5 +1,6 @@
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { BOSS_MODE } from "../../../core/game/BossMode";
 import { GameMode, GameType, RankedType } from "../../../core/game/Game";
 import { GameUpdateType } from "../../../core/game/GameUpdates";
 import { Controller } from "../../Controller";
@@ -143,6 +144,48 @@ export class HeadsUpMessage extends LitElement implements Controller {
     this.requestUpdate();
   }
 
+  /**
+   * Boss Mode (multiplayer) spawn phase: the boss picks its spawn first. The
+   * message for this player, and whether the boss is still picking (red).
+   */
+  private bossSpawnMessage(): { text: string; picking: boolean } | null {
+    const game = this.game;
+    if (
+      !game.config().bossMode() ||
+      !game.inSpawnPhase() ||
+      game.config().gameConfig().gameType === GameType.Singleplayer
+    ) {
+      return null;
+    }
+    const boss = game.players().find((p) => p.bossPower() > 0);
+    if (boss === undefined) return null;
+    const me = game.myPlayer();
+    const isBoss = me !== null && me.id() === boss.id();
+    if (!boss.hasSpawned()) {
+      const seconds = Math.max(
+        0,
+        Math.ceil((BOSS_MODE.bossPickTicks - game.ticks()) / 10),
+      );
+      return {
+        text: translateText(
+          isBoss
+            ? "heads_up_message.boss_picking_boss"
+            : "heads_up_message.boss_picking_challenger",
+          { seconds },
+        ),
+        picking: true,
+      };
+    }
+    return {
+      text: translateText(
+        isBoss
+          ? "heads_up_message.boss_landed_boss"
+          : "heads_up_message.boss_landed_challenger",
+      ),
+      picking: false,
+    };
+  }
+
   private getMessage(): string {
     if (this.isCatchingUp) {
       return translateText("heads_up_message.catching_up");
@@ -162,6 +205,8 @@ export class HeadsUpMessage extends LitElement implements Controller {
     if (this.isOvertimeNotice) {
       return translateText("overtime.started");
     }
+    const bossMessage = this.bossSpawnMessage();
+    if (bossMessage !== null) return bossMessage.text;
     if (
       this.game.config().isReplay() ||
       this.game.config().isIntentionalSpectator()
@@ -214,7 +259,9 @@ export class HeadsUpMessage extends LitElement implements Controller {
                 class="fixed top-[15%] left-1/2 -translate-x-1/2 z-[799]
                             inline-flex items-center justify-center min-h-8 lg:min-h-10
                             w-fit max-w-[90vw]
-                            bg-gray-800/70 rounded-md lg:rounded-lg
+                            ${this.bossSpawnMessage()?.picking
+                  ? "bg-red-700/80 ring-2 ring-red-400 animate-pulse"
+                  : "bg-gray-800/70"} rounded-md lg:rounded-lg
                             backdrop-blur-xs text-white text-md lg:text-xl px-3 lg:px-4 py-1
                             text-center break-words"
                 style="word-wrap: break-word; hyphens: auto;"

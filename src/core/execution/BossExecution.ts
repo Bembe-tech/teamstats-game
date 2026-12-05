@@ -15,10 +15,13 @@ import {
   ColoredTeams,
   Execution,
   Game,
+  GameType,
   MessageType,
   Player,
   PlayerType,
 } from "../game/Game";
+import { GameID } from "../Schemas";
+import { SpawnExecution } from "./SpawnExecution";
 
 export class BossExecution implements Execution {
   private active = true;
@@ -27,6 +30,8 @@ export class BossExecution implements Execution {
   private started = false;
   private base = 100;
   private rubber = 100;
+  private landed = false;
+  private autoSpawned = false;
 
   init(mg: Game, ticks: number) {
     this.mg = mg;
@@ -51,8 +56,46 @@ export class BossExecution implements Execution {
       );
   }
 
+  /**
+   * Spawn phase (multiplayer): tell everyone when the boss has landed, and
+   * put the boss on a random spot if it has not picked one in time.
+   */
+  private spawnPhaseTick() {
+    const boss = this.boss!;
+    if (this.mg.config().gameConfig().gameType === GameType.Singleplayer) {
+      return;
+    }
+    if (!this.landed && boss.hasSpawned()) {
+      this.landed = true;
+      this.mg.displayMessage(
+        "events_display.boss_landed",
+        MessageType.CHAT,
+        null,
+        undefined,
+        { name: boss.displayName() },
+        undefined,
+        boss.id(),
+      );
+      return;
+    }
+    if (
+      !this.landed &&
+      !this.autoSpawned &&
+      this.mg.ticks() >= BOSS_MODE.bossPickTicks
+    ) {
+      this.autoSpawned = true;
+      this.mg.addExecution(
+        new SpawnExecution("bossspawn" as GameID, boss.info()),
+      );
+    }
+  }
+
   tick(ticks: number) {
     const boss = this.boss!;
+    if (this.mg.inSpawnPhase()) {
+      this.spawnPhaseTick();
+      return;
+    }
     if (!this.started) {
       this.started = true;
       const difficulty = this.mg.config().gameConfig().difficulty;
@@ -117,6 +160,6 @@ export class BossExecution implements Execution {
   }
 
   activeDuringSpawnPhase(): boolean {
-    return false;
+    return true;
   }
 }

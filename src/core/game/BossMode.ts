@@ -28,16 +28,27 @@ export const BOSS_MODE = {
   /** ...up to this radius. */
   maxSpawnRadius: 18,
   /** Extra troops the boss gets on spawn, per challenger (a player starts with 25k). */
-  startTroopsPerChallenger: 25_000,
+  startTroopsPerChallenger: 10_000,
+  /**
+   * Multiplayer: the boss picks its spawn first, in up to this many ticks
+   * (20 s; a random spot if it does not), and cannot move it afterwards. The
+   * challengers can spawn once the boss has landed; the spawn phase is this
+   * much longer than normal.
+   */
+  bossPickTicks: 200,
+  /** Start gold of every challenger (not the boss, not tribes). */
+  challengerStartGold: 5_000_000,
+  /** Gold multiplier of every challenger. */
+  challengerGoldMultiplier: 2,
   /**
    * Base power: basePowerMultiplier * challengers^basePowerExponent +
    * basePowerBonus, at least basePowerMin. The boss with power m counts as
    * m/100 normal players that share its land and troops (Config.maxTroops,
-   * Config.troopIncreaseRate), so 90 * challengers gives the boss about 90%
-   * of the whole team's troop cap and growth: a fair fight that the team
-   * wins by working together. Checked with tests/perf/fullgame/BossSim.ts.
+   * Config.troopIncreaseRate), so 70 * challengers gives the boss about 70%
+   * of the whole team's troop cap and growth (90% played too strong: one
+   * player with one army beats a team that has to coordinate). Checked with tests/perf/fullgame/BossSim.ts.
    */
-  basePowerMultiplier: 90,
+  basePowerMultiplier: 70,
   basePowerExponent: 1,
   basePowerBonus: 0,
   basePowerMin: 110,
@@ -67,7 +78,7 @@ export const BOSS_MODE = {
   relax: 1,
   /** Rubber band limits (percent). */
   rubberMin: 60,
-  rubberMax: 125,
+  rubberMax: 110,
 };
 
 /** Spawn radius of the boss for the given number of challengers. */

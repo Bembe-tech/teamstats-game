@@ -561,7 +561,7 @@ export class HostLobbyModal extends BaseModal {
             this.bossMode,
             "👹",
             "Boss Mode",
-            "You (the host) are the boss, everyone else is one team against you and can send each other troops and gold. The boss starts on a much bigger region with more troops, earns more gold and has Self Economy (own ports trade with each other, every train stop pays 35k, no trade with anyone). The more challengers, the stronger the boss. During the game the boss gets a gentle buff while it is losing and a gentle debuff while it is winning. Kill the boss to win; the boss wins by wiping out the team. No nations: the boss against the people only. 90 s truce at the start (nobody can attack another player). Turns on Teams (2).",
+            "You (the host) are the boss, everyone else is one team against you and can send each other troops and gold. You pick your spawn first (it is locked), then the challengers pick theirs. The boss starts on a bigger region, has Self Economy (own ports trade with each other, every train stop pays 35k, no trade with anyone) and about 70% of the whole team's troop growth. Challengers start with 5M gold and earn double gold. No nations, no MIRVs, 90 s PVP protection at the start. Kill the boss to win; the boss wins by wiping out the team. Turns on Teams (2).",
             () => {
               this.bossMode = !this.bossMode;
               if (this.bossMode) {

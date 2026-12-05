@@ -78,6 +78,10 @@ export class SpawnExecution implements Execution {
       return;
     }
 
+    if (this.fromIntent && !this.bossSpawnAllowed(player)) {
+      return;
+    }
+
     // Security: If random spawn is enabled, prevent players from re-rolling their spawn location
     if (this.mg.config().isRandomSpawn() && player.hasSpawned()) {
       return;
@@ -124,6 +128,38 @@ export class SpawnExecution implements Execution {
 
   activeDuringSpawnPhase(): boolean {
     return true;
+  }
+
+  /**
+   * Boss Mode (multiplayer): the boss picks its spawn first and cannot move
+   * it afterwards; everyone else can pick once the boss has landed.
+   */
+  private bossSpawnAllowed(player: Player): boolean {
+    const bossID = this.mg.bossID();
+    if (
+      bossID === null ||
+      this.mg.config().gameConfig().gameType === GameType.Singleplayer
+    ) {
+      return true;
+    }
+    if (bossID === this.playerInfo.id) {
+      if (!player.hasSpawned()) return true;
+      this.mg.displayMessage(
+        "events_display.boss_spawn_locked",
+        MessageType.ATTACK_FAILED,
+        this.playerInfo.id,
+      );
+      return false;
+    }
+    if (this.mg.hasPlayer(bossID) && this.mg.player(bossID).hasSpawned()) {
+      return true;
+    }
+    this.mg.displayMessage(
+      "events_display.boss_spawn_wait",
+      MessageType.ATTACK_FAILED,
+      this.playerInfo.id,
+    );
+    return false;
   }
 
   /** Boss Mode: the boss's spawn radius, else 0 (normal spawn). */

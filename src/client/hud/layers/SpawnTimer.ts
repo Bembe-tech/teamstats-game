@@ -4,7 +4,7 @@ import { EventBus, GameEvent } from "../../../core/EventBus";
 import { GameMode, GameType, Team } from "../../../core/game/Game";
 import { Controller } from "../../Controller";
 import { themeProvider } from "../../theme/ThemeProvider";
-import { TransformHandler } from "../../TransformHandler";
+import { GoToPlayerEvent, TransformHandler } from "../../TransformHandler";
 import { formatPercentage, translateText } from "../../Utils";
 import { GameView } from "../../view";
 
@@ -27,6 +27,7 @@ export class SpawnTimer extends LitElement implements Controller {
   ];
 
   private isVisible = false;
+  private bossShown = false;
 
   @state()
   private hoveredIndex: number | null = null;
@@ -65,7 +66,24 @@ export class SpawnTimer extends LitElement implements Controller {
         this.game.ticks() / this.game.config().numSpawnPhaseTurns(),
       ];
       this.teams = [];
-      this.colors = ["rgb(from var(--color-bright-blue) r g b / 0.85)"];
+      // Boss Mode: red while the boss picks its spawn; the camera flies to
+      // the boss once it has landed
+      const boss = this.game.config().bossMode()
+        ? this.game.players().find((p) => p.bossPower() > 0)
+        : undefined;
+      const bossPicking = boss !== undefined && !boss.hasSpawned();
+      if (boss !== undefined && boss.hasSpawned() && !this.bossShown) {
+        this.bossShown = true;
+        const me = this.game.myPlayer();
+        if (me === null || me.id() !== boss.id()) {
+          this.eventBus?.emit(new GoToPlayerEvent(boss));
+        }
+      }
+      this.colors = [
+        bossPicking
+          ? "rgba(220, 38, 38, 0.9)"
+          : "rgb(from var(--color-bright-blue) r g b / 0.85)",
+      ];
     } else {
       this.ratios = [];
       this.teams = [];

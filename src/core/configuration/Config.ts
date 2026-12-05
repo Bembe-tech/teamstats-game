@@ -293,6 +293,13 @@ export class Config {
           _gameConfig.spawnImmunityDuration ?? 0,
           BOSS_MODE.truceTicks,
         ),
+        // No MIRVs against (or from) the boss
+        disabledUnits: [
+          ...(_gameConfig.disabledUnits ?? []).filter(
+            (u) => u !== UnitType.MIRV,
+          ),
+          UnitType.MIRV,
+        ],
       };
     }
   }
@@ -839,6 +846,14 @@ export class Config {
     if (hc?.goldMultiplier && player.isLobbyCreator()) {
       return hc.goldMultiplier;
     }
+    // Boss Mode: the challengers earn double gold
+    if (
+      this.bossMode() &&
+      player.bossPower() === 0 &&
+      player.type() !== PlayerType.Bot
+    ) {
+      return base * BOSS_MODE.challengerGoldMultiplier;
+    }
     return base * this.bossMultiplier(player);
   }
 
@@ -967,10 +982,12 @@ export class Config {
     if (this._gameConfig.gameType === GameType.Singleplayer) {
       return 100;
     }
+    // Boss Mode: the boss picks its spawn first (see BOSS_MODE.bossPickTicks)
+    const bossPick = this.bossMode() ? BOSS_MODE.bossPickTicks : 0;
     if (this.isRandomSpawn()) {
-      return 150;
+      return 150 + bossPick;
     }
-    return 200;
+    return 200 + bossPick;
   }
   numBots(): number {
     return this.bots();

@@ -9,7 +9,7 @@ import { ATTACK_INDEX_SENT } from "../StatsSchemas";
 import { simpleHash } from "../Util";
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
-import { bossBasePower, challengerWeight } from "./BossMode";
+import { BOSS_MODE, bossBasePower, challengerWeight } from "./BossMode";
 import {
   Alliance,
   AllianceRequest,
@@ -155,6 +155,7 @@ export class GameImpl implements Game {
       this.populateTeams();
     }
     this.addPlayers();
+    if (_config.bossMode()) this.setUpBoss();
 
     console.log(
       `[GameImpl] Constructor total: ${(performance.now() - constructorStart).toFixed(0)}ms`,
@@ -178,6 +179,23 @@ export class GameImpl implements Game {
     this._bossChallengers = all
       .filter((p) => p !== boss)
       .reduce((s, p) => s + challengerWeight(p.playerType, difficulty), 0);
+  }
+
+  /**
+   * Boss Mode: the boss has its power from the start (so everyone can see who
+   * the boss is during the spawn phase; BossExecution sets the real value
+   * once the challengers have spawned) and every challenger gets the extra
+   * start gold.
+   */
+  private setUpBoss() {
+    if (this._bossID === null || !this.hasPlayer(this._bossID)) return;
+    this.player(this._bossID).setBossPower(
+      bossBasePower(Math.max(1, this._bossChallengers)),
+    );
+    for (const p of this.allPlayers()) {
+      if (p.id() === this._bossID || p.type() === PlayerType.Bot) continue;
+      p.addGold(BigInt(BOSS_MODE.challengerStartGold));
+    }
   }
 
   bossID(): PlayerID | null {
