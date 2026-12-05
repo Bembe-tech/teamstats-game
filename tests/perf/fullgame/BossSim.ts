@@ -13,6 +13,7 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import { Config } from "../../../src/core/configuration/Config";
+import { AttackExecution } from "../../../src/core/execution/AttackExecution";
 import { BossExecution } from "../../../src/core/execution/BossExecution";
 import { Executor } from "../../../src/core/execution/ExecutionManager";
 import { BOSS_MODE, bossScore } from "../../../src/core/game/BossMode";
@@ -53,7 +54,10 @@ const MINUTES = parseInt(arg("minutes", "30"), 10);
 const BOTS = parseInt(arg("bots", "100"), 10);
 const RUBBER = arg("rubber", "on") !== "off";
 const DIFF = arg("difficulty", "Hard") as keyof typeof Difficulty;
-const BOSS_OFF = arg("boss", "on") === "off"; // control: same game, no boss buffs
+const BOSS_OFF = arg("boss", "on") === "off";
+// Play the boss like an aggressive human (on top of the nation AI)
+const AGGRESSIVE = arg("aggressive", "on") !== "off";
+const LAND_WIN = arg("land-win", "on") !== "off"; // control: same game, no boss buffs
 if (process.argv.includes("--bonus")) {
   BOSS_MODE.basePowerBonus = parseInt(arg("bonus", "20"), 10);
 }
@@ -120,6 +124,13 @@ async function runOne(seed: string): Promise<Result> {
     players: [],
   } as never;
   const config = new Config(gameConfig, null, false);
+  // --land-win off: no 80% land win, only killing the boss (or the whole
+  // team) ends the game, so the sim shows who wins the actual fight
+  if (!LAND_WIN) {
+    (
+      config as unknown as { percentageTilesOwnedToWin(): number }
+    ).percentageTilesOwnedToWin = () => 101;
+  }
   // A fresh module per game: the loader caches the map, and a game writes
   // tile owners into it
   const { loadTerrainMap } = (await import(
@@ -199,6 +210,53 @@ async function runOne(seed: string): Promise<Result> {
     runner.executeNextTick();
     if (game.inSpawnPhase()) continue;
     const sec = Math.floor(game.elapsedGameSeconds());
+    // Aggressive boss: every 5 s, with enough troops and few attacks running,
+    // hit the weakest challenger on its border (after the truce) with 40% of
+    // its army, else grab free land / tribes with 25%
+    if (
+      AGGRESSIVE &&
+      boss.isAlive() &&
+      game.ticks() % 50 === 0 &&
+      boss.outgoingAttacks().length < 3 &&
+      boss.troops() > 0.4 * config.maxTroops(boss)
+    ) {
+      const targets = game
+        .allPlayers()
+        .filter(
+          (p) =>
+            p !== boss &&
+            p.isAlive() &&
+            p.type() !== PlayerType.Bot &&
+            game.elapsedGameSeconds() * 10 >= config.spawnImmunityDuration() &&
+            boss.sharesBorderWith(p),
+        )
+        .sort((a, b) => a.troops() - b.troops());
+      if (targets.length > 0) {
+        game.addExecution(
+          new AttackExecution(
+            Math.floor(boss.troops() * 0.4),
+            boss,
+            targets[0].id(),
+          ),
+        );
+      } else {
+        const bot = game
+          .allPlayers()
+          .find(
+            (p) =>
+              p.type() === PlayerType.Bot &&
+              p.isAlive() &&
+              boss.sharesBorderWith(p),
+          );
+        game.addExecution(
+          new AttackExecution(
+            Math.floor(boss.troops() * 0.25),
+            boss,
+            bot ? bot.id() : null,
+          ),
+        );
+      }
+    }
     if (game.ticks() % 100 === 0) {
       const ch = game
         .allPlayers()
@@ -287,6 +345,8 @@ async function main() {
       challengers: CHALLENGERS,
       rubber: RUBBER,
       bossBuffs: !BOSS_OFF,
+      aggressive: AGGRESSIVE,
+      landWin: LAND_WIN,
       bonus: BOSS_MODE.basePowerBonus,
       exp: BOSS_MODE.basePowerExponent,
       mult: BOSS_MODE.basePowerMultiplier,
