@@ -111,6 +111,7 @@ export class HostLobbyModal extends BaseModal {
   @state() private homeEconomy: boolean = false;
   @state() private troopsAndWorkers: boolean = false;
   @state() private bossMode: boolean = false;
+  @state() private strongNations: boolean = false;
   @state() private kingOfTheHill: boolean = false;
   @state() private kingOfTheHill2: boolean = false;
   @state() private kingOfTheHill2Minutes: number = 5;
@@ -558,6 +559,23 @@ export class HostLobbyModal extends BaseModal {
         </div>
         <div class="ts-mode-grid">
           ${card(
+            this.strongNations,
+            "🤖",
+            "Humans vs Strong Nations",
+            "All humans are one team against a team of strong AI nations. The nations play together like a good squad: they pick one target and hit it together, keep their troops near the fastest growth, send troops and gold to the teammates on the front and hit back when attacked. They always use the best (Impossible) tactics but have the same troops as you; pick difficulty Impossible to also give them +25% troops. Nations count: same as humans unless you set it in Options. Turns on Humans vs Nations.",
+            () => {
+              this.strongNations = !this.strongNations;
+              if (this.strongNations) {
+                this.bossMode = false;
+                this.gameMode = GameMode.Team;
+                this.teamCount = HumansVsNations;
+                this.donateGold = true;
+                this.donateTroops = true;
+              }
+              this.putGameConfig();
+            },
+          )}
+          ${card(
             this.bossMode,
             "👹",
             "Boss Mode",
@@ -565,6 +583,7 @@ export class HostLobbyModal extends BaseModal {
             () => {
               this.bossMode = !this.bossMode;
               if (this.bossMode) {
+                this.strongNations = false;
                 this.gameMode = GameMode.Team;
                 this.teamCount = 2;
                 this.donateGold = true;
@@ -1464,6 +1483,7 @@ export class HostLobbyModal extends BaseModal {
     this.homeEconomy = false;
     this.troopsAndWorkers = false;
     this.bossMode = false;
+    this.strongNations = false;
     this.kingOfTheHill = false;
     this.kingOfTheHill2 = false;
     this.kingOfTheHill2Minutes = 5;
@@ -2045,7 +2065,16 @@ export class HostLobbyModal extends BaseModal {
     return {
       gameMap: this.selectedMap,
       gameMapSize: this.compactMap ? GameMapSize.Compact : GameMapSize.Normal,
-      difficulty: this.selectedDifficulty,
+      // Humans vs Strong Nations: nations always play Impossible tactics;
+      // the chosen difficulty only decides whether they get the Impossible
+      // troop bonus (otherwise they have the same troops as humans)
+      difficulty: this.strongNations
+        ? Difficulty.Impossible
+        : this.selectedDifficulty,
+      strongNationsBonus:
+        this.strongNations && this.selectedDifficulty === Difficulty.Impossible
+          ? true
+          : null,
       bots: this.bots,
       infiniteGold: this.infiniteGold,
       donateGold: this.donateGold,
@@ -2096,6 +2125,7 @@ export class HostLobbyModal extends BaseModal {
       homeEconomy: this.homeEconomy ? true : null,
       troopsAndWorkers: this.troopsAndWorkers ? true : null,
       bossMode: this.bossMode ? true : null,
+      strongNations: this.strongNations ? true : null,
       kingOfTheHill: this.kingOfTheHill ? true : null,
       kingOfTheHillMinutes: null,
       kingOfTheHill2: this.kingOfTheHill2 ? true : null,

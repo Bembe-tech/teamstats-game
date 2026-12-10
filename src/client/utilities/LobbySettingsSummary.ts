@@ -110,6 +110,11 @@ export function notableLobbySettings(
       label: translateText("game_settings.boss_mode"),
       value: enabled,
     });
+  if (c.strongNations)
+    items.push({
+      label: translateText("game_settings.strong_nations"),
+      value: enabled,
+    });
   if (c.troopsAndWorkers)
     items.push({
       label: translateText("game_settings.troops_and_workers"),

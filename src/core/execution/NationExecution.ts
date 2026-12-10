@@ -22,6 +22,12 @@ import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
+import {
+  isStrongNation,
+  STRONG_AI,
+  strongAttackRate,
+  StrongNationBehavior,
+} from "./nation/StrongNationBehavior";
 import { SpawnExecution } from "./SpawnExecution";
 import { TimeEchoExecution } from "./TimeEchoExecution";
 import { AiAttackBehavior } from "./utils/AiAttackBehavior";
@@ -45,6 +51,7 @@ export class NationExecution implements Execution {
   private warshipBehavior!: NationWarshipBehavior;
   private nukeBehavior!: NationNukeBehavior;
   private structureBehavior!: NationStructureBehavior;
+  private strongBehavior: StrongNationBehavior | null = null;
   private mg: Game;
   private player: Player | null = null;
 
@@ -230,7 +237,10 @@ export class NationExecution implements Execution {
         const twoThirds =
           (this.attackTick + Math.floor((this.attackRate * 2) / 3)) %
           this.attackRate;
-        if (offset === oneThird || offset === twoThirds) {
+        if (
+          (offset === oneThird || offset === twoThirds) &&
+          this.strongBehavior?.savingForNuke() !== true
+        ) {
           this.structureBehavior.handleStructures();
         }
       }
@@ -242,12 +252,23 @@ export class NationExecution implements Execution {
     this.allianceBehavior.handleAllianceRequests();
     this.allianceBehavior.handleAllianceExtensionRequests();
     this.mirvBehavior.considerMIRV();
-    this.structureBehavior.handleStructures();
-    this.warshipBehavior.maybeSpawnWarship();
+    // Strong nations: the nuke fund bomber saves its gold for the H-bomb
+    if (this.strongBehavior?.savingForNuke() !== true) {
+      this.structureBehavior.handleStructures();
+      this.warshipBehavior.maybeSpawnWarship();
+    }
     this.handleEmbargoesToHostileNations();
-    this.attackBehavior.maybeAttack();
+    if (this.strongBehavior !== null) {
+      this.strongBehavior.tick();
+    } else {
+      this.attackBehavior.maybeAttack();
+    }
     this.warshipBehavior.counterWarshipInfestation();
-    this.nukeBehavior.maybeSendNuke();
+    if (this.strongBehavior !== null && STRONG_AI.samTricks > 0) {
+      this.nukeBehavior.strongNukes(this.strongBehavior.focus());
+    } else {
+      this.nukeBehavior.maybeSendNuke();
+    }
   }
 
   private initializeBehaviors(): void {
@@ -298,6 +319,16 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
     );
+    if (isStrongNation(this.mg, this.player)) {
+      this.strongBehavior = new StrongNationBehavior(
+        this.random,
+        this.mg,
+        this.player,
+        this.attackBehavior,
+      );
+      this.attackRate = strongAttackRate(this.random);
+      this.attackTick = this.random.nextInt(0, this.attackRate);
+    }
     this.behaviorsInitialized = true;
   }
 

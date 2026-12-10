@@ -1005,6 +1005,166 @@ export class NationNukeBehavior {
   }
 
   /**
+   * TeamStats.Pro strong nations, one nuke decision (instead of
+   * maybeSendNuke). Bembe's tricks, in order:
+   *  1. an enemy SAM exists and we can pay for enough atom bombs: kill it at
+   *     once (focus target first);
+   *  2. the best Hydrogen Bomb spot is covered by SAMs: send atom bombs that
+   *     arrive first and use up the SAMs' shots, then the Hydrogen Bomb lands
+   *     while they reload;
+   *  3. otherwise the normal nuke logic.
+   */
+  strongNukes(focus: Player | null): void {
+    const config = this.game.config();
+    const silos = this.player
+      .units(UnitType.MissileSilo)
+      .filter((u) => !u.isUnderConstruction());
+    if (silos.length === 0 || config.isUnitDisabled(UnitType.MissileSilo)) {
+      return;
+    }
+    // A salvo of ours is still in the air: wait for it
+    if (
+      this.player.units(UnitType.AtomBomb).length > 0 ||
+      this.player.units(UnitType.HydrogenBomb).length > 0
+    ) {
+      return;
+    }
+    const enemies = this.game
+      .players()
+      .filter(
+        (p) =>
+          p.isAlive() &&
+          p.type() !== PlayerType.Bot &&
+          !this.player.isOnSameTeam(p) &&
+          !this.player.isFriendly(p),
+      )
+      .sort((a, b) => (a === focus ? -1 : b === focus ? 1 : 0));
+
+    // 1. SAM sniping
+    if (!config.isUnitDisabled(UnitType.AtomBomb)) {
+      for (const e of enemies) {
+        if (e.units(UnitType.SAMLauncher).length === 0) continue;
+        const before = this.atomBombsLaunched;
+        this.maybeDestroyEnemySam(e);
+        if (this.atomBombsLaunched > before) return;
+      }
+    }
+
+    // 2. Atom bombs soak the SAMs, then the Hydrogen Bomb
+    if (
+      !config.isUnitDisabled(UnitType.HydrogenBomb) &&
+      !config.isUnitDisabled(UnitType.AtomBomb) &&
+      this.player.gold() >= this.cost(UnitType.HydrogenBomb)
+    ) {
+      const target = focus ?? enemies[0] ?? null;
+      if (target !== null && this.comboStrike(target, silos)) return;
+    }
+
+    // 3. Normal nukes
+    this.maybeSendNuke();
+  }
+
+  /** Best Hydrogen Bomb tile on `target`, ignoring enemy SAMs. */
+  private bestHydroTileIgnoringSams(
+    target: Player,
+    silos: Unit[],
+  ): TileRef | null {
+    const range = this.game
+      .config()
+      .nukeMagnitudes(UnitType.HydrogenBomb).outer;
+    const structures = target.units(Structures.types);
+    const tiles = new Set(
+      randTerritoryTileArray(this.random, this.game, target, 15).concat(
+        structures.map((u) => u.tile()),
+      ),
+    );
+    let best: TileRef | null = null;
+    let bestValue = 0;
+    outer: for (const tile of tiles) {
+      for (const t of boundingBoxTiles(this.game, tile, range).concat(
+        boundingBoxTiles(this.game, tile, Math.floor(range / 2)),
+      )) {
+        if (!this.isValidNukeTile(t, target)) continue outer;
+      }
+      if (this.player.canBuild(UnitType.HydrogenBomb, tile) === false) continue;
+      const v = this.nukeTileScore(
+        tile,
+        silos,
+        structures,
+        UnitType.HydrogenBomb,
+      );
+      if (v > bestValue) {
+        bestValue = v;
+        best = tile;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Atom bombs first, then a Hydrogen Bomb on the same spot: the SAMs that
+   * cover the spot (level N stops N bombs, then reloads) shoot at the atom
+   * bombs, and the Hydrogen Bomb lands right after them.
+   */
+  private comboStrike(target: Player, silos: Unit[]): boolean {
+    const tile = this.bestHydroTileIgnoringSams(target, silos);
+    if (tile === null) return false;
+    const covering = this.findEnemySamsCoveringTile(tile);
+    const shots = covering.reduce((a, s) => a + s.level(), 0);
+    // No SAM in the way: the normal logic sends the Hydrogen Bomb
+    if (shots === 0 || shots > 6) return false;
+    const gold =
+      this.cost(UnitType.AtomBomb) * BigInt(shots) +
+      this.cost(UnitType.HydrogenBomb);
+    if (this.player.gold() < gold) return false;
+
+    // Launch slots in the order NukeExecution picks silos (nearest first);
+    // every one we need must fly a path that only the covering SAMs see
+    const coveringIds = new Set(covering.map((s) => s.id()));
+    const speed = this.game.config().nukeSpeed(UnitType.AtomBomb);
+    const slots: number[] = [];
+    const sorted = silos
+      .slice()
+      .sort(
+        (a, b) =>
+          this.game.manhattanDist(a.tile(), tile) -
+          this.game.manhattanDist(b.tile(), tile),
+      );
+    for (const silo of sorted) {
+      const free = silo.level() - silo.missileTimerQueue().length;
+      if (free <= 0) continue;
+      if (this.isTrajectoryInterceptableBySam(silo.tile(), tile, coveringIds)) {
+        return false;
+      }
+      const path =
+        UniversalPathFinding.Parabola(this.game, {
+          increment: speed,
+          distanceBasedHeight: true,
+          directionUp: true,
+        }).findPath(silo.tile(), tile) ?? [];
+      if (path.length === 0) return false;
+      for (let i = 0; i < free; i++) slots.push(path.length);
+      if (slots.length >= shots + 1) break;
+    }
+    if (slots.length < shots + 1) return false;
+    const spread = shots + 2;
+    if (spread > Math.floor(this.game.config().SAMCooldown() / 2)) return false;
+
+    // Atom bombs land one tick apart, the Hydrogen Bomb two ticks after them
+    const arrive = Math.max(...slots.slice(0, shots + 1));
+    for (let i = 0; i < shots; i++) {
+      this.sendNuke(tile, UnitType.AtomBomb, target, arrive + i - slots[i]);
+    }
+    this.sendNuke(
+      tile,
+      UnitType.HydrogenBomb,
+      target,
+      arrive + shots + 1 - slots[shots],
+    );
+    return true;
+  }
+
+  /**
    * Find all enemy SAMs whose range covers a given tile.
    */
   private findEnemySamsCoveringTile(tile: TileRef): Unit[] {

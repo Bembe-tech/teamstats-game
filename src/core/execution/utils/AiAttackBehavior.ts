@@ -42,6 +42,33 @@ const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
 export class AiAttackBehavior {
   private botAttackTroopsSent: number = 0;
 
+  /**
+   * TeamStats.Pro strong nations (Bembe's rule): a boat that sails far, or
+   * lands near an enemy warship, may sink, so it carries only this share of
+   * the troops (0 = off, normal nations).
+   */
+  farBoatShare = 0;
+  /** Boats sailing farther than this (tiles, Manhattan) count as far. */
+  farBoatDistance = 120;
+
+  private boatTroops(src: TileRef, dst: TileRef, troops: number): number {
+    if (this.farBoatShare <= 0) return troops;
+    const far =
+      this.game.manhattanDist(src, dst) > this.farBoatDistance ||
+      this.game
+        .nearbyUnits(dst, 60, UnitType.Warship)
+        .some(
+          (w) =>
+            w.unit.owner() !== this.player &&
+            !this.player.isFriendly(w.unit.owner()),
+        );
+    if (!far) return troops;
+    return Math.min(
+      troops,
+      Math.max(1, Math.floor(this.player.troops() * this.farBoatShare)),
+    );
+  }
+
   constructor(
     private random: PseudoRandom,
     private game: Game,
@@ -160,7 +187,12 @@ export class AiAttackBehavior {
     }
 
     this.game.addExecution(
-      troopTransportExecution(this.game, this.player, dst, troops),
+      troopTransportExecution(
+        this.game,
+        this.player,
+        dst,
+        this.boatTroops(src, dst, troops),
+      ),
     );
   }
 
@@ -475,6 +507,17 @@ export class AiAttackBehavior {
     // Only short-circuit the rest of the targeting pipeline if we actually
     // allocated some troops to bot attacks.
     return this.botAttackTroopsSent > 0;
+  }
+
+  /** TeamStats.Pro strong nations: attack the nearest enemy across water. */
+  attackNearestIslandEnemy(): boolean {
+    const enemy = this.findNearestIslandEnemy();
+    return enemy !== null && this.sendAttack(enemy);
+  }
+
+  /** TeamStats.Pro strong nations: clear bots on the border (true if any troops went out). */
+  attackBotsPublic(): boolean {
+    return this.attackBots();
   }
 
   private getBotAttackMaxParallelism(): number {
@@ -1099,7 +1142,12 @@ export class AiAttackBehavior {
     }
 
     this.game.addExecution(
-      troopTransportExecution(this.game, this.player, closest.y, troops),
+      troopTransportExecution(
+        this.game,
+        this.player,
+        closest.y,
+        this.boatTroops(closest.x, closest.y, troops),
+      ),
     );
     return true;
   }

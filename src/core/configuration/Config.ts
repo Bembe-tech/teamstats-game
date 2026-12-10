@@ -1127,12 +1127,28 @@ export class Config {
     }
   }
 
+  /**
+   * Difficulty used for nation troop stats (start troops, cap, growth).
+   * TeamStats.Pro Humans vs Strong Nations: the nations play with Impossible
+   * tactics but have the same troops as humans (Hard), unless the host gives
+   * them the Impossible bonus too (strongNationsBonus).
+   */
+  nationStatDifficulty(): Difficulty {
+    const g = this._gameConfig;
+    if (g.strongNations === true) {
+      return g.strongNationsBonus === true
+        ? Difficulty.Impossible
+        : Difficulty.Hard;
+    }
+    return g.difficulty;
+  }
+
   startManpower(playerInfo: PlayerInfo): number {
     if (playerInfo.playerType === PlayerType.Bot) {
       return 10_000;
     }
     if (playerInfo.playerType === PlayerType.Nation) {
-      switch (this._gameConfig.difficulty) {
+      switch (this.nationStatDifficulty()) {
         case Difficulty.Easy:
           return 12_500;
         case Difficulty.Medium:
@@ -1142,7 +1158,7 @@ export class Config {
         case Difficulty.Impossible:
           return 31_250;
         default:
-          assertNever(this._gameConfig.difficulty);
+          throw new Error("unknown difficulty");
       }
     }
     return this.hasInfiniteTroopsForInfo(playerInfo) ? 1_000_000 : 25_000;
@@ -1177,7 +1193,7 @@ export class Config {
       return maxTroops;
     }
 
-    switch (this._gameConfig.difficulty) {
+    switch (this.nationStatDifficulty()) {
       case Difficulty.Easy:
         return maxTroops * 0.5;
       case Difficulty.Medium:
@@ -1187,7 +1203,7 @@ export class Config {
       case Difficulty.Impossible:
         return maxTroops * 1.25;
       default:
-        assertNever(this._gameConfig.difficulty);
+        throw new Error("unknown difficulty");
     }
   }
 
@@ -1225,7 +1241,7 @@ export class Config {
     }
 
     if (player.type() === PlayerType.Nation) {
-      switch (this._gameConfig.difficulty) {
+      switch (this.nationStatDifficulty()) {
         case Difficulty.Easy:
           toAdd *= 0.9;
           break;
@@ -1239,7 +1255,7 @@ export class Config {
           toAdd *= 1.05;
           break;
         default:
-          assertNever(this._gameConfig.difficulty);
+          throw new Error("unknown difficulty");
       }
     }
 

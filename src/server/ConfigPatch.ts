@@ -56,6 +56,8 @@ const NULLABLE_KEYS = [
   "kingOfTheHill2ArmyShare",
   "troopsAndWorkers",
   "bossMode",
+  "strongNations",
+  "strongNationsBonus",
 ] as const satisfies readonly (keyof GameConfig)[];
 
 type NullableKey = (typeof NULLABLE_KEYS)[number];

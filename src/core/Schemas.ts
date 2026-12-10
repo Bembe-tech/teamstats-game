@@ -635,6 +635,10 @@ export const GameConfigSchema = z.object({
   // self trade), everyone else is one team; the boss scales with the number of
   // challengers and gets a gentle rubber band during the game (game/BossMode.ts)
   bossMode: z.boolean().nullable().optional(),
+  // TeamStats.Pro: nations play with the strong team AI (StrongNationBehavior)
+  strongNations: z.boolean().nullable().optional(),
+  // Strong nations also get the Impossible troop bonus (+25% cap)
+  strongNationsBonus: z.boolean().nullable().optional(),
   randomSpawn: z.boolean(),
   maxPlayers: zb.uint().optional(),
   // OFM: allowlist of publicIds allowed to join (admin-only, see create_game).

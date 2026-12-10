@@ -934,6 +934,7 @@
     "start": "Start Game",
     "starting": "Starting…",
     "starting_gold": "Starting Gold (Millions)",
+    "strong_nations": "Strong Nations (team AI)",
     "time_warp": "OpenFront 4D",
     "troops_and_workers": "Troops and Workers",
     "water_nukes": "Water nukes"
@@ -1188,6 +1189,7 @@
     "anonymous_players": "Anonymous players",
     "assigned_teams": "Assigned Teams",
     "auto_start_timer": "Time until the game starts automatically",
+    "bots_unstable_warning": "More than {num} tribes or nations may be unstable: the game can slow down or lag.",
     "crowded": "Crowded modifier",
     "donate_gold": "Donate gold",
     "donate_troops": "Donate troops",
@@ -1234,12 +1236,11 @@
     "teams_Trios": "Trios (teams of 3)",
     "title": "Create Lobby",
     "toggle_name_reveal": "Toggle whether this player can see real names",
+    "tribes_and_nations": "Tribes and Nations",
     "view_subscriptions": "View Subscriptions",
     "visibility_private": "Private",
     "visibility_public": "Public",
-    "waiting": "Waiting for players...",
-    "tribes_and_nations": "Tribes and Nations",
-    "bots_unstable_warning": "More than {num} tribes or nations may be unstable: the game can slow down or lag."
+    "waiting": "Waiting for players..."
   },
   "inventory": {
     "equipped": "Equipped",

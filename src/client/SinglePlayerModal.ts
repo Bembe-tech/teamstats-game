@@ -129,6 +129,7 @@ const DEFAULT_OPTIONS = {
   homeEconomy: false,
   troopsAndWorkers: false,
   bossMode: false,
+  strongNations: false,
   kingOfTheHill: false,
   kingOfTheHill2: false,
   kingOfTheHill2Minutes: undefined as number | undefined,
@@ -228,6 +229,7 @@ export class SinglePlayerModal extends BaseModal {
   @state() private homeEconomy: boolean = DEFAULT_OPTIONS.homeEconomy;
   @state() private troopsAndWorkers: boolean = DEFAULT_OPTIONS.troopsAndWorkers;
   @state() private bossMode: boolean = DEFAULT_OPTIONS.bossMode;
+  @state() private strongNations: boolean = DEFAULT_OPTIONS.strongNations;
   @state() private kingOfTheHill: boolean = DEFAULT_OPTIONS.kingOfTheHill;
   @state() private kingOfTheHill2: boolean = DEFAULT_OPTIONS.kingOfTheHill2;
   @state() private kingOfTheHill2Minutes: number | undefined =
@@ -614,6 +616,11 @@ export class SinglePlayerModal extends BaseModal {
                     checked: this.bossMode,
                   },
                   {
+                    // Nations play as a team with the strong team AI
+                    labelKey: "game_settings.strong_nations",
+                    checked: this.strongNations,
+                  },
+                  {
                     // Time limit = the normal Game length option (optional).
                     labelKey: "game_settings.king_of_the_hill",
                     checked: this.kingOfTheHill,
@@ -694,6 +701,7 @@ export class SinglePlayerModal extends BaseModal {
       this.homeEconomy !== DEFAULT_OPTIONS.homeEconomy ||
       this.troopsAndWorkers !== DEFAULT_OPTIONS.troopsAndWorkers ||
       this.bossMode !== DEFAULT_OPTIONS.bossMode ||
+      this.strongNations !== DEFAULT_OPTIONS.strongNations ||
       this.kingOfTheHill !== DEFAULT_OPTIONS.kingOfTheHill ||
       this.kingOfTheHill2 !== DEFAULT_OPTIONS.kingOfTheHill2 ||
       this.doomsdayClock !== DEFAULT_OPTIONS.doomsdayClock ||
@@ -779,6 +787,7 @@ export class SinglePlayerModal extends BaseModal {
     this.homeEconomy = DEFAULT_OPTIONS.homeEconomy;
     this.troopsAndWorkers = DEFAULT_OPTIONS.troopsAndWorkers;
     this.bossMode = DEFAULT_OPTIONS.bossMode;
+    this.strongNations = DEFAULT_OPTIONS.strongNations;
     this.kingOfTheHill = DEFAULT_OPTIONS.kingOfTheHill;
     this.kingOfTheHill2 = DEFAULT_OPTIONS.kingOfTheHill2;
     this.kingOfTheHill2Minutes = DEFAULT_OPTIONS.kingOfTheHill2Minutes;
@@ -919,6 +928,9 @@ export class SinglePlayerModal extends BaseModal {
         break;
       case "game_settings.boss_mode":
         this.bossMode = checked;
+        break;
+      case "game_settings.strong_nations":
+        this.strongNations = checked;
         break;
       case "game_settings.doomsday_clock":
         this.doomsdayClock = checked;
@@ -1296,7 +1308,13 @@ export class SinglePlayerModal extends BaseModal {
                 gameType: GameType.Singleplayer,
                 gameMode: this.gameMode,
                 playerTeams: this.teamCount,
-                difficulty: this.selectedDifficulty,
+                difficulty: this.strongNations
+                  ? Difficulty.Impossible
+                  : this.selectedDifficulty,
+                ...(this.strongNations &&
+                this.selectedDifficulty === Difficulty.Impossible
+                  ? { strongNationsBonus: true }
+                  : {}),
                 maxTimerValue: finalMaxTimerValue,
                 bots: this.bots,
                 infiniteGold: this.infiniteGold,
@@ -1334,6 +1352,7 @@ export class SinglePlayerModal extends BaseModal {
                 ...(this.homeEconomy ? { homeEconomy: true } : {}),
                 ...(this.troopsAndWorkers ? { troopsAndWorkers: true } : {}),
                 ...(this.bossMode ? { bossMode: true } : {}),
+                ...(this.strongNations ? { strongNations: true } : {}),
                 ...(this.kingOfTheHill ? { kingOfTheHill: true } : {}),
                 ...(this.kingOfTheHill2
                   ? {

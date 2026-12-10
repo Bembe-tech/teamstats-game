@@ -77,6 +77,22 @@ export function createNationsForGame(
     );
   }
 
+  // TeamStats.Pro Humans vs Strong Nations: as many nations as humans unless
+  // the host set a number (single player keeps the map's nations)
+  if (
+    isHumansVsNations &&
+    gameStart.config.strongNations === true &&
+    gameStart.config.gameType !== GameType.Singleplayer
+  ) {
+    return createRandomNations(
+      Math.max(1, numHumans),
+      manifestNations,
+      additionalNations,
+      toNation,
+      random,
+    );
+  }
+
   if (gameStart.config.gameType === GameType.Public) {
     // For HvN, balance nation count to match human count
     if (isHumansVsNations) {
