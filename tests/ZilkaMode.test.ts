@@ -100,11 +100,11 @@ describe("Commanders & Buffs (Zilka)", () => {
       game.unitInfo(UnitType.Port).cost(game, a),
     );
     patchZilka(a, { commander: Commander.Scientist });
-    expect(game.unitInfo(UnitType.AtomBomb).cost(game, a)).toBe(562_500n);
+    expect(game.unitInfo(UnitType.AtomBomb).cost(game, a)).toBe(450_000n);
     expect(game.unitInfo(UnitType.AtomBomb).cost(game, b)).toBe(750_000n);
   });
 
-  test("Warlord: cities hold twice the troops", async () => {
+  test("Warlord: cities hold more troops", async () => {
     const { game, a, b } = await makeGame(true, {
       a: Commander.Warlord,
       b: Commander.Banker,
@@ -119,7 +119,12 @@ describe("Commanders & Buffs (Zilka)", () => {
       2 *
         (Math.pow(a.numTilesOwned(), 0.6) - Math.pow(b.numTilesOwned(), 0.6)) *
         1000;
-    expect(Math.round(diff)).toBe(game.config().cityTroopIncrease());
+    expect(Math.round(diff)).toBe(
+      Math.round(
+        game.config().cityTroopIncrease() *
+          (COMMANDERS.warlord.cityTroopsMult - 1),
+      ),
+    );
   });
 
   test("buff sites appear after 5 minutes and the tile owner captures them", async () => {
@@ -156,6 +161,19 @@ describe("Commanders & Buffs (Zilka)", () => {
       if (game.ownerID(s.tile) !== 0) continue;
       expect(a.zilkaSites()!.some((x) => x.id === s.id)).toBe(false);
     }
+  });
+
+  test("Tank: cheaper defense posts, Scientist: cheaper silos", async () => {
+    const { game, a, b } = await makeGame(true, {
+      a: Commander.Tank,
+      b: Commander.Scientist,
+    });
+    expect(game.unitInfo(UnitType.DefensePost).cost(game, a) * 2n).toBe(
+      game.unitInfo(UnitType.DefensePost).cost(game, b),
+    );
+    expect(game.unitInfo(UnitType.MissileSilo).cost(game, b) * 2n).toBe(
+      game.unitInfo(UnitType.MissileSilo).cost(game, a),
+    );
   });
 
   test("Warlord ultimate: locked until a level 5 city, then +250k, then cooldown", async () => {

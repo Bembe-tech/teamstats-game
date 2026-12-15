@@ -40,6 +40,7 @@ const MAP = arg("map", "europe");
 const NATIONS = parseInt(arg("nations", "12"), 10);
 const SEEDS = parseInt(arg("seeds", "1"), 10);
 const MINUTES = parseInt(arg("minutes", "30"), 10);
+const SEED0 = parseInt(arg("seed0", "1"), 10);
 const BOTS = parseInt(arg("bots", "100"), 10);
 
 async function runOne(seed: string) {
@@ -173,4 +174,4 @@ async function runOne(seed: string) {
   );
 }
 
-for (let s = 1; s <= SEEDS; s++) await runOne(`zilka${s}`);
+for (let s = SEED0; s < SEED0 + SEEDS; s++) await runOne(`zilka${s}`);

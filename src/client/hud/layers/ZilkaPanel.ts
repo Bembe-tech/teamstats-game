@@ -48,8 +48,8 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     icon: "⚔️",
     name: "Warlord",
     perks: [
-      `Cities hold ${kt(2 * 250_000)} troops per level instead of ${kt(250_000)}`,
-      "Troop growth +0.5% of your cap per second",
+      `Cities hold ${kt(COMMANDERS.warlord.cityTroopsMult * 250_000)} troops per level instead of ${kt(250_000)}`,
+      `Troop growth +${COMMANDERS.warlord.regenBp / 100}% of your cap per second`,
       "Attacks 10% faster",
     ],
     ultimate: `Instantly get ${kt(COMMANDERS.warlord.ultTroops)} troops`,
@@ -69,7 +69,11 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   [Commander.Scientist]: {
     icon: "🧪",
     name: "Scientist",
-    perks: ["Nukes fly 2x faster", "Nukes cost 25% less", "Nukes 10% bigger"],
+    perks: [
+      "Nukes fly 2x faster",
+      `Nukes cost ${100 - COMMANDERS.scientist.nukeCostPercent}% less, silos ${100 - COMMANDERS.scientist.siloCostPercent}% less`,
+      `Nukes ${COMMANDERS.scientist.nukeSizePercent - 100}% bigger`,
+    ],
     ultimate: `Pick a player: for ${COMMANDERS.scientist.freezeSec} s they can't grow or receive troops and earn no gold`,
     unlock: `a level ${COMMANDERS.scientist.ultSiloLevel} missile silo`,
   },
@@ -78,6 +82,7 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     name: "Tank",
     perks: [
       "Defense posts are 2x stronger",
+      `Defense posts cost ${100 - COMMANDERS.tank.defensePostCostPercent}% less and cover ${COMMANDERS.tank.defensePostRangePercent - 100}% more ground`,
       `+${kt(COMMANDERS.tank.defensePostTroops)} max troops per defense post`,
     ],
     ultimate: `For ${COMMANDERS.tank.shieldSec} s attacks on you are half as fast and ${kt(COMMANDERS.tank.shieldTroops)} extra troops defend you`,

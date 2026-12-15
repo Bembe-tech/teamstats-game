@@ -78,3 +78,9 @@ export function zilkaPiracyGold(pirate: Player, gold: bigint): bigint {
 export function zilkaFrozen(p: Player): boolean {
   return p.zilka?.()?.frozen === true;
 }
+
+/** Tank: its defense posts cover 50% more ground. */
+export function zilkaDefensePostRange(defender: Player, range: number): number {
+  if (defender.zilka?.()?.commander !== Commander.Tank) return range;
+  return Math.round((range * COMMANDERS.tank.defensePostRangePercent) / 100);
+}

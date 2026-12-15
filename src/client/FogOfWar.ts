@@ -20,7 +20,8 @@
 //   - the player's OWN nukes (not allies') light up the sky around them in
 //     flight, and the blast area stays visible for a few seconds after the
 //     detonation, then goes back under the fog.
-// No fog for spectators or after the player died.
+// No fog for spectators or after the player died (except in Commanders &
+// Buffs: there it stays until the game ends).
 
 import { UnitType } from "../core/game/Game";
 import { FALLOUT_BIT, OWNER_MASK } from "./render/gl/utils/TileCodec";
@@ -176,6 +177,10 @@ export class FogOfWar {
   private shouldFog(gameView: GameView): boolean {
     if (!gameView.config().fogOfWar()) return false;
     const me = gameView.myPlayer();
+    // Commanders & Buffs (by Zilka): the fog stays for spectators and dead
+    // players (no full map to pass on to the living), until the game is over.
+    // Dead players still see what their team / allies see.
+    if (gameView.config().zilkaMode?.() && !gameView.gameOver()) return true;
     if (me === null) return false;
     // In the spawn phase the player has no land yet: still fogged (spawns hidden)
     return gameView.inSpawnPhase() || me.isAlive();

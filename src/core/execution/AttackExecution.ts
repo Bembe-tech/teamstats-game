@@ -14,7 +14,11 @@ import {
   UnitType,
 } from "../game/Game";
 import { GameMap, TileRef } from "../game/GameMap";
-import { zilkaAttackAdjust, zilkaShieldTroops } from "../game/ZilkaRules";
+import {
+  zilkaAttackAdjust,
+  zilkaDefensePostRange,
+  zilkaShieldTroops,
+} from "../game/ZilkaRules";
 import { PseudoRandom } from "../PseudoRandom";
 import { assertNever } from "../Util";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
@@ -381,7 +385,7 @@ export class AttackExecution implements Execution {
       defender !== null &&
       this.mg.hasUnitNearby(
         tile,
-        this.mg.config().defensePostRange(),
+        zilkaDefensePostRange(defender, this.mg.config().defensePostRange()),
         UnitType.DefensePost,
         defender.id(),
       );

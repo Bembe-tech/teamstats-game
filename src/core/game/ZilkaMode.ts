@@ -84,9 +84,11 @@ export const ZILKA = {
 
 export const COMMANDERS = {
   warlord: {
-    /** Troop cap per city level x2: 50k instead of 25k shown in game. */
-    cityTroopsMult: 2,
-    regenBp: 50,
+    /** Troop cap per city level x1.6: 40k instead of 25k shown in game
+     *  (was x2 = 50k; too strong in the first tests, Bane 12-15). */
+    cityTroopsMult: 1.6,
+    /** +0.25% of the cap per second (was 0.5%). */
+    regenBp: 25,
     /** +10% attack speed. */
     attackSpeedPercent: 110,
     ultCityLevel: 5,
@@ -109,18 +111,25 @@ export const COMMANDERS = {
   },
   scientist: {
     nukeSpeedMult: 2,
-    nukeCostPercent: 75,
-    nukeSizePercent: 110,
-    ultSiloLevel: 5,
-    /** Target cannot grow troops, receive troops or earn gold for this long. */
-    freezeSec: 10,
+    /** Buffed 12-15 (was the weakest): -40% nukes (was -25%), +25% blast (was +10%), -50% silos. */
+    nukeCostPercent: 60,
+    nukeSizePercent: 125,
+    siloCostPercent: 50,
+    /** Silo level 3 unlocks the ultimate (was 5). */
+    ultSiloLevel: 3,
+    /** Target cannot grow troops, receive troops or earn gold for this long (was 10 s). */
+    freezeSec: 15,
   },
   tank: {
     /** Defense posts twice as strong. */
     defensePostMult: 2,
-    /** +5k shown in game per defense post. */
-    defensePostTroops: 50_000,
-    ultDefensePosts: 10,
+    /** Buffed 12-15: +10k shown in game per defense post (was +5k). */
+    defensePostTroops: 100_000,
+    /** Defense posts cost 50% less and cover 50% more ground. */
+    defensePostCostPercent: 50,
+    defensePostRangePercent: 150,
+    /** 6 defense posts unlock the ultimate (was 10). */
+    ultDefensePosts: 6,
     /** Attacks against the tank are half as fast while the ultimate lasts. */
     shieldSec: 60,
     /** 100k shown in game. */
@@ -325,6 +334,14 @@ export function zilkaCost(
     case Commander.Scientist:
       if (NUKES.has(type)) {
         return (cost * BigInt(COMMANDERS.scientist.nukeCostPercent)) / 100n;
+      }
+      if (type === UnitType.MissileSilo) {
+        return (cost * BigInt(COMMANDERS.scientist.siloCostPercent)) / 100n;
+      }
+      return cost;
+    case Commander.Tank:
+      if (type === UnitType.DefensePost) {
+        return (cost * BigInt(COMMANDERS.tank.defensePostCostPercent)) / 100n;
       }
       return cost;
     case Commander.Pirate:
