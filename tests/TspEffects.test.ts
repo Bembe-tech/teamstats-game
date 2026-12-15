@@ -10,6 +10,7 @@ import {
   TSP_EFFECT_LABELS,
   TSP_EFFECT_SLOTS,
   TSP_EFFECTS,
+  TSP_THEMES,
   tspEffectsForSlot,
 } from "../src/core/TspEffects";
 
@@ -18,8 +19,11 @@ const allEffects = Object.values(TSP_EFFECTS).flatMap((byName) =>
 );
 
 describe("TeamStats effects catalog", () => {
-  it("has all 12 effects after schema parsing (none dropped)", () => {
-    expect(allEffects).toHaveLength(12);
+  it("has every set x slot effect after schema parsing (none dropped)", () => {
+    expect(TSP_THEMES.length).toBe(12);
+    expect(allEffects).toHaveLength(
+      TSP_THEMES.length * TSP_EFFECT_SLOTS.length,
+    );
     for (const e of allEffects) expect(e.name.startsWith("tsp_")).toBe(true);
   });
 
@@ -43,9 +47,46 @@ describe("TeamStats effects catalog", () => {
     expect(
       findEffectForSlot(TSP_COSMETICS, "hydro", "tsp_zlota_korona"),
     ).toBeUndefined();
-    expect(tspEffectsForSlot("mirvWarhead").map((e) => e.name)).toEqual([
+    for (const e of tspEffectsForSlot("mirvWarhead"))
+      expect(e.effectType === "nukeExplosion" && e.attributes.nukeType).toBe(
+        "mirvWarhead",
+      );
+  });
+});
+
+describe("colour sets", () => {
+  it("every set has a real effect for every slot, names unique", () => {
+    const seen = new Set<string>();
+    for (const t of TSP_THEMES) {
+      for (const { slot } of TSP_EFFECT_SLOTS) {
+        const name = t.effects[slot];
+        expect(findEffectForSlot(TSP_COSMETICS, slot, name)).toBeDefined();
+        expect(seen.has(name)).toBe(false);
+        seen.add(name);
+      }
+    }
+  });
+
+  it("keeps the first 12 effect names (saved choices stay valid)", () => {
+    for (const old of [
+      "tsp_zlota_korona",
+      "tsp_bialo_czerwona",
+      "tsp_granatowa_fala",
       "tsp_roj_szerszeni",
-    ]);
+      "tsp_kometa",
+      "tsp_spirala_goat",
+      "tsp_piracka_piana",
+      "tsp_teczowy_rejs",
+      "tsp_stal_i_zloto",
+      "tsp_neon",
+      "tsp_ekspres_ts",
+      "tsp_zlote_szyny",
+    ])
+      expect(TSP_EFFECT_LABELS[old]).toBeDefined();
+  });
+
+  it("names are English", () => {
+    expect(TSP_EFFECT_LABELS.tsp_zlota_korona.name).toBe("Golden Crown");
   });
 });
 
