@@ -176,6 +176,16 @@ export class SendThroneIntentEvent implements GameEvent {
   ) {}
 }
 
+/** TeamStats.Pro Commanders & Buffs (by Zilka): pick a commander. */
+export class SendZilkaCommanderEvent implements GameEvent {
+  constructor(public readonly commander: number) {}
+}
+
+/** TeamStats.Pro Commanders & Buffs (by Zilka): fire the ultimate. */
+export class SendZilkaUltimateEvent implements GameEvent {
+  constructor(public readonly target: string | null) {}
+}
+
 /** TeamStats.Pro Improved Teams: submarines sink enemy trade ships on/off. */
 export class SendSubmarineModeIntentEvent implements GameEvent {
   constructor(public readonly sinkTrade: boolean) {}
@@ -364,6 +374,12 @@ export class Transport {
     );
     this.subscribe(SendSubmarineModeIntentEvent, (e) =>
       this.sendIntent({ type: "submarine_mode", sinkTrade: e.sinkTrade }),
+    );
+    this.subscribe(SendZilkaCommanderEvent, (e) =>
+      this.sendIntent({ type: "zilka_commander", commander: e.commander }),
+    );
+    this.subscribe(SendZilkaUltimateEvent, (e) =>
+      this.sendIntent({ type: "zilka_ultimate", target: e.target }),
     );
     this.subscribe(SendThroneIntentEvent, (e) =>
       this.sendIntent({

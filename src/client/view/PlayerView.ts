@@ -86,6 +86,8 @@ function stateFromUpdate(pu: PlayerUpdate): PlayerState {
     trainGold: Number(pu.trainGold ?? 0n),
     crownTicks: pu.crownTicks ?? 0,
     throne: pu.throne ?? null,
+    zilka: pu.zilka ?? null,
+    zilkaSites: pu.zilkaSites ?? null,
     workforce: pu.workforce ?? null,
     bossPower: pu.bossPower ?? 0,
     delayedOrders: pu.delayedOrders ?? [],
@@ -571,6 +573,14 @@ export class PlayerView {
 
   throneGarrison(): number {
     return this.state.throne?.garrison ?? 0;
+  }
+
+  zilka(): import("../../core/game/ZilkaMode").ZilkaView | null {
+    return this.state.zilka ?? null;
+  }
+
+  zilkaSites(): import("../../core/game/ZilkaMode").ZilkaSite[] | null {
+    return this.state.zilkaSites ?? null;
   }
 
   /** Boss Mode: boss power in percent, 0 = not the boss. */

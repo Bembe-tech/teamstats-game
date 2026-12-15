@@ -48,6 +48,7 @@ import { TimeWarpTimeline } from "./layers/TimeWarpTimeline";
 import { TutorialPanel } from "./layers/TutorialPanel";
 import { UnitDisplay } from "./layers/UnitDisplay";
 import { WinModal } from "./layers/WinModal";
+import { ZilkaPanel } from "./layers/ZilkaPanel";
 import { loadAllSprites } from "./SpriteLoader";
 
 export function createRenderer(
@@ -337,6 +338,20 @@ export function createRenderer(
   } else {
     document.querySelector("time-warp-panel")?.remove();
     document.querySelector("time-warp-timeline")?.remove();
+  }
+
+  // TeamStats.Pro Commanders & Buffs (by Zilka): commander + buffs panel
+  if (game.config().zilkaMode?.()) {
+    let zp = document.querySelector("zilka-panel") as ZilkaPanel;
+    if (!zp) {
+      zp = new ZilkaPanel();
+      document.body.appendChild(zp);
+    }
+    zp.game = game;
+    zp.eventBus = eventBus;
+    timeWarpLayers.push(zp);
+  } else {
+    document.querySelector("zilka-panel")?.remove();
   }
 
   // TeamStats.Pro King of the Hill 2 throne panel

@@ -72,6 +72,7 @@ import {
 import { findTroopRoute } from "./TroopRoute";
 import { UnitImpl } from "./UnitImpl";
 import { WORKFORCE, type WorkforceView } from "./Workforce";
+import type { ZilkaSite, ZilkaView } from "./ZilkaMode";
 
 // Rot re-stamps every second, so a little slack keeps the cue from strobing.
 const DECAY_CUE_GRACE_TICKS = 30;
@@ -131,6 +132,8 @@ export class PlayerImpl implements Player {
   private _trainGold: bigint = 0n;
   private _crownTicks = 0;
   private _throne: ThroneView | null = null;
+  private _zilka: ZilkaView | null = null;
+  private _zilkaSites: ZilkaSite[] | null = null;
   // Troops and Workers mode (game/Workforce.ts)
   private _workers: bigint = 0n;
   private _targetTroopPercent: number = WORKFORCE.startPercent;
@@ -402,6 +405,8 @@ export class PlayerImpl implements Player {
       trainGold: this._trainGold,
       crownTicks: this._crownTicks,
       throne: this._throne,
+      zilka: this._zilka,
+      zilkaSites: this._zilkaSites,
       workforce: this._workforce,
       bossPower: this._bossPower,
       delayedOrders: this._delayedOrders,
@@ -1105,6 +1110,7 @@ export class PlayerImpl implements Player {
     if (recipient === this) {
       return false;
     }
+    if (recipient.zilka?.()?.frozen === true) return false;
     if (
       !this.isAlive() ||
       !recipient.isAlive() ||
@@ -1135,6 +1141,7 @@ export class PlayerImpl implements Player {
     if (recipient === this) {
       return false;
     }
+    if (recipient.zilka?.()?.frozen === true) return false;
     if (
       !this.isAlive() ||
       !recipient.isAlive() ||
@@ -1379,6 +1386,23 @@ export class PlayerImpl implements Player {
     return this._throne?.garrison ?? 0;
   }
 
+  zilka(): ZilkaView | null {
+    return this._zilka;
+  }
+
+  /** Replace (never mutate) so the update diff sees the change. */
+  setZilka(view: ZilkaView | null): void {
+    this._zilka = view;
+  }
+
+  zilkaSites(): ZilkaSite[] | null {
+    return this._zilkaSites;
+  }
+
+  setZilkaSites(sites: ZilkaSite[] | null): void {
+    this._zilkaSites = sites;
+  }
+
   bossPower(): number {
     return this._bossPower;
   }
@@ -1534,6 +1558,8 @@ export class PlayerImpl implements Player {
   }
 
   addGold(toAdd: Gold, tile?: TileRef): void {
+    // Commanders & Buffs: a player frozen by the Scientist earns nothing
+    if (toAdd > 0n && this._zilka !== null && this._zilka.frozen) return;
     this._gold += toAdd;
     // Every gold grant flows through here (workers, trade, trains, piracy,
     // conquest, donations) — track lifetime income for the leaderboard's
@@ -1569,6 +1595,8 @@ export class PlayerImpl implements Player {
       this.removeTroops(-1 * troops);
       return;
     }
+    // Commanders & Buffs: a player frozen by the Scientist gets no troops
+    if (this._zilka !== null && this._zilka.frozen) return;
     this._troops += toInt(troops);
   }
   removeTroops(troops: number): number {

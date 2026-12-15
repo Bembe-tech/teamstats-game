@@ -73,6 +73,8 @@ const NUKES = new Set<string>([
 export class FogOfWar {
   /** The running game's fog, for HUD parts (leaderboard, hover info). */
   static current: FogOfWar | null = null;
+  /** Commanders & Buffs: THE STATE doubles the vision (set by ZilkaOverlay). */
+  visionMult = 1;
 
   private readonly seenPlayers = new Uint8Array(OWNER_MASK + 1);
   private readonly cw: number;
@@ -444,7 +446,7 @@ export class FogOfWar {
         dist[i] = d;
       }
     }
-    const limit = Math.round((LAND_VISION / CELL) * 3);
+    const limit = Math.round(((LAND_VISION * this.visionMult) / CELL) * 3);
     if (this.spawnPhase) {
       // Picking a spawn: no vision at all, so no other player shows anywhere
       // (own land is always shown, see filter()).
@@ -480,7 +482,7 @@ export class FogOfWar {
       if (!friendly[u.ownerID & OWNER_MASK]) continue;
       const r = UNIT_VISION[u.unitType];
       if (r === undefined) continue;
-      this.stamp(u.pos % w, (u.pos / w) | 0, r);
+      this.stamp(u.pos % w, (u.pos / w) | 0, r * this.visionMult);
     }
 
     // Players with any land in vision (for the leaderboard).

@@ -53,6 +53,7 @@ import { TerraNulliusImpl } from "./TerraNulliusImpl";
 import { ChronoLog } from "./TimeWarp";
 import { UnitGrid, UnitPredicate } from "./UnitGrid";
 import { WaterManager } from "./WaterManager";
+import { zilkaConquestGold } from "./ZilkaRules";
 
 export function createGame(
   humans: PlayerInfo[],
@@ -1526,7 +1527,7 @@ export class GameImpl implements Game {
     const gold = skipGoldTransfer ? 0n : conquered.gold();
     const goldCaptured = skipGoldTransfer
       ? 0n
-      : this._config.conquerGoldAmount(conquered);
+      : zilkaConquestGold(conqueror, this._config.conquerGoldAmount(conquered));
 
     if (skipGoldTransfer) {
       this.displayMessage(

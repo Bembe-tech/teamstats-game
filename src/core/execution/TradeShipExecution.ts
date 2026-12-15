@@ -8,6 +8,7 @@ import {
   UnitType,
 } from "../game/Game";
 import { TileRef } from "../game/GameMap";
+import { zilkaPiracyGold } from "../game/ZilkaRules";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathStatus } from "../pathfinding/types";
 import { findClosestBy } from "../Util";
@@ -189,8 +190,10 @@ export class TradeShipExecution implements Execution {
       // Retaken by its original owner: the payout stands, but nobody pirated it.
       this.origOwner.addGold(gold, this._dstPort.tile());
     } else if (this.wasCaptured) {
-      this.tradeShip!.owner().addGold(gold, this._dstPort.tile());
-      this.tradeShip!.owner().addPiracyGold(gold);
+      // Commanders & Buffs: the Pirate steals 50% more
+      const pirateGold = zilkaPiracyGold(this.tradeShip!.owner(), gold);
+      this.tradeShip!.owner().addGold(pirateGold, this._dstPort.tile());
+      this.tradeShip!.owner().addPiracyGold(pirateGold);
       this.mg.displayMessage(
         "events_display.received_gold_from_captured_ship",
         MessageType.CAPTURED_ENEMY_UNIT,

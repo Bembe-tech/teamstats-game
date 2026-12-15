@@ -73,6 +73,8 @@ export interface PlayerState {
   /** TeamStats.Pro King of the Hill: ticks spent holding the crown. */
   crownTicks?: number;
   throne?: import("../../../core/game/Throne").ThroneView | null;
+  zilka?: import("../../../core/game/ZilkaMode").ZilkaView | null;
+  zilkaSites?: import("../../../core/game/ZilkaMode").ZilkaSite[] | null;
   workforce?: import("../../../core/game/Workforce").WorkforceView | null;
   /** TeamStats.Pro Boss Mode: boss power in percent, 0 = not the boss. */
   bossPower?: number;

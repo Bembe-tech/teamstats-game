@@ -50,6 +50,7 @@ const NULLABLE_KEYS = [
   "airports",
   "homeEconomy",
   "kingOfTheHill",
+  "zilkaMode",
   "kingOfTheHillMinutes",
   "kingOfTheHill2",
   "kingOfTheHill2Minutes",

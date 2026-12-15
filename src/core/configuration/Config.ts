@@ -14,8 +14,8 @@ import {
   Player,
   PlayerInfo,
   PlayerType,
-  TerrainType,
   TerraNullius,
+  TerrainType,
   Tick,
   Unit,
   UnitInfo,
@@ -25,6 +25,17 @@ import { IMPROVED_TEAMS, SUBMARINE } from "../game/ImprovedTeams";
 import { THRONE_DEFAULTS } from "../game/Throne";
 import { UserSettings } from "../game/UserSettings";
 import { WORKFORCE } from "../game/Workforce";
+import {
+  COMMANDERS,
+  Commander,
+  ZILKA,
+  ZilkaHolder,
+  ZilkaView,
+  zilkaCost,
+  zilkaExtraMaxTroops,
+  zilkaOf,
+  zilkaRegenBp,
+} from "../game/ZilkaMode";
 import { GameConfig, TeamCountConfig } from "../Schemas";
 import { NukeType } from "../StatsSchemas";
 import { assertNever, sigmoid, toInt, within } from "../Util";
@@ -521,6 +532,15 @@ export class Config {
   improvedTeams(): boolean {
     return this._gameConfig.improvedTeams ?? false;
   }
+  /** TeamStats.Pro Commanders & Buffs, created by Zilka (game/ZilkaMode.ts). */
+  zilkaMode(): boolean {
+    return this._gameConfig.zilkaMode ?? false;
+  }
+  /** Commanders & Buffs view of a player (null outside the mode). */
+  private zv(player: Player | PlayerView): ZilkaView | null {
+    if (!this.zilkaMode()) return null;
+    return zilkaOf(player as ZilkaHolder);
+  }
   /** TeamStats.Pro Boss Mode (game/BossMode.ts). */
   bossMode(): boolean {
     return this._gameConfig.bossMode ?? false;
@@ -639,7 +659,11 @@ export class Config {
     }
     const distPenalty = citiesVisited * 5_000;
     const gold = Math.max(5000, baseGold - distPenalty);
-    return toInt(gold * this.goldMultiplierFor(player));
+    const banker =
+      this.zv(player)?.commander === Commander.Banker
+        ? COMMANDERS.banker.tradeTrainGoldPercent / 100
+        : 1;
+    return toInt(gold * this.goldMultiplierFor(player) * banker);
   }
 
   trainStationMinRange(): number {
@@ -656,7 +680,13 @@ export class Config {
     // Sigmoid: concave start, sharp S-curve middle, linear end - heavily punishes trades under range debuff.
     const debuff = this.tradeShipShortRangeDebuff();
     const baseGold = 75_000 / (1 + exp(-0.03 * (dist - debuff))) + 50 * dist;
-    return BigInt(Math.floor(baseGold * this.goldMultiplierFor(player)));
+    const banker =
+      this.zv(player)?.commander === Commander.Banker
+        ? COMMANDERS.banker.tradeTrainGoldPercent / 100
+        : 1;
+    return BigInt(
+      Math.floor(baseGold * this.goldMultiplierFor(player) * banker),
+    );
   }
 
   /**
@@ -772,7 +802,11 @@ export class Config {
             ) {
               return 0n;
             }
-            return 25_000_000n + game.stats().numMirvsLaunched() * 15_000_000n;
+            return zilkaCost(
+              this.zv(player),
+              UnitType.MIRV,
+              25_000_000n + game.stats().numMirvsLaunched() * 15_000_000n,
+            );
           },
         };
         break;
@@ -925,7 +959,11 @@ export class Config {
           Math.min(player.unitsOwned(type), player.unitsConstructed(type)),
         0,
       );
-      return BigInt(costFn(numUnits + extraUnits));
+      const cost = BigInt(costFn(numUnits + extraUnits));
+      // Commanders & Buffs: Banker / Scientist / Pirate discounts
+      return types.length > 0
+        ? zilkaCost(this.zv(player), types[0], cost)
+        : cost;
     };
   }
 
@@ -1205,7 +1243,23 @@ export class Config {
   }
 
   maxTroops(player: Player | PlayerView): number {
-    return this.maxTroopsBase(player, this.bossMultiplier(player));
+    const base = this.maxTroopsBase(player, this.bossMultiplier(player));
+    const z = this.zv(player);
+    if (z === null) return base;
+    // Commanders & Buffs: barracks, The State, Warlord cities, Tank posts
+    const cities = player
+      .units(UnitType.City)
+      .filter((u) => !u.isUnderConstruction())
+      .reduce((a, c) => a + c.level(), 0);
+    const posts =
+      z.commander === Commander.Tank
+        ? player
+            .units(UnitType.DefensePost)
+            .filter((u) => !u.isUnderConstruction()).length
+        : 0;
+    return (
+      base + zilkaExtraMaxTroops(z, cities, this.cityTroopIncrease(), posts)
+    );
   }
 
   /**
@@ -1299,6 +1353,14 @@ export class Config {
       }
     }
 
+    // Commanders & Buffs: Mercenary Barracks / Warlord grow +0.5% of the cap a second
+    const z = this.zv(player);
+    if (z !== null) {
+      if (z.frozen) return 0;
+      const bp = zilkaRegenBp(z);
+      if (bp > 0 && pop < max) toAdd += (max * bp) / 100_000;
+    }
+
     return Math.min(pop + toAdd, max) - pop;
   }
 
@@ -1316,7 +1378,9 @@ export class Config {
     } else {
       baseRate = 100n;
     }
-    return BigInt(Math.floor(Number(baseRate) * multiplier));
+    // Commanders & Buffs: Oil Refinery triples the passive income
+    const refinery = this.zv(player)?.refinery ? ZILKA.refineryGoldMult : 1;
+    return BigInt(Math.floor(Number(baseRate) * multiplier * refinery));
   }
 
   nukeMagnitudes(unitType: UnitType): NukeMagnitude {

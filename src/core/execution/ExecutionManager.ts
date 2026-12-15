@@ -35,6 +35,10 @@ import { TribeSpawner } from "./TribeSpawner";
 import { TroopRatioExecution } from "./TroopRatioExecution";
 import { UpgradeStructureExecution } from "./UpgradeStructureExecution";
 import { PlayerSpawner } from "./utils/PlayerSpawner";
+import {
+  ZilkaCommanderExecution,
+  ZilkaUltimateExecution,
+} from "./ZilkaIntentExecution";
 
 export class Executor {
   // private random = new PseudoRandom(999)
@@ -159,6 +163,10 @@ export class Executor {
         return new TroopRatioExecution(player, intent.percent);
       case "submarine_mode":
         return new SubmarineModeExecution(player, intent.sinkTrade);
+      case "zilka_commander":
+        return new ZilkaCommanderExecution(player, intent.commander);
+      case "zilka_ultimate":
+        return new ZilkaUltimateExecution(player, intent.target ?? null);
       case "throne":
         return new ThroneOrderExecution(player, intent.action, intent.percent);
       case "delayed_order":

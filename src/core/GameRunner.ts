@@ -9,6 +9,7 @@ import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterE
 import { SpawnTimerExecution } from "./execution/SpawnTimerExecution";
 import { ThroneExecution } from "./execution/ThroneExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
+import { ZilkaExecution } from "./execution/ZilkaExecution";
 import {
   AllPlayers,
   BuildableUnit,
@@ -131,6 +132,9 @@ export class GameRunner {
     }
     if (this.game.config().bossMode()) {
       this.game.addExecution(new BossExecution());
+    }
+    if (this.game.config().zilkaMode()) {
+      this.game.addExecution(new ZilkaExecution());
     }
     if (this.game.config().improvedTeams()) {
       this.game.addExecution(new ImprovedTeamsExecution());

@@ -79,6 +79,7 @@ import {
 } from "./Transport";
 import { createCanvas } from "./Utils";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
+import { ZilkaOverlay } from "./ZilkaOverlay";
 import { MapLayerController } from "./controllers/MapLayerController";
 import { clickTakenByFighters } from "./controllers/WarshipMoveTarget";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
@@ -621,6 +622,11 @@ function mountWebGLFrameLoop(
     ? new ThroneOverlay(gameView)
     : null;
   ThroneOverlay.current = throneOverlay;
+  // TeamStats.Pro Commanders & Buffs (by Zilka): buff sites on the map
+  const zilkaOverlay = gameView.config().zilkaMode?.()
+    ? new ZilkaOverlay(gameView)
+    : null;
+  ZilkaOverlay.current = zilkaOverlay;
   // TeamStats.Pro Improved Teams: arrows for attacks, donations and boats
   const teamArrows = gameView.config().improvedTeams()
     ? new TeamArrowsOverlay(gameView)
@@ -647,6 +653,7 @@ function mountWebGLFrameLoop(
     timeWarp?.drawOverlay(glCanvas, centerX, centerY, scale);
     airOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
     throneOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
+    zilkaOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
     teamArrows?.drawOverlay(glCanvas, centerX, centerY, scale);
     subOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
     siloSelect?.drawOverlay(glCanvas, centerX, centerY, scale);
@@ -697,6 +704,8 @@ function mountWebGLFrameLoop(
     siloSelect?.dispose();
     airOverlay?.dispose();
     throneOverlay?.dispose();
+    zilkaOverlay?.dispose();
+    if (ZilkaOverlay.current === zilkaOverlay) ZilkaOverlay.current = null;
     teamArrows?.dispose();
     subOverlay?.dispose();
     if (SubmarineOverlay.current === subOverlay)

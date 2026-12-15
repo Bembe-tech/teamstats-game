@@ -113,6 +113,7 @@ export class HostLobbyModal extends BaseModal {
   @state() private homeEconomy: boolean = false;
   @state() private troopsAndWorkers: boolean = false;
   @state() private bossMode: boolean = false;
+  @state() private zilkaMode: boolean = false;
   @state() private strongNations: boolean = false;
   @state() private improvedTeams: boolean = false;
   @state() private improvedTeamsSides: "red_left" | "red_right" | "random" =
@@ -607,6 +608,17 @@ export class HostLobbyModal extends BaseModal {
                   )}
                 </div>`
               : nothing,
+          )}
+          ${card(
+            this.zilkaMode,
+            "🎖️",
+            "Commanders & Buffs",
+            "Pick a commander before you spawn: Warlord (cities hold 2x troops, faster growth and attacks), Banker (half price buildings, more trade, train and conquest gold), Scientist (2x faster, cheaper, bigger nukes), Tank (2x stronger defense posts) or Pirate (ships 100k, cheap ports, more gold from captured trade ships). Each has an ultimate with a 5 min cooldown, unlocked for good by a level 5 city / level 5 port or factory / level 5 silo / 10 defense posts; the Pirate's level 3 warship turns all its warships into SAMs. From minute 5 neutral buildings appear on the map: hold the tile for 10 s to capture an Oil Refinery (3x gold income) or Mercenary Barracks (+0.5% growth, +100k max troops). Nukes can't destroy them; they move after 3 min. From minute 20 THE STATE appears between the two biggest players: $10M and 5 min of 2x attacks, 2x nukes, 2x vision and +250k troops.",
+            () => {
+              this.zilkaMode = !this.zilkaMode;
+              this.putGameConfig();
+            },
+            html`<span class="ts-mode-hint">✍️ Created by <b>Zilka</b></span>`,
           )}
           ${card(
             this.strongNations,
@@ -1548,6 +1560,7 @@ export class HostLobbyModal extends BaseModal {
     this.homeEconomy = false;
     this.troopsAndWorkers = false;
     this.bossMode = false;
+    this.zilkaMode = false;
     this.strongNations = false;
     this.improvedTeams = false;
     this.improvedTeamsSides = "red_left";
@@ -2192,6 +2205,7 @@ export class HostLobbyModal extends BaseModal {
       homeEconomy: this.homeEconomy ? true : null,
       troopsAndWorkers: this.troopsAndWorkers ? true : null,
       bossMode: this.bossMode ? true : null,
+      zilkaMode: this.zilkaMode ? true : null,
       strongNations: this.strongNations ? true : null,
       improvedTeams: this.improvedTeams ? true : null,
       improvedTeamsSides: this.improvedTeams ? this.improvedTeamsSides : null,

@@ -61,6 +61,8 @@ export type Intent =
   | TimeGhostIntent
   | TimeLoopIntent
   | ThroneIntent
+  | ZilkaCommanderIntent
+  | ZilkaUltimateIntent
   | SubmarineModeIntent
   | TroopRatioIntent
   | TspIdentityIntent;
@@ -624,6 +626,8 @@ export const GameConfigSchema = z.object({
   homeEconomy: z.boolean().nullable().optional(),
   // TeamStats.Pro "King of the Hill": crown time decides the winner after 30 min
   kingOfTheHill: z.boolean().nullable().optional(),
+  // TeamStats.Pro "Commanders & Buffs" (created by Zilka): buff sites + commanders (game/ZilkaMode.ts)
+  zilkaMode: z.boolean().nullable().optional(),
   kingOfTheHillMinutes: zb.uint().nullable().optional(),
   // TeamStats.Pro "King of the Hill 2": the powered throne (game/Throne.ts).
   // Reign minutes needed to win and the garrison share of the army (%)
@@ -936,6 +940,20 @@ export const ThroneIntentSchema = z.object({
 });
 export type ThroneIntent = z.infer<typeof ThroneIntentSchema>;
 
+// TeamStats.Pro "Commanders & Buffs" (created by Zilka): pick a commander in
+// the spawn phase / fire the ultimate (Scientist: target player). See
+// execution/ZilkaIntentExecution.ts
+export const ZilkaCommanderIntentSchema = z.object({
+  type: z.literal("zilka_commander"),
+  commander: zb.uint({ min: 1, max: 5 }),
+});
+export type ZilkaCommanderIntent = z.infer<typeof ZilkaCommanderIntentSchema>;
+export const ZilkaUltimateIntentSchema = z.object({
+  type: z.literal("zilka_ultimate"),
+  target: MappedID.nullable(),
+});
+export type ZilkaUltimateIntent = z.infer<typeof ZilkaUltimateIntentSchema>;
+
 // TeamStats.Pro "Troops and Workers": the share of the population that should
 // be troops (the rest are workers), in percent (see TroopRatioExecution)
 export const TroopRatioIntentSchema = z.object({
@@ -999,6 +1017,8 @@ export const IntentSchema = z.discriminatedUnion("type", [
   TimeGhostIntentSchema,
   TimeLoopIntentSchema,
   ThroneIntentSchema,
+  ZilkaCommanderIntentSchema,
+  ZilkaUltimateIntentSchema,
   TroopRatioIntentSchema,
   SubmarineModeIntentSchema,
   TspIdentityIntentSchema,

@@ -23,6 +23,7 @@ import type {
 } from "./TimeWarp";
 import { UnitPredicate } from "./UnitGrid";
 import type { WorkforceView } from "./Workforce";
+import type { ZilkaSite, ZilkaView } from "./ZilkaMode";
 
 function isEnumValue<T extends Record<string, string | number>>(
   enumObj: T,
@@ -673,6 +674,11 @@ export interface Player {
   throne(): ThroneView | null;
   setThrone(view: ThroneView | null): void;
   throneGarrison(): number;
+  // TeamStats.Pro Commanders & Buffs (game/ZilkaMode.ts)
+  zilka(): ZilkaView | null;
+  setZilka(view: ZilkaView | null): void;
+  zilkaSites(): ZilkaSite[] | null;
+  setZilkaSites(sites: ZilkaSite[] | null): void;
   // TeamStats.Pro Boss Mode: boss power in percent (0 = not the boss, game/BossMode.ts)
   bossPower(): number;
   setBossPower(percent: number): void;

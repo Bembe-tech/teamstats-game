@@ -14,6 +14,7 @@ import {
   UnitType,
 } from "../game/Game";
 import { GameMap, TileRef } from "../game/GameMap";
+import { zilkaAttackAdjust, zilkaShieldTroops } from "../game/ZilkaRules";
 import { PseudoRandom } from "../PseudoRandom";
 import { assertNever } from "../Util";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
@@ -335,11 +336,26 @@ export class AttackExecution implements Execution {
         continue;
       }
       this.addNeighbors(tileToConquer);
-      const { attackerTroopLoss, defenderTroopLoss, tickFraction } = this.mg
-        .config()
-        .attackLogic(
-          this.attackLogicInput(troopCount, tileToConquer, borderSize),
+      const logicInput = this.attackLogicInput(
+        troopCount,
+        tileToConquer,
+        borderSize,
+      );
+      const logic = this.mg.config().attackLogic(logicInput);
+      const defenderTroopLoss = logic.defenderTroopLoss;
+      let attackerTroopLoss = logic.attackerTroopLoss;
+      let tickFraction = logic.tickFraction;
+      // Commanders & Buffs: attack speed (Warlord, The State, Tank shield)
+      // and the Tank's stronger defense posts
+      if (this.mg.config().zilkaMode()) {
+        const adj = zilkaAttackAdjust(
+          this._owner,
+          targetPlayer ?? null,
+          logicInput.defenderHasDefensePost,
         );
+        tickFraction *= adj.costMult;
+        attackerTroopLoss *= adj.lossMult;
+      }
       tickBudget -= tickFraction;
       troopCount -= attackerTroopLoss;
       this.attack.setTroops(troopCount);
@@ -382,7 +398,8 @@ export class AttackExecution implements Execution {
           : {
               type: defender.type(),
               numTiles: defender.numTilesOwned(),
-              troops: defender.troops(),
+              // Commanders & Buffs: the Tank's shield troops defend too
+              troops: defender.troops() + zilkaShieldTroops(defender),
               isTraitor: defender.isTraitor(),
               isDisconnectedTeammate:
                 defender.isDisconnected() && this._owner.isOnSameTeam(defender),

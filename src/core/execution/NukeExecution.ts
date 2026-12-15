@@ -13,6 +13,7 @@ import {
 } from "../game/Game";
 import { TileRef } from "../game/GameMap";
 import { resolveSiloSpawn } from "../game/SiloSelect";
+import { zilkaNukeMagnitude, zilkaNukeSpeed } from "../game/ZilkaRules";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
 import { ParabolaUniversalPathFinder } from "../pathfinding/PathFinder.Parabola";
 import { PathStatus } from "../pathfinding/types";
@@ -43,7 +44,12 @@ export class NukeExecution implements Execution {
   init(mg: Game, ticks: number): void {
     this.mg = mg;
     if (this.speed === -1) {
-      this.speed = this.mg.config().nukeSpeed(this.nukeType);
+      // Commanders & Buffs: Scientist / The State fly faster
+      this.speed = zilkaNukeSpeed(
+        this.mg,
+        this.player,
+        this.mg.config().nukeSpeed(this.nukeType),
+      );
     }
     this.pathFinder = UniversalPathFinding.Parabola(mg, {
       increment: this.speed,
@@ -62,7 +68,11 @@ export class NukeExecution implements Execution {
     if (this.nuke === null) {
       throw new Error("Not initialized");
     }
-    const magnitude = this.mg.config().nukeMagnitudes(this.nuke.type());
+    const magnitude = zilkaNukeMagnitude(
+      this.mg,
+      this.player,
+      this.nuke.type(),
+    );
     const rand = new PseudoRandom(this.mg.ticks());
     const inner2 = magnitude.inner * magnitude.inner;
     const outer2 = magnitude.outer * magnitude.outer;
@@ -142,7 +152,11 @@ export class NukeExecution implements Execution {
       return;
     }
 
-    const magnitude = this.mg.config().nukeMagnitudes(this.nuke.type());
+    const magnitude = zilkaNukeMagnitude(
+      this.mg,
+      this.player,
+      this.nuke.type(),
+    );
 
     const playersToBreakAllianceWith = listNukeBreakAlliance({
       game: this.mg,
@@ -390,7 +404,7 @@ export class NukeExecution implements Execution {
     const mg = this.mg;
     const config = mg.config();
 
-    const magnitude = config.nukeMagnitudes(this.nuke.type());
+    const magnitude = zilkaNukeMagnitude(mg, this.player, this.nuke.type());
     const toDestroy = this.tilesToDestroy();
 
     // Retrieve all impacted players and the number of tiles

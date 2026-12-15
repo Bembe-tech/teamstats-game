@@ -820,7 +820,8 @@
     "trade_ship_captured": "Your trade ship was captured by {name}",
     "unit_destroyed": "Your {unit} was destroyed",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
-    "wants_to_renew_alliance": "{name} wants to renew your alliance"
+    "wants_to_renew_alliance": "{name} wants to renew your alliance",
+    "zilka_state_captured": "You captured THE STATE! 5 minutes of 2x attacks, 2x nukes, 2x vision and +250k troops"
   },
   "featured_stream": {
     "expand": "Expand",
@@ -940,7 +941,8 @@
     "strong_nations": "Strong Nations (team AI)",
     "time_warp": "OpenFront 4D",
     "troops_and_workers": "Troops and Workers",
-    "water_nukes": "Water nukes"
+    "water_nukes": "Water nukes",
+    "zilka_mode": "Commanders & Buffs (by Zilka)"
   },
   "game_starting_modal": {
     "code_license": "Code licensed under AGPL-3.0 (no warranty)",

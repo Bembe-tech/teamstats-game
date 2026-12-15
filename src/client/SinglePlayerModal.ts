@@ -130,6 +130,7 @@ const DEFAULT_OPTIONS = {
   homeEconomy: false,
   troopsAndWorkers: false,
   bossMode: false,
+  zilkaMode: false,
   strongNations: false,
   improvedTeams: false,
   kingOfTheHill: false,
@@ -231,6 +232,7 @@ export class SinglePlayerModal extends BaseModal {
   @state() private homeEconomy: boolean = DEFAULT_OPTIONS.homeEconomy;
   @state() private troopsAndWorkers: boolean = DEFAULT_OPTIONS.troopsAndWorkers;
   @state() private bossMode: boolean = DEFAULT_OPTIONS.bossMode;
+  @state() private zilkaMode: boolean = DEFAULT_OPTIONS.zilkaMode;
   @state() private strongNations: boolean = DEFAULT_OPTIONS.strongNations;
   @state() private improvedTeams: boolean = DEFAULT_OPTIONS.improvedTeams;
   @state() private kingOfTheHill: boolean = DEFAULT_OPTIONS.kingOfTheHill;
@@ -628,6 +630,11 @@ export class SinglePlayerModal extends BaseModal {
                     checked: this.bossMode,
                   },
                   {
+                    // Commanders & Buffs, created by Zilka
+                    labelKey: "game_settings.zilka_mode",
+                    checked: this.zilkaMode,
+                  },
+                  {
                     // Nations play as a team with the strong team AI
                     labelKey: "game_settings.strong_nations",
                     checked: this.strongNations,
@@ -727,6 +734,7 @@ export class SinglePlayerModal extends BaseModal {
       this.homeEconomy !== DEFAULT_OPTIONS.homeEconomy ||
       this.troopsAndWorkers !== DEFAULT_OPTIONS.troopsAndWorkers ||
       this.bossMode !== DEFAULT_OPTIONS.bossMode ||
+      this.zilkaMode !== DEFAULT_OPTIONS.zilkaMode ||
       this.strongNations !== DEFAULT_OPTIONS.strongNations ||
       this.improvedTeams !== DEFAULT_OPTIONS.improvedTeams ||
       this.kingOfTheHill !== DEFAULT_OPTIONS.kingOfTheHill ||
@@ -814,6 +822,7 @@ export class SinglePlayerModal extends BaseModal {
     this.homeEconomy = DEFAULT_OPTIONS.homeEconomy;
     this.troopsAndWorkers = DEFAULT_OPTIONS.troopsAndWorkers;
     this.bossMode = DEFAULT_OPTIONS.bossMode;
+    this.zilkaMode = DEFAULT_OPTIONS.zilkaMode;
     this.strongNations = DEFAULT_OPTIONS.strongNations;
     this.improvedTeams = DEFAULT_OPTIONS.improvedTeams;
     this.kingOfTheHill = DEFAULT_OPTIONS.kingOfTheHill;
@@ -956,6 +965,9 @@ export class SinglePlayerModal extends BaseModal {
         break;
       case "game_settings.boss_mode":
         this.bossMode = checked;
+        break;
+      case "game_settings.zilka_mode":
+        this.zilkaMode = checked;
         break;
       case "game_settings.strong_nations":
         this.strongNations = checked;
@@ -1383,6 +1395,7 @@ export class SinglePlayerModal extends BaseModal {
                 ...(this.homeEconomy ? { homeEconomy: true } : {}),
                 ...(this.troopsAndWorkers ? { troopsAndWorkers: true } : {}),
                 ...(this.bossMode ? { bossMode: true } : {}),
+                ...(this.zilkaMode ? { zilkaMode: true } : {}),
                 ...(this.strongNations ? { strongNations: true } : {}),
                 ...(this.improvedTeams ? { improvedTeams: true } : {}),
                 ...(this.kingOfTheHill ? { kingOfTheHill: true } : {}),

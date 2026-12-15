@@ -52,6 +52,8 @@ export function diffPlayerUpdate(
     prev.trainGold === next.trainGold &&
     prev.crownTicks === next.crownTicks &&
     prev.throne === next.throne &&
+    prev.zilka === next.zilka &&
+    prev.zilkaSites === next.zilkaSites &&
     prev.workforce === next.workforce &&
     prev.bossPower === next.bossPower &&
     prev.delayedOrders === next.delayedOrders &&
@@ -118,6 +120,8 @@ export function diffPlayerUpdate(
   setIfDifferent("trainGold", prev.trainGold === next.trainGold);
   setIfDifferent("crownTicks", prev.crownTicks === next.crownTicks);
   setIfDifferent("throne", prev.throne === next.throne);
+  setIfDifferent("zilka", prev.zilka === next.zilka);
+  setIfDifferent("zilkaSites", prev.zilkaSites === next.zilkaSites);
   setIfDifferent("workforce", prev.workforce === next.workforce);
   setIfDifferent("bossPower", prev.bossPower === next.bossPower);
   setIfDifferent("delayedOrders", prev.delayedOrders === next.delayedOrders);
@@ -211,6 +215,8 @@ export function applyStateUpdate(target: PlayerState, pu: PlayerUpdate): void {
   if (pu.trainGold !== undefined) target.trainGold = Number(pu.trainGold);
   if (pu.crownTicks !== undefined) target.crownTicks = pu.crownTicks;
   if (pu.throne !== undefined) target.throne = pu.throne;
+  if (pu.zilka !== undefined) target.zilka = pu.zilka;
+  if (pu.zilkaSites !== undefined) target.zilkaSites = pu.zilkaSites;
   if (pu.workforce !== undefined) target.workforce = pu.workforce;
   if (pu.bossPower !== undefined) target.bossPower = pu.bossPower;
   if (pu.delayedOrders !== undefined) target.delayedOrders = pu.delayedOrders;
