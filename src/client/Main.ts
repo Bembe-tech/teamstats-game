@@ -563,6 +563,25 @@ class Client {
       }
     });
 
+    // TeamStats.Pro "Your Profile and settings" (HostLobbyModal): new name/tag/skin for the
+    // lobby we are in, sent without leaving it. detail.ok tells the sender it went out.
+    document.addEventListener("tsp-lobby-identity", (event) => {
+      const detail = (
+        event as CustomEvent<{
+          username: string;
+          clanTag: string | null;
+          patternName: string | null;
+          ok?: boolean;
+        }>
+      ).detail;
+      if (this.lobbyHandle === null) return;
+      detail.ok = this.lobbyHandle.updateIdentity(
+        detail.username,
+        detail.clanTag,
+        detail.patternName,
+      );
+    });
+
     document.addEventListener("join-lobby", (event) => {
       // A rejected handshake (Turnstile alerts then rejects) never assigns
       // lobbyHandle, so nothing downstream clears the "lobby" presence

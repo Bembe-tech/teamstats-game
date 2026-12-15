@@ -49,10 +49,8 @@ export class MapPicker extends LitElement {
   @property({ attribute: false }) onSelectRandom?: () => void;
   // TeamStats.Pro: open on "All" (every map by category), not "Featured"
   @state() private activeTab: MapTab = "all";
-  // TeamStats.Pro: every category open, so all maps show at once
-  @state() private expandedCategories: Set<string> = new Set(
-    mapCategoryOrder.filter((categoryKey) => categoryKey !== "featured"),
-  );
+  // TeamStats.Pro: every category starts collapsed (Bembe 12-15)
+  @state() private expandedCategories: Set<string> = new Set();
   @state() private favorites: GameMapType[] = getFavoriteMaps();
   // TeamStats.Pro: public maps of the teamstats.pro Map Gallery (TspMapsClient.ts)
   @state() private tspMaps: TspMapList = {
@@ -61,7 +59,7 @@ export class MapPicker extends LitElement {
     creator: null,
   };
   @state() private tspLoading = true;
-  @state() private tspExpanded = true;
+  @state() private tspExpanded = false;
 
   connectedCallback() {
     super.connectedCallback();

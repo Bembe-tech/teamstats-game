@@ -211,7 +211,13 @@ export class GameImpl implements Game {
       this.playerTeams = [ColoredTeams.Red, ColoredTeams.Blue];
       return;
     }
-    const totalPlayers = this._humans.length + this._nations.length;
+    // Improved Teams: nations are pirates on their own team (not counted)
+    const pirates = this._config.improvedTeams() === true;
+    const totalPlayers =
+      this._humans.length +
+      (pirates
+        ? this._nations.filter((n) => n.playerInfo.teamBot).length
+        : this._nations.length);
     this.playerTeams = resolveTeamsList(
       this._config.playerTeams(),
       totalPlayers,
@@ -247,10 +253,20 @@ export class GameImpl implements Game {
       return;
     }
 
+    // Improved Teams: every nation is a pirate, on the Pirates team
+    const pirates = this._config.improvedTeams() === true;
+    if (pirates) {
+      this._nations
+        .filter((n) => !n.playerInfo.teamBot)
+        .forEach((n) => this.addPlayer(n.playerInfo, ColoredTeams.Pirates));
+    }
+
     // Team mode
     const allPlayers = [
       ...this._humans,
-      ...this._nations.map((n) => n.playerInfo),
+      ...this._nations
+        .filter((n) => !pirates || n.playerInfo.teamBot)
+        .map((n) => n.playerInfo),
     ];
     const pt = this._config.playerTeams();
     const isDuosTriosQuads = pt === Duos || pt === Trios || pt === Quads;
@@ -1100,6 +1116,12 @@ export class GameImpl implements Game {
     if (this._config.gameConfig().gameMode !== GameMode.Team) {
       return [];
     }
+    if (
+      this._config.improvedTeams() === true &&
+      this._nations.some((n) => !n.playerInfo.teamBot)
+    ) {
+      return [this.botTeam, ...this.playerTeams, ColoredTeams.Pirates];
+    }
     return [this.botTeam, ...this.playerTeams];
   }
 
@@ -1124,11 +1146,36 @@ export class GameImpl implements Game {
     if (!areas) {
       return undefined;
     }
-    const teamIndex = this.playerTeams.indexOf(team);
+    let teamIndex = this.playerTeams.indexOf(team);
     if (teamIndex < 0 || teamIndex >= areas.length) {
       return undefined;
     }
+    // Improved Teams: the host picks the side Red spawns on
+    if (numTeams === 2 && areas.length === 2 && this.improvedTeamsSwapSides()) {
+      teamIndex = 1 - teamIndex;
+    }
     return areas[teamIndex];
+  }
+
+  private _improvedTeamsSwap: boolean | undefined;
+  /**
+   * Improved Teams: true when the two team spawn areas are swapped (Red on the
+   * right). "random" uses a hash of the human ids, the same on every client.
+   */
+  private improvedTeamsSwapSides(): boolean {
+    if (this._improvedTeamsSwap !== undefined) return this._improvedTeamsSwap;
+    let swap = false;
+    if (this._config.improvedTeams()) {
+      const sides = this._config.gameConfig().improvedTeamsSides ?? "red_left";
+      if (sides === "red_right") {
+        swap = true;
+      } else if (sides === "random") {
+        const ids = this._humans.map((h) => h.id).sort();
+        swap = Math.abs(simpleHash(ids.join(","))) % 2 === 1;
+      }
+    }
+    this._improvedTeamsSwap = swap;
+    return swap;
   }
 
   displayMessage(

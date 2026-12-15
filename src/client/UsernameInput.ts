@@ -550,6 +550,22 @@ export class UsernameInput extends LitElement {
     return this.resolvedName().name;
   }
 
+  /**
+   * TeamStats.Pro: set the clan tag from outside (the lobby's "Your Profile and settings"),
+   * stored like a typed one. "" removes it; false when it is not valid.
+   */
+  public setClanTag(tag: string): boolean {
+    const val = tag.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (val !== "" && !validateClanTag(val).isValid) return false;
+    this.clanTag = val;
+    this.clanDraft = val;
+    if (!this.onCrazyGames) localStorage.setItem(TSP_CLAN_TAG_KEY, val);
+    this.validateAndStore();
+    this.startClanCheck();
+    this.requestUpdate();
+    return this._isValid;
+  }
+
   /** True when the player is playing under their verified account name. */
   public isVerified(): boolean {
     return this.resolvedName().verified;

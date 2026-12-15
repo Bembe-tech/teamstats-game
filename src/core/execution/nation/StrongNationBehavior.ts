@@ -133,6 +133,8 @@ export function setStrongNationOverride(
 export function isStrongNation(game: Game, player: Player): boolean {
   if (player.type() !== PlayerType.Nation) return false;
   if (strongOverride !== null) return strongOverride(player);
+  // Improved Teams: the smart team bots play with the strong team AI
+  if (player.info().teamBot) return true;
   return game.config().gameConfig().strongNations === true;
 }
 

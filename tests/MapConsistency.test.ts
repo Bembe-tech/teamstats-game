@@ -36,6 +36,8 @@ const FREQUENCY_EXEMPTIONS: Set<GameMapName> = new Set([
   "BritanniaClassic",
   "ChoppingBlock",
   "Luna",
+  // TeamStats.Pro Improved Teams map (host lobbies only)
+  "PirateSeas",
 ]);
 
 // Keys in the en.json "map" section that are UI strings, not map names.

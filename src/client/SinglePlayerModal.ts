@@ -33,6 +33,7 @@ import { modalHeader } from "./components/ui/ModalHeader";
 import { getPlayerCosmetics, prewarmCosmetics } from "./Cosmetics";
 import { crazyGamesSDK } from "./CrazyGamesSDK";
 import { GameStartingModal } from "./GameStartingModal";
+import { HIDDEN_MODES } from "./HiddenModes";
 import { showInGameAlert } from "./InGameModal";
 import { JoinLobbyEvent } from "./Main";
 import { fallbackPlayerName, ResolvedPlayerName } from "./PlayerName";
@@ -130,6 +131,7 @@ const DEFAULT_OPTIONS = {
   troopsAndWorkers: false,
   bossMode: false,
   strongNations: false,
+  improvedTeams: false,
   kingOfTheHill: false,
   kingOfTheHill2: false,
   kingOfTheHill2Minutes: undefined as number | undefined,
@@ -230,6 +232,7 @@ export class SinglePlayerModal extends BaseModal {
   @state() private troopsAndWorkers: boolean = DEFAULT_OPTIONS.troopsAndWorkers;
   @state() private bossMode: boolean = DEFAULT_OPTIONS.bossMode;
   @state() private strongNations: boolean = DEFAULT_OPTIONS.strongNations;
+  @state() private improvedTeams: boolean = DEFAULT_OPTIONS.improvedTeams;
   @state() private kingOfTheHill: boolean = DEFAULT_OPTIONS.kingOfTheHill;
   @state() private kingOfTheHill2: boolean = DEFAULT_OPTIONS.kingOfTheHill2;
   @state() private kingOfTheHill2Minutes: number | undefined =
@@ -491,21 +494,30 @@ export class SinglePlayerModal extends BaseModal {
         .onInput=${this.handleCustomAllianceMinutesInput}
         .onKeyDown=${this.handleCustomAllianceMinutesKeyDown}
       ></toggle-input-card>`,
-      html`<toggle-input-card
-        .labelKey=${"game_settings.king_of_the_hill_2"}
-        .checked=${this.kingOfTheHill2}
-        .inputMin=${1}
-        .inputMax=${60}
-        .inputStep=${1}
-        .inputValue=${this.kingOfTheHill2Minutes}
-        .inputAriaLabel=${translateText("game_settings.king_of_the_hill_2")}
-        .inputPlaceholder=${translateText("game_settings.mins_placeholder")}
-        .defaultInputValue=${5}
-        .minValidOnEnable=${1}
-        .onToggle=${this.handleKoth2Toggle}
-        .onInput=${this.handleKoth2MinutesInput}
-        .onKeyDown=${this.handleOvertimeMinutesKeyDown}
-      ></toggle-input-card>`,
+      // Hidden from the lobby, see HiddenModes.ts
+      ...(HIDDEN_MODES.kingOfTheHill2
+        ? []
+        : [
+            html`<toggle-input-card
+              .labelKey=${"game_settings.king_of_the_hill_2"}
+              .checked=${this.kingOfTheHill2}
+              .inputMin=${1}
+              .inputMax=${60}
+              .inputStep=${1}
+              .inputValue=${this.kingOfTheHill2Minutes}
+              .inputAriaLabel=${translateText(
+                "game_settings.king_of_the_hill_2",
+              )}
+              .inputPlaceholder=${translateText(
+                "game_settings.mins_placeholder",
+              )}
+              .defaultInputValue=${5}
+              .minValidOnEnable=${1}
+              .onToggle=${this.handleKoth2Toggle}
+              .onInput=${this.handleKoth2MinutesInput}
+              .onKeyDown=${this.handleOvertimeMinutesKeyDown}
+            ></toggle-input-card>`,
+          ]),
       html`<toggle-input-card
         .labelKey=${"game_settings.overtime"}
         .checked=${this.overtime}
@@ -621,6 +633,11 @@ export class SinglePlayerModal extends BaseModal {
                     checked: this.strongNations,
                   },
                   {
+                    // Arrows for attacks/donations/boats, city + more troops at start
+                    labelKey: "game_settings.improved_teams",
+                    checked: this.improvedTeams,
+                  },
+                  {
                     // Time limit = the normal Game length option (optional).
                     labelKey: "game_settings.king_of_the_hill",
                     checked: this.kingOfTheHill,
@@ -630,7 +647,16 @@ export class SinglePlayerModal extends BaseModal {
                     checked: this.doomsdayClock,
                     doomsdayClockSpeed: this.doomsdayClockSpeed,
                   },
-                ],
+                ].filter(
+                  // Modes hidden from the lobby, see HiddenModes.ts
+                  (t) =>
+                    !(
+                      (HIDDEN_MODES.timeWarp &&
+                        t.labelKey === "game_settings.time_warp") ||
+                      (HIDDEN_MODES.selectSilo &&
+                        t.labelKey === "game_settings.select_silo")
+                    ),
+                ),
                 inputCards,
               },
               unitTypes: {
@@ -702,6 +728,7 @@ export class SinglePlayerModal extends BaseModal {
       this.troopsAndWorkers !== DEFAULT_OPTIONS.troopsAndWorkers ||
       this.bossMode !== DEFAULT_OPTIONS.bossMode ||
       this.strongNations !== DEFAULT_OPTIONS.strongNations ||
+      this.improvedTeams !== DEFAULT_OPTIONS.improvedTeams ||
       this.kingOfTheHill !== DEFAULT_OPTIONS.kingOfTheHill ||
       this.kingOfTheHill2 !== DEFAULT_OPTIONS.kingOfTheHill2 ||
       this.doomsdayClock !== DEFAULT_OPTIONS.doomsdayClock ||
@@ -788,6 +815,7 @@ export class SinglePlayerModal extends BaseModal {
     this.troopsAndWorkers = DEFAULT_OPTIONS.troopsAndWorkers;
     this.bossMode = DEFAULT_OPTIONS.bossMode;
     this.strongNations = DEFAULT_OPTIONS.strongNations;
+    this.improvedTeams = DEFAULT_OPTIONS.improvedTeams;
     this.kingOfTheHill = DEFAULT_OPTIONS.kingOfTheHill;
     this.kingOfTheHill2 = DEFAULT_OPTIONS.kingOfTheHill2;
     this.kingOfTheHill2Minutes = DEFAULT_OPTIONS.kingOfTheHill2Minutes;
@@ -931,6 +959,9 @@ export class SinglePlayerModal extends BaseModal {
         break;
       case "game_settings.strong_nations":
         this.strongNations = checked;
+        break;
+      case "game_settings.improved_teams":
+        this.improvedTeams = checked;
         break;
       case "game_settings.doomsday_clock":
         this.doomsdayClock = checked;
@@ -1353,6 +1384,7 @@ export class SinglePlayerModal extends BaseModal {
                 ...(this.troopsAndWorkers ? { troopsAndWorkers: true } : {}),
                 ...(this.bossMode ? { bossMode: true } : {}),
                 ...(this.strongNations ? { strongNations: true } : {}),
+                ...(this.improvedTeams ? { improvedTeams: true } : {}),
                 ...(this.kingOfTheHill ? { kingOfTheHill: true } : {}),
                 ...(this.kingOfTheHill2
                   ? {

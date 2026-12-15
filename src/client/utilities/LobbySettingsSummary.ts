@@ -115,6 +115,11 @@ export function notableLobbySettings(
       label: translateText("game_settings.strong_nations"),
       value: enabled,
     });
+  if (c.improvedTeams)
+    items.push({
+      label: translateText("game_settings.improved_teams"),
+      value: enabled,
+    });
   if (c.troopsAndWorkers)
     items.push({
       label: translateText("game_settings.troops_and_workers"),

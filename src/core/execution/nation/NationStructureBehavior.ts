@@ -11,6 +11,7 @@ import {
   UnitType,
 } from "../../game/Game";
 import { TileRef } from "../../game/GameMap";
+import { IMPROVED_TEAMS } from "../../game/ImprovedTeams";
 import { Cluster } from "../../game/TrainStation";
 import { PseudoRandom } from "../../PseudoRandom";
 import { assertNever } from "../../Util";
@@ -546,6 +547,14 @@ export class NationStructureBehavior {
     return false;
   }
 
+  /** A smart team bot in Improved Teams (it got a free start city). */
+  private isImprovedTeamsBot(): boolean {
+    return (
+      this.player.info().teamBot === true &&
+      this.game.config().improvedTeams() === true
+    );
+  }
+
   private hasHighStartingGold(): boolean {
     this._hasHighStartingGold ??=
       this.game.config().startingGold(this.player.info()) >=
@@ -601,7 +610,17 @@ export class NationStructureBehavior {
       ratio = FIRST_MISSILE_SILO_RATIO;
     }
 
-    const targetCount = Math.floor(cityCount * ratio);
+    let targetCount = Math.floor(cityCount * ratio);
+    // Improved Teams: the free start city alone would give 0 ports and 0
+    // factories (and the next city costs 250k), so the smart team bots sat on
+    // their gold for minutes. Their first port and factory come right away.
+    if (
+      this.isImprovedTeamsBot() &&
+      cityCount >= 1 &&
+      (type === UnitType.Port || type === UnitType.Factory)
+    ) {
+      targetCount = Math.max(targetCount, 1);
+    }
 
     return owned < targetCount;
   }
@@ -660,7 +679,12 @@ export class NationStructureBehavior {
       return realCost;
     }
 
-    const owned = this.player.unitsOwned(type);
+    let owned = this.player.unitsOwned(type);
+    // Improved Teams: the free start city does not make the next one feel
+    // dearer (its real price already doubled)
+    if (type === UnitType.City && this.isImprovedTeamsBot()) {
+      owned = Math.max(0, owned - IMPROVED_TEAMS.startCities);
+    }
 
     let increasePerOwned: number;
     if (type === UnitType.City) {

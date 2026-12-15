@@ -25,6 +25,7 @@ import { PauseExecution } from "./PauseExecution";
 import { QuickChatExecution } from "./QuickChatExecution";
 import { RetreatExecution } from "./RetreatExecution";
 import { SpawnExecution } from "./SpawnExecution";
+import { SubmarineModeExecution } from "./SubmarineExecution";
 import { TargetPlayerExecution } from "./TargetPlayerExecution";
 import { ThroneOrderExecution } from "./ThroneOrderExecution";
 import { TimeEchoExecution } from "./TimeEchoExecution";
@@ -156,6 +157,8 @@ export class Executor {
         return new TimeGhostExecution(player);
       case "troop_ratio":
         return new TroopRatioExecution(player, intent.percent);
+      case "submarine_mode":
+        return new SubmarineModeExecution(player, intent.sinkTrade);
       case "throne":
         return new ThroneOrderExecution(player, intent.action, intent.percent);
       case "delayed_order":

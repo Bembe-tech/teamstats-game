@@ -178,6 +178,8 @@ export class WinCheckExecution implements Execution {
       const team = player.team();
       // Sanity check, team should not be null here
       if (team === null) continue;
+      // Improved Teams pirates never win
+      if (team === ColoredTeams.Pirates) continue;
       teamToTiles.set(
         team,
         (teamToTiles.get(team) ?? 0) + player.numTilesOwned(),

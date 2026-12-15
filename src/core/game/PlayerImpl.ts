@@ -57,6 +57,7 @@ import {
   GameUpdateType,
   PlayerUpdate,
 } from "./GameUpdates";
+import { SUBMARINE } from "./ImprovedTeams";
 import type { ThroneView } from "./Throne";
 import { ReadonlyTileSet, TileSet } from "./TileSet";
 import {
@@ -68,6 +69,7 @@ import {
   bestShoreDeploymentSource,
   canBuildTransportShip,
 } from "./TransportShipUtils";
+import { findTroopRoute } from "./TroopRoute";
 import { UnitImpl } from "./UnitImpl";
 import { WORKFORCE, type WorkforceView } from "./Workforce";
 
@@ -132,6 +134,7 @@ export class PlayerImpl implements Player {
   // Troops and Workers mode (game/Workforce.ts)
   private _workers: bigint = 0n;
   private _targetTroopPercent: number = WORKFORCE.startPercent;
+  private _submarinesSinkTrade = false;
   private _workforce: WorkforceView | null = null;
   // Boss Mode: boss power in percent, 0 for everyone but the boss
   private _bossPower = 0;
@@ -1155,6 +1158,13 @@ export class PlayerImpl implements Player {
         }
       }
     }
+    // Improved Teams: troops travel by train or ship, so a connection is needed
+    if (
+      this.mg.config().improvedTeams() &&
+      findTroopRoute(this.mg, this, recipient) === null
+    ) {
+      return false;
+    }
     return true;
   }
 
@@ -1395,6 +1405,34 @@ export class PlayerImpl implements Player {
 
   targetTroopPercent(): number {
     return this._targetTroopPercent;
+  }
+
+  submarinesSinkTrade(): boolean {
+    return this._submarinesSinkTrade;
+  }
+
+  setSubmarinesSinkTrade(on: boolean): void {
+    this._submarinesSinkTrade = on;
+  }
+
+  sendTroopConvoy(recipient: Player, troops: number): number {
+    if (recipient === this || troops <= 0) return 0;
+    const removed = this.removeTroops(troops);
+    if (removed === 0) return 0;
+    this.sentDonations.push(new Donation(recipient, this.mg.ticks()));
+    return removed;
+  }
+
+  receiveTroopConvoy(sender: Player, troops: number): void {
+    if (troops <= 0) return;
+    this.addTroops(troops);
+    this.mg.addUpdate({
+      type: GameUpdateType.DonateEvent,
+      donationType: "troops",
+      senderId: sender.id(),
+      recipientId: this.id(),
+      amount: BigInt(troops),
+    });
   }
 
   setTargetTroopPercent(percent: number): void {
@@ -1769,6 +1807,8 @@ export class PlayerImpl implements Player {
           return fighterSpawn(this.mg, this, targetTile);
         }
         return this.warshipSpawn(targetTile);
+      case UnitType.Submarine:
+        return this.warshipSpawn(targetTile);
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -1837,6 +1877,16 @@ export class PlayerImpl implements Player {
       (silo) =>
         silo.isActive() && !silo.isInCooldown() && !silo.isUnderConstruction(),
     );
+    // TeamStats.Pro Improved Teams: a ready submarine in range can launch an
+    // atom bomb too (not a hydrogen bomb or a MIRV)
+    if (config.improvedTeams() && nukeType === UnitType.AtomBomb) {
+      const r2 = SUBMARINE.nukeRange * SUBMARINE.nukeRange;
+      for (const sub of this.units(UnitType.Submarine)) {
+        if (!sub.isActive() || sub.isInCooldown()) continue;
+        if (mg.euclideanDistSquared(sub.tile(), tile) > r2) continue;
+        readySilos.push(sub);
+      }
+    }
     readySilos.sort(
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),

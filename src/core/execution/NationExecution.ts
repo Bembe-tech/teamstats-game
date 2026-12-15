@@ -12,6 +12,7 @@ import {
   UnitType,
 } from "../game/Game";
 import { TileRef } from "../game/GameMap";
+import { isPirate } from "../game/ImprovedTeams";
 import { echoBlock } from "../game/TimeWarp";
 import { PseudoRandom } from "../PseudoRandom";
 import { GameID } from "../Schemas";
@@ -22,6 +23,7 @@ import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
+import { PirateBehavior } from "./nation/PirateBehavior";
 import {
   isStrongNation,
   STRONG_AI,
@@ -52,6 +54,8 @@ export class NationExecution implements Execution {
   private nukeBehavior!: NationNukeBehavior;
   private structureBehavior!: NationStructureBehavior;
   private strongBehavior: StrongNationBehavior | null = null;
+  // Improved Teams: the nation is a pirate and runs only this behaviour
+  private pirateBehavior: PirateBehavior | null = null;
   private mg: Game;
   private player: Player | null = null;
 
@@ -134,6 +138,7 @@ export class NationExecution implements Execution {
     // Ship tracking
     if (
       this.behaviorsInitialized &&
+      this.pirateBehavior === null &&
       this.player !== null &&
       this.player.isAlive() &&
       this.mg.config().gameConfig().difficulty !== Difficulty.Easy &&
@@ -217,7 +222,15 @@ export class NationExecution implements Execution {
 
     if (!this.behaviorsInitialized) {
       this.initializeBehaviors();
-      this.attackBehavior.forceSendAttack(this.mg.terraNullius());
+      // Pirates take their whole island instead (PirateBehavior.takeIsland)
+      if (this.pirateBehavior === null) {
+        this.attackBehavior.forceSendAttack(this.mg.terraNullius());
+      }
+      return;
+    }
+
+    if (this.pirateBehavior !== null) {
+      this.pirateBehavior.tick(ticks);
       return;
     }
 
@@ -319,7 +332,13 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
     );
-    if (isStrongNation(this.mg, this.player)) {
+    if (isPirate(this.mg, this.player)) {
+      this.pirateBehavior = new PirateBehavior(
+        this.mg,
+        this.player,
+        this.attackTick,
+      );
+    } else if (isStrongNation(this.mg, this.player)) {
       this.strongBehavior = new StrongNationBehavior(
         this.random,
         this.mg,

@@ -1,0 +1,76 @@
+{
+  "categories": ["fictional", "new"],
+  "id": "PirateSeas",
+  "map": {
+    "height": 1896,
+    "num_land_tiles": 1884745,
+    "width": 3160
+  },
+  "map16x": {
+    "height": 474,
+    "num_land_tiles": 115585,
+    "width": 790
+  },
+  "map4x": {
+    "height": 948,
+    "num_land_tiles": 468245,
+    "width": 1580
+  },
+  "multiplayer_frequency": 0,
+  "name": "Pirate Seas",
+  "nations": [
+    {
+      "coordinates": [1580, 948],
+      "flag": "Republic of Pirates",
+      "name": "Tortuga"
+    },
+    {
+      "coordinates": [1580, 300],
+      "flag": "Republic of Pirates",
+      "name": "Skull Rock"
+    },
+    {
+      "coordinates": [1580, 1596],
+      "flag": "Republic of Pirates",
+      "name": "Port Royal"
+    },
+    {
+      "coordinates": [1422, 663],
+      "flag": "Republic of Pirates",
+      "name": "Black Reef"
+    },
+    {
+      "coordinates": [1738, 1233],
+      "flag": "Republic of Pirates",
+      "name": "Rum Cove"
+    },
+    {
+      "coordinates": [1501, 1358],
+      "flag": "Republic of Pirates",
+      "name": "Kraken Bay"
+    },
+    {
+      "coordinates": [1659, 538],
+      "flag": "Republic of Pirates",
+      "name": "Nassau"
+    }
+  ],
+  "teamGameSpawnAreas": {
+    "2": [
+      {
+        "height": 1896,
+        "width": 1240,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "height": 1896,
+        "width": 1240,
+        "x": 1920,
+        "y": 0
+      }
+    ]
+  },
+  "themes": ["fantasy"],
+  "translation_key": "map.pirateseas"
+}

@@ -57,6 +57,23 @@ export function createNationsForGame(
     gameStart.config.playerTeams === HumansVsNations;
 
   const configNations = gameStart.config.nations;
+  // TeamStats.Pro Improved Teams: the map's nations are the pirates (always
+  // all of them, the map decides how many); the Nations setting is the number
+  // of smart team bots that join the player teams (default: as many as the
+  // map has pirates, disabled: none)
+  if (gameStart.config.improvedTeams === true) {
+    const pirates = manifestNations.map(toNation);
+    const bots =
+      typeof configNations === "number"
+        ? configNations
+        : configNations === "disabled"
+          ? 0
+          : manifestNations.length;
+    return [
+      ...pirates,
+      ...createTeamBots(bots, pirates, additionalNations, random),
+    ];
+  }
   // TeamStats.Pro Boss Mode: with two or more humans it is the boss against
   // the people only (nations made the team too big and the boss too strong);
   // alone (single player, tests) the nations stay as the boss's opponents
@@ -182,6 +199,46 @@ function createRandomNations(
     );
   }
   return nations;
+}
+
+/** Improved Teams smart team bots: random spawn, names not used by pirates. */
+function createTeamBots(
+  count: number,
+  taken: Nation[],
+  additionalNations: AdditionalNation[],
+  random: PseudoRandom,
+): Nation[] {
+  const usedNames = new Set(taken.map((n) => n.playerInfo.name));
+  const names: string[] = [];
+  for (const extra of random.shuffleArray(additionalNations)) {
+    if (names.length >= count) break;
+    if (usedNames.has(extra.name)) continue;
+    usedNames.add(extra.name);
+    names.push(extra.name);
+  }
+  while (names.length < count) {
+    const name = generateUniqueNationName(random, usedNames);
+    usedNames.add(name);
+    names.push(name);
+  }
+  return names.map(
+    (name) =>
+      new Nation(
+        undefined,
+        new PlayerInfo(
+          name,
+          PlayerType.Nation,
+          null,
+          random.nextID(),
+          false,
+          null,
+          [],
+          null,
+          null,
+          true,
+        ),
+      ),
+  );
 }
 
 // For compact maps, only 25% of nations are used (minimum 1).

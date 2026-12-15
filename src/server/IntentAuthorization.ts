@@ -141,6 +141,17 @@ export function authorizeIntent(
       }
       return null;
 
+    // TeamStats.Pro: a player changes their own nickname/tag/skin in the lobby
+    // ("Your Profile and settings"). Their own identity only, before the start.
+    case "tsp_identity":
+      if (actor.isAdminBot) {
+        return { status: 400, error: "intent not permitted for admin bot" };
+      }
+      if (game.hasStarted) {
+        return { status: 409, error: "game already started" };
+      }
+      return null;
+
     default:
       // Gameplay intents: websocket players only.
       if (actor.isAdminBot) {

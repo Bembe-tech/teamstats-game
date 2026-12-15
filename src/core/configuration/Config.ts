@@ -21,6 +21,7 @@ import {
   UnitInfo,
   UnitType,
 } from "../game/Game";
+import { IMPROVED_TEAMS, SUBMARINE } from "../game/ImprovedTeams";
 import { THRONE_DEFAULTS } from "../game/Throne";
 import { UserSettings } from "../game/UserSettings";
 import { WORKFORCE } from "../game/Workforce";
@@ -302,6 +303,20 @@ export class Config {
         ],
       };
     }
+    // TeamStats.Pro Improved Teams: always two teams, each on its own side of
+    // the map, teammates can share troops and gold. Impossible makes the smart
+    // team bots use their full tactics and build ports/factories (their troop
+    // stats stay Hard, see nationStatDifficulty)
+    if (_gameConfig.improvedTeams) {
+      this._gameConfig = {
+        ...this._gameConfig,
+        gameMode: GameMode.Team,
+        playerTeams: 2,
+        donateGold: true,
+        donateTroops: true,
+        difficulty: Difficulty.Impossible,
+      };
+    }
   }
 
   isReplay(): boolean {
@@ -424,6 +439,8 @@ export class Config {
   }
 
   isUnitDisabled(unitType: UnitType): boolean {
+    // Submarines exist only in the Improved Teams mode
+    if (unitType === UnitType.Submarine && !this.improvedTeams()) return true;
     return this._gameConfig.disabledUnits?.includes(unitType) ?? false;
   }
 
@@ -499,6 +516,10 @@ export class Config {
   }
   homeEconomy(): boolean {
     return this._gameConfig.homeEconomy ?? false;
+  }
+  /** TeamStats.Pro Improved Teams (game/ImprovedTeams.ts). */
+  improvedTeams(): boolean {
+    return this._gameConfig.improvedTeams ?? false;
   }
   /** TeamStats.Pro Boss Mode (game/BossMode.ts). */
   bossMode(): boolean {
@@ -698,6 +719,16 @@ export class Config {
             UnitType.Warship,
           ),
           maxHealth: 1000,
+        };
+        break;
+      case UnitType.Submarine:
+        info = {
+          cost: this.costWrapper(
+            (numUnits: number) =>
+              Math.min(SUBMARINE.maxCost, (numUnits + 1) * SUBMARINE.cost),
+            UnitType.Submarine,
+          ),
+          maxHealth: SUBMARINE.maxHealth,
         };
         break;
       case UnitType.Shell:
@@ -1135,6 +1166,8 @@ export class Config {
    */
   nationStatDifficulty(): Difficulty {
     const g = this._gameConfig;
+    // Improved Teams: smart team bots get the same troops as humans
+    if (g.improvedTeams === true) return Difficulty.Hard;
     if (g.strongNations === true) {
       return g.strongNationsBonus === true
         ? Difficulty.Impossible
@@ -1147,21 +1180,28 @@ export class Config {
     if (playerInfo.playerType === PlayerType.Bot) {
       return 10_000;
     }
+    const extra = this.improvedTeams() ? IMPROVED_TEAMS.startTroopsMult : 1;
     if (playerInfo.playerType === PlayerType.Nation) {
-      switch (this.nationStatDifficulty()) {
-        case Difficulty.Easy:
-          return 12_500;
-        case Difficulty.Medium:
-          return 18_750;
-        case Difficulty.Hard:
-          return 25_000; // Like humans
-        case Difficulty.Impossible:
-          return 31_250;
-        default:
-          throw new Error("unknown difficulty");
-      }
+      return Math.floor(this.nationStartManpower() * extra);
     }
-    return this.hasInfiniteTroopsForInfo(playerInfo) ? 1_000_000 : 25_000;
+    return this.hasInfiniteTroopsForInfo(playerInfo)
+      ? 1_000_000
+      : Math.floor(25_000 * extra);
+  }
+
+  private nationStartManpower(): number {
+    switch (this.nationStatDifficulty()) {
+      case Difficulty.Easy:
+        return 12_500;
+      case Difficulty.Medium:
+        return 18_750;
+      case Difficulty.Hard:
+        return 25_000; // Like humans
+      case Difficulty.Impossible:
+        return 31_250;
+      default:
+        throw new Error("unknown difficulty");
+    }
   }
 
   maxTroops(player: Player | PlayerView): number {

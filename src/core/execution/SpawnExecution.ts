@@ -87,6 +87,15 @@ export class SpawnExecution implements Execution {
       return;
     }
 
+    if (this.fromIntent && !this.onOwnSide()) {
+      this.mg.displayMessage(
+        "events_display.improved_teams_wrong_side",
+        MessageType.ATTACK_FAILED,
+        this.playerInfo.id,
+      );
+      return;
+    }
+
     const prevTiles = Array.from(player.tiles());
     prevTiles.forEach((t) => player.relinquish(t));
     const spawn = this.getSpawn(
@@ -279,6 +288,27 @@ export class SpawnExecution implements Execution {
     const x = this.random.nextInt(0, this.mg.width());
     const y = this.random.nextInt(0, this.mg.height());
     return this.mg.ref(x, y);
+  }
+
+  /**
+   * Improved Teams: a player's pick must be inside its team's spawn area (each
+   * team on its own side of the map). Random spawns already use the area.
+   */
+  private onOwnSide(): boolean {
+    if (this.tile === undefined || !this.mg.config().improvedTeams()) {
+      return true;
+    }
+    if (this.mg.config().isRandomSpawn()) return true;
+    const area = this.getTeamSpawnArea();
+    if (area === undefined) return true;
+    const x = this.mg.x(this.tile);
+    const y = this.mg.y(this.tile);
+    return (
+      x >= area.x &&
+      x < area.x + area.width &&
+      y >= area.y &&
+      y < area.y + area.height
+    );
   }
 
   private getTeamSpawnArea(): SpawnArea | undefined {

@@ -108,6 +108,7 @@ export enum GameMapType {
   Pangaea = "Pangaea", // map-generator/assets/maps/pangaea/info.json
   Paris = "Paris", // map-generator/assets/maps/paris/info.json
   Passage = "Passage", // map-generator/assets/maps/passage/info.json
+  PirateSeas = "Pirate Seas", // map-generator/assets/maps/pirateseas/info.json
   Pluto = "Pluto", // map-generator/assets/maps/pluto/info.json
   PulicatLake = "Pulicat Lake", // map-generator/assets/maps/pulicatlake/info.json
   QingChina = "Qing China", // map-generator/assets/maps/qingchina/info.json
@@ -2306,6 +2307,18 @@ export const maps: readonly MapInfo[] = [
     teamFrequency: -1,
     specialFrequency: -1,
     defaultNationCount: 16,
+  },
+  {
+    id: "PirateSeas",
+    type: GameMapType.PirateSeas,
+    translationKey: "map.pirateseas",
+    categories: ["fictional", "new"],
+    multiplayerFrequency: 0,
+    ffaFrequency: -1,
+    teamFrequency: -1,
+    specialFrequency: -1,
+    defaultNationCount: 7,
+    themes: ["fantasy"],
   },
   {
     id: "Pluto",

@@ -6,6 +6,7 @@ import {
   PlayerID,
   PlayerType,
 } from "../game/Game";
+import { findTroopRoute } from "../game/TroopRoute";
 import { PseudoRandom } from "../PseudoRandom";
 import { assertNever } from "../Util";
 import { EmojiExecution } from "./EmojiExecution";
@@ -13,6 +14,7 @@ import {
   EMOJI_DONATION_TOO_SMALL,
   EMOJI_LOVE,
 } from "./nation/NationEmojiBehavior";
+import { TroopConvoyExecution } from "./TroopConvoyExecution";
 
 export class DonateTroopsExecution implements Execution {
   private recipient: Player;
@@ -58,10 +60,7 @@ export class DonateTroopsExecution implements Execution {
 
     const minTroops = this.getMinTroopsForRelationUpdate();
 
-    if (
-      this.sender.canDonateTroops(this.recipient) &&
-      this.sender.donateTroops(this.recipient, this.troops)
-    ) {
+    if (this.sender.canDonateTroops(this.recipient) && this.send(this.troops)) {
       // Prevent players from just buying a good relation by sending 1% troops. Instead, a minimum is needed, and it's random.
       if (this.troops >= minTroops) {
         this.recipient.updateRelation(this.sender, 50);
@@ -88,6 +87,24 @@ export class DonateTroopsExecution implements Execution {
       );
     }
     this.active = false;
+  }
+
+  /**
+   * Normal games: the troops arrive at once. Improved Teams: they leave now and
+   * travel by train or ship (TroopConvoyExecution, game/TroopRoute.ts).
+   */
+  private send(troops: number): boolean {
+    if (!this.mg.config().improvedTeams()) {
+      return this.sender.donateTroops(this.recipient, troops);
+    }
+    const route = findTroopRoute(this.mg, this.sender, this.recipient);
+    if (route === null) return false;
+    const sent = this.sender.sendTroopConvoy(this.recipient, troops);
+    if (sent <= 0) return false;
+    this.mg.addExecution(
+      new TroopConvoyExecution(this.sender, this.recipient, sent, route),
+    );
+    return true;
   }
 
   private getMinTroopsForRelationUpdate(): number {

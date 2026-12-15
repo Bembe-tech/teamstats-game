@@ -897,7 +897,16 @@ export class PlayerPanel extends LitElement implements Controller {
                 label: translateText("player_panel.troops"),
                 type: "normal",
               })
-            : ""}
+            : (this.g.config().improvedTeams?.() ?? false) &&
+                other !== my &&
+                my.isFriendly(other)
+              ? html`<div
+                  class="flex items-center justify-center rounded-lg bg-white/5 px-1 text-center text-[10px] leading-tight text-white/60"
+                  title=${translateText("player_panel.no_troop_route_hint")}
+                >
+                  🚆⛵ ${translateText("player_panel.no_troop_route")}
+                </div>`
+              : ""}
           ${canDonateGold
             ? actionButton({
                 onClick: (e: MouseEvent) =>

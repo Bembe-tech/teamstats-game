@@ -56,6 +56,7 @@ import {
 import { createPartialGameRecord } from "../core/Util";
 import { createGameWireContext, encodeServerMessage } from "../core/ZbinWire";
 import { archive, finalizeGameRecord } from "./Archive";
+import { censorPlayer } from "./Censor";
 import { Client } from "./Client";
 import { applyGameConfigPatch, hostCheatsEnabled } from "./ConfigPatch";
 import { LiveStatsVote, WinnerVote } from "./Consensus";
@@ -72,6 +73,7 @@ import { friendsLookup, NameVisibility } from "./NameVisibility";
 import { poolTargetFor } from "./PoolRouting";
 import { Roster } from "./Roster";
 import { ServerEnv } from "./ServerEnv";
+import { galleryPattern } from "./SiteLink";
 import { SocketIngress } from "./SocketIngress";
 import {
   noopMatchTelemetryEmitter,
@@ -427,6 +429,13 @@ export class GameServer {
         return finish({ status: 200 });
       }
 
+      // TeamStats.Pro "Your Profile and settings": new nickname, tag and skin
+      // for the sender, applied in place so they stay in the lobby.
+      case "tsp_identity": {
+        this.applyTspIdentity(stamped);
+        return finish({ status: 200 });
+      }
+
       case "toggle_game_start_timer": {
         if (this.startsAt) {
           this.startsAt = undefined;
@@ -464,6 +473,46 @@ export class GameServer {
         return outcome;
       }
     }
+  }
+
+  // TeamStats.Pro: what a pre-start re-join with a new name/skin does (rejoinClient), without
+  // the re-join: closing the socket would make the host "leave" and close the lobby.
+  private applyTspIdentity(
+    intent: StampedIntent & { type: "tsp_identity" },
+  ): void {
+    const client = this.clients.get(intent.clientID);
+    if (client === undefined || this.hasStarted()) return;
+    const { username, clanTag } = censorPlayer(intent.username, intent.clanTag);
+    if (
+      ServerEnv.openFrontApi() &&
+      username !== client.username &&
+      client.cosmetics?.verified
+    ) {
+      delete client.cosmetics.verified;
+    }
+    client.username = username;
+    client.clanTag = clanTag;
+    this.log.info("lobby identity changed", {
+      clientID: client.clientID,
+      gameID: this.id,
+    });
+    // Skins come from the teamstats.pro Skin Gallery, only off the OpenFront API (as in Worker).
+    if (ServerEnv.openFrontApi() || !client.cosmetics) return;
+    const cosmetics = client.cosmetics;
+    void (
+      intent.patternName === null
+        ? Promise.resolve(null)
+        : galleryPattern(intent.patternName)
+    )
+      .then((pattern) => {
+        if (this.hasStarted()) return;
+        if (pattern) cosmetics.pattern = pattern;
+        else if (cosmetics.pattern?.name.startsWith("tsp_"))
+          delete cosmetics.pattern;
+      })
+      .catch((e: unknown) => {
+        this.log.warn(`lobby skin change failed: ${String(e)}`);
+      });
   }
 
   private isKicked(clientID: ClientID): boolean {

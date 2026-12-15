@@ -44,9 +44,11 @@ import { ListLobbyOptions } from "./components/ListLobbyDialog";
 import "./components/LobbyPlayerView";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
+import "./components/TspLobbyProfile";
 import { modalHeader } from "./components/ui/ModalHeader";
 import { fetchCosmetics, InsufficientCurrency } from "./Cosmetics";
 import { crazyGamesSDK } from "./CrazyGamesSDK";
+import { HIDDEN_MODES } from "./HiddenModes";
 import { JoinLobbyEvent } from "./Main";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
 import {
@@ -112,6 +114,9 @@ export class HostLobbyModal extends BaseModal {
   @state() private troopsAndWorkers: boolean = false;
   @state() private bossMode: boolean = false;
   @state() private strongNations: boolean = false;
+  @state() private improvedTeams: boolean = false;
+  @state() private improvedTeamsSides: "red_left" | "red_right" | "random" =
+    "red_left";
   @state() private kingOfTheHill: boolean = false;
   @state() private kingOfTheHill2: boolean = false;
   @state() private kingOfTheHill2Minutes: number = 5;
@@ -128,7 +133,8 @@ export class HostLobbyModal extends BaseModal {
     | "mode"
     | "options"
     | "units"
-    | "players" = "map";
+    | "players"
+    | "profile" = "map";
   @state() private lobbyId = "";
   @state() private lobbyUrlSuffix = "";
   @state() private clients: ClientInfo[] = [];
@@ -528,16 +534,18 @@ export class HostLobbyModal extends BaseModal {
               >`
             : nothing,
         )}
-        ${card(
-          this.selectSilo,
-          "🚀",
-          "Select Silo mode",
-          "Number your missile silos 1-9 (click a silo, pick a number). With a nuke selected, the mouse wheel switches the launch silo in number order, so you can fire from a farther silo and fly around SAMs. Without picking one, the nearest ready silo fires as usual.",
-          () => {
-            this.selectSilo = !this.selectSilo;
-            this.putGameConfig();
-          },
-        )}
+        ${HIDDEN_MODES.selectSilo // hidden, see HiddenModes.ts
+          ? nothing
+          : card(
+              this.selectSilo,
+              "🚀",
+              "Select Silo mode",
+              "Number your missile silos 1-9 (click a silo, pick a number). With a nuke selected, the mouse wheel switches the launch silo in number order, so you can fire from a farther silo and fly around SAMs. Without picking one, the nearest ready silo fires as usual.",
+              () => {
+                this.selectSilo = !this.selectSilo;
+                this.putGameConfig();
+              },
+            )}
         ${card(
           this.homeEconomy,
           "🏝",
@@ -558,6 +566,48 @@ export class HostLobbyModal extends BaseModal {
           </p>
         </div>
         <div class="ts-mode-grid">
+          ${card(
+            this.improvedTeams,
+            "🏹",
+            "Improved Teams",
+            "Teams that see what their mates do. Arrows on the map show every attack (who hits whom, with the troops sent), and your team's troop and gold gifts of the last minute (green = troops, gold = gold) plus where your team's boats are going. Attacks on your team glow red. Everyone starts with a city already built and 50% more troops. Sent troops travel by train or ship (no rail or port link = no sending). Submarines: hidden, sonar, torpedoes, atom bomb. Warships repair at allied ports and, like submarines, sail out of a falling nuke's blast. Always 2 teams, each on its own side of the map (players are never mixed; pick below which side Red starts on). The map's nations are pirates: each holds its whole island from the start, has 2 warships, never attacks first, fights back, and keeps a treasury (1M gold, growing) for whoever conquers it. Turns on Teams (2) and troop/gold donations.",
+            () => {
+              this.improvedTeams = !this.improvedTeams;
+              if (this.improvedTeams) {
+                if (this.gameMode !== GameMode.Team) {
+                  this.gameMode = GameMode.Team;
+                }
+                this.teamCount = 2;
+                this.donateGold = true;
+                this.donateTroops = true;
+              }
+              this.putGameConfig();
+            },
+            this.improvedTeams
+              ? html`<div class="ts-mode-field ts-mode-sides">
+                  Red team spawns:
+                  ${(
+                    [
+                      ["red_left", "Left"],
+                      ["red_right", "Right"],
+                      ["random", "Random"],
+                    ] as const
+                  ).map(
+                    ([value, label]) =>
+                      html`<button
+                        type="button"
+                        class=${this.improvedTeamsSides === value ? "on" : ""}
+                        @click=${() => {
+                          this.improvedTeamsSides = value;
+                          this.putGameConfig();
+                        }}
+                      >
+                        ${label}
+                      </button>`,
+                  )}
+                </div>`
+              : nothing,
+          )}
           ${card(
             this.strongNations,
             "🤖",
@@ -612,52 +662,56 @@ export class HostLobbyModal extends BaseModal {
               this.putGameConfig();
             },
           )}
-          ${card(
-            this.timeWarp,
-            "⏳",
-            "OpenFront 4D",
-            "Time is the fourth dimension. Look back up to 15 s to see how the map changed, and a forecast shows where boats land and how far attacks get in the next 10 s. Twice per game a Time Echo gives back the land you lost in the last 10 s and freezes attacks on you for 5 s (costs 30% of your gold, at least 100K).",
-            () => {
-              this.timeWarp = !this.timeWarp;
-              this.putGameConfig();
-            },
-          )}
-          ${card(
-            this.kingOfTheHill2,
-            "🏰",
-            "King of the Hill 2",
-            "A throne stands on the land nearest the map center (the middle island on Surrounded-like maps). Own a tile in the throne zone and station troops there: the side with the biggest garrison reigns. The reign clock only runs while the garrison is a big part of your whole army and you pay gold every second, and the longer you reign the more gold and troops each second costs. A bigger garrison takes the throne over. First to reach the reign time wins (teams share garrison and reign). Land size does not win.",
-            () => {
-              this.kingOfTheHill2 = !this.kingOfTheHill2;
-              if (this.kingOfTheHill2) this.kingOfTheHill = false;
-              this.putGameConfig();
-            },
-            this.kingOfTheHill2
-              ? html`<label class="ts-mode-field"
-                    >Reign to win
-                    <input
-                      type="number"
-                      min="1"
-                      max="60"
-                      .value=${String(this.kingOfTheHill2Minutes)}
-                      @input=${this.handleKoth2MinutesInput}
-                      @keydown=${this.handleOvertimeMinutesKeyDown}
-                    />
-                    min</label
-                  ><label class="ts-mode-field"
-                    >Garrison at least
-                    <input
-                      type="number"
-                      min="5"
-                      max="90"
-                      .value=${String(this.kingOfTheHill2ArmyShare)}
-                      @input=${this.handleKoth2ShareInput}
-                      @keydown=${this.handleOvertimeMinutesKeyDown}
-                    />
-                    % of army</label
-                  >`
-              : nothing,
-          )}
+          ${HIDDEN_MODES.timeWarp // hidden, see HiddenModes.ts
+            ? nothing
+            : card(
+                this.timeWarp,
+                "⏳",
+                "OpenFront 4D",
+                "Time is the fourth dimension. Look back up to 15 s to see how the map changed, and a forecast shows where boats land and how far attacks get in the next 10 s. Twice per game a Time Echo gives back the land you lost in the last 10 s and freezes attacks on you for 5 s (costs 30% of your gold, at least 100K).",
+                () => {
+                  this.timeWarp = !this.timeWarp;
+                  this.putGameConfig();
+                },
+              )}
+          ${HIDDEN_MODES.kingOfTheHill2 // hidden, see HiddenModes.ts
+            ? nothing
+            : card(
+                this.kingOfTheHill2,
+                "🏰",
+                "King of the Hill 2",
+                "A throne stands on the land nearest the map center (the middle island on Surrounded-like maps). Own a tile in the throne zone and station troops there: the side with the biggest garrison reigns. The reign clock only runs while the garrison is a big part of your whole army and you pay gold every second, and the longer you reign the more gold and troops each second costs. A bigger garrison takes the throne over. First to reach the reign time wins (teams share garrison and reign). Land size does not win.",
+                () => {
+                  this.kingOfTheHill2 = !this.kingOfTheHill2;
+                  if (this.kingOfTheHill2) this.kingOfTheHill = false;
+                  this.putGameConfig();
+                },
+                this.kingOfTheHill2
+                  ? html`<label class="ts-mode-field"
+                        >Reign to win
+                        <input
+                          type="number"
+                          min="1"
+                          max="60"
+                          .value=${String(this.kingOfTheHill2Minutes)}
+                          @input=${this.handleKoth2MinutesInput}
+                          @keydown=${this.handleOvertimeMinutesKeyDown}
+                        />
+                        min</label
+                      ><label class="ts-mode-field"
+                        >Garrison at least
+                        <input
+                          type="number"
+                          min="5"
+                          max="90"
+                          .value=${String(this.kingOfTheHill2ArmyShare)}
+                          @input=${this.handleKoth2ShareInput}
+                          @keydown=${this.handleOvertimeMinutesKeyDown}
+                        />
+                        % of army</label
+                      >`
+                  : nothing,
+              )}
         </div>
       </div>
       <div class="ts-mode-notes">
@@ -683,6 +737,7 @@ export class HostLobbyModal extends BaseModal {
       ["options", translateText("game_settings.options"), "⚙"],
       ["units", translateText("game_settings.disable_units"), "🚫"],
       ["players", `${translateText("host_modal.players")} (${players})`, "👥"],
+      ["profile", "Your Profile and settings", "👤"],
     ];
     return html`<nav class="ts-tabs" role="tablist">
       ${tabs.map(
@@ -1043,8 +1098,16 @@ export class HostLobbyModal extends BaseModal {
             <!-- Players joined a listed lobby for its advertised settings, so
                they are frozen (the server rejects changes too). -->
             ${this.tab === "gamemodes" ? this.renderGamemodes() : nothing}
+            ${this.tab === "profile"
+              ? html`<tsp-lobby-profile
+                  .clients=${this.clients}
+                  .myClientID=${this.lobbyCreatorClientID}
+                ></tsp-lobby-profile>`
+              : nothing}
             <game-config-settings
-              class="${this.tab === "players" || this.tab === "gamemodes"
+              class="${this.tab === "players" ||
+              this.tab === "gamemodes" ||
+              this.tab === "profile"
                 ? "hidden"
                 : "block"} ${this.publiclyListed ? "opacity-60" : ""}"
               ?inert=${this.publiclyListed}
@@ -1167,7 +1230,9 @@ export class HostLobbyModal extends BaseModal {
               @host-cheat-toggle-changed=${this
                 .handleConfigHostCheatToggleChanged}
               @unit-toggle-changed=${this.handleConfigUnitToggleChanged}
-              .section=${this.tab === "players" || this.tab === "gamemodes"
+              .section=${this.tab === "players" ||
+              this.tab === "gamemodes" ||
+              this.tab === "profile"
                 ? "map"
                 : this.tab}
             ></game-config-settings>
@@ -1484,6 +1549,8 @@ export class HostLobbyModal extends BaseModal {
     this.troopsAndWorkers = false;
     this.bossMode = false;
     this.strongNations = false;
+    this.improvedTeams = false;
+    this.improvedTeamsSides = "red_left";
     this.kingOfTheHill = false;
     this.kingOfTheHill2 = false;
     this.kingOfTheHill2Minutes = 5;
@@ -2126,6 +2193,8 @@ export class HostLobbyModal extends BaseModal {
       troopsAndWorkers: this.troopsAndWorkers ? true : null,
       bossMode: this.bossMode ? true : null,
       strongNations: this.strongNations ? true : null,
+      improvedTeams: this.improvedTeams ? true : null,
+      improvedTeamsSides: this.improvedTeams ? this.improvedTeamsSides : null,
       kingOfTheHill: this.kingOfTheHill ? true : null,
       kingOfTheHillMinutes: null,
       kingOfTheHill2: this.kingOfTheHill2 ? true : null,

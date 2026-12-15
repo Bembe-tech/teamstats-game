@@ -34,6 +34,7 @@ import {
   LiveStats,
   ReportReason,
   ServerMessage,
+  TspIdentityIntentSchema,
   Winner,
 } from "../core/Schemas";
 import {
@@ -173,6 +174,11 @@ export class SendThroneIntentEvent implements GameEvent {
     public readonly action: "send" | "withdraw",
     public readonly percent: number,
   ) {}
+}
+
+/** TeamStats.Pro Improved Teams: submarines sink enemy trade ships on/off. */
+export class SendSubmarineModeIntentEvent implements GameEvent {
+  constructor(public readonly sinkTrade: boolean) {}
 }
 
 /** TeamStats.Pro Troops and Workers: the troop share of the population (%). */
@@ -355,6 +361,9 @@ export class Transport {
     );
     this.subscribe(SendTroopRatioIntentEvent, (e) =>
       this.sendIntent({ type: "troop_ratio", percent: e.percent }),
+    );
+    this.subscribe(SendSubmarineModeIntentEvent, (e) =>
+      this.sendIntent({ type: "submarine_mode", sinkTrade: e.sinkTrade }),
     );
     this.subscribe(SendThroneIntentEvent, (e) =>
       this.sendIntent({
@@ -1029,6 +1038,32 @@ export class Transport {
       type: "delete_unit",
       unitId: event.unitId,
     });
+  }
+
+  // TeamStats.Pro "Your Profile and settings": a new nickname, tag and Skin Gallery skin
+  // while waiting in the lobby. Sent as an intent on the open socket (a re-join would close
+  // it, and the host's socket closing closes the lobby). Kept in lobbyConfig too, so a
+  // later reconnect joins under the new identity.
+  public updateLobbyIdentity(
+    username: string,
+    clanTag: string | null,
+    patternName: string | null,
+  ): boolean {
+    const intent = { type: "tsp_identity", username, clanTag, patternName };
+    // A message the server cannot parse gets the sender kicked: check it here first.
+    if (!TspIdentityIntentSchema.safeParse(intent).success) return false;
+    this.lobbyConfig.playerName = username;
+    this.lobbyConfig.playerClanTag = clanTag;
+    this.lobbyConfig.clanTagCheck = undefined;
+    const cosmetics = this.lobbyConfig.cosmetics;
+    if (patternName !== null) {
+      cosmetics.patternName = patternName;
+      cosmetics.patternColorPaletteName = undefined;
+    } else if (cosmetics.patternName?.startsWith("tsp_")) {
+      cosmetics.patternName = undefined;
+    }
+    this.sendIntent({ type: "tsp_identity", username, clanTag, patternName });
+    return true;
   }
 
   private onSendKickPlayerIntent(event: SendKickPlayerIntentEvent) {

@@ -118,6 +118,8 @@ export const ColoredTeams: Record<string, Team> = {
   Bot: "Bot",
   Humans: "Humans",
   Nations: "Nations",
+  // TeamStats.Pro Improved Teams: the map's nations play as pirates
+  Pirates: "Pirates",
 } as const;
 
 // GameMapType and the maps list are generated from
@@ -202,6 +204,7 @@ function unitTypeGroup<T extends readonly UnitType[]>(types: T) {
 export enum UnitType {
   TransportShip = "Transport",
   Warship = "Warship",
+  Submarine = "Submarine",
   Shell = "Shell",
   SAMMissile = "SAMMissile",
   Port = "Port",
@@ -236,6 +239,7 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.HydrogenBomb,
   UnitType.MIRV,
   UnitType.Warship,
+  UnitType.Submarine,
 ] as const);
 
 export const Structures = unitTypeGroup([
@@ -274,6 +278,11 @@ export interface UnitParamsMap {
   };
 
   [UnitType.Warship]: {
+    patrolTile: TileRef;
+  };
+
+  // TeamStats.Pro Improved Teams: patrols around patrolTile like a warship
+  [UnitType.Submarine]: {
     patrolTile: TileRef;
   };
 
@@ -462,6 +471,9 @@ export class PlayerInfo {
     // the correct flag even when multiple nations on a map share a display
     // name (e.g. India's and Pakistan's "Punjab").
     public readonly nationFlag: string | null = null,
+    // TeamStats.Pro Improved Teams: a smart team-AI nation that plays on a
+    // player team (the map's own nations are pirates there)
+    public readonly teamBot: boolean = false,
   ) {
     this.displayName = formatPlayerDisplayName(this.name, this.clanTag);
   }
@@ -672,6 +684,13 @@ export interface Player {
   /** Target share of the population that should be troops, percent 1-100. */
   targetTroopPercent(): number;
   setTargetTroopPercent(percent: number): void;
+  /** TeamStats.Pro Improved Teams: this player's submarines sink enemy trade ships. */
+  submarinesSinkTrade(): boolean;
+  /** Improved Teams: troops leave now for a convoy (cooldown like a donation); returns how many left. */
+  sendTroopConvoy(recipient: Player, troops: number): number;
+  /** Improved Teams: a troop convoy arrived (adds the troops, donation event). */
+  receiveTroopConvoy(sender: Player, troops: number): void;
+  setSubmarinesSinkTrade(on: boolean): void;
   workforce(): WorkforceView | null;
   refreshWorkforceView(): void;
   // TeamStats.Pro OpenFront 4D: Time Echo uses, next allowed tick, and the

@@ -3,10 +3,11 @@ import { Config } from "./configuration/Config";
 import { BossExecution } from "./execution/BossExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
+import { ImprovedTeamsExecution } from "./execution/ImprovedTeamsExecution";
 import { KingOfTheHillExecution } from "./execution/KingOfTheHillExecution";
-import { ThroneExecution } from "./execution/ThroneExecution";
 import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterExecution";
 import { SpawnTimerExecution } from "./execution/SpawnTimerExecution";
+import { ThroneExecution } from "./execution/ThroneExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
 import {
   AllPlayers,
@@ -130,6 +131,9 @@ export class GameRunner {
     }
     if (this.game.config().bossMode()) {
       this.game.addExecution(new BossExecution());
+    }
+    if (this.game.config().improvedTeams()) {
+      this.game.addExecution(new ImprovedTeamsExecution());
     }
     if (this.game.config().doomsdayClockConfig().enabled) {
       this.game.addExecution(new DoomsdayClockExecution());

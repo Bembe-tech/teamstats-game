@@ -8,6 +8,13 @@ import {
   UnitType,
 } from "../game/Game";
 import { TileRef } from "../game/GameMap";
+import {
+  isPirate,
+  isPirateEnemy,
+  markPirateEnemy,
+  submarineRevealed,
+} from "../game/ImprovedTeams";
+import { dodgeTile, nukeThreat } from "../game/NukeDodge";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathStatus } from "../pathfinding/types";
 import { PseudoRandom } from "../PseudoRandom";
@@ -61,6 +68,8 @@ export class WarshipExecution implements Execution {
       this.warship.delete();
       return;
     }
+    // Improved Teams: get out of the way of a falling nuke first
+    if (this.dodgeNuke()) return;
     const isInCombat = this.warship.warshipState().isInCombat ?? false;
     if (this.lastEmittedCombat && !isInCombat) {
       this.warship.touch();
@@ -114,8 +123,9 @@ export class WarshipExecution implements Execution {
       return;
     }
 
-    // Priority 2: Fight enemy warship if in range
-    if (this.warship.targetUnit()?.type() === UnitType.Warship) {
+    // Priority 2: Fight enemy warship (or a surfaced submarine) if in range
+    const t2 = this.warship.targetUnit()?.type();
+    if (t2 === UnitType.Warship || t2 === UnitType.Submarine) {
       this.shootTarget();
       this.patrol();
       return;
@@ -128,6 +138,50 @@ export class WarshipExecution implements Execution {
     }
 
     this.patrol();
+  }
+
+  private dodgeTo: TileRef | null = null;
+
+  /** Improved Teams: sail out of a nuke's blast (game/NukeDodge.ts). */
+  private dodgeNuke(): boolean {
+    if (!this.mg.config().improvedTeams()) return false;
+    const threat = nukeThreat(this.mg, this.warship.tile());
+    if (threat === null) {
+      this.dodgeTo = null;
+      return false;
+    }
+    if (this.warship.warshipState().state !== "patrolling") {
+      this.cancelRepairRetreat();
+    }
+    if (this.dodgeTo === null || nukeThreat(this.mg, this.dodgeTo) !== null) {
+      this.dodgeTo = dodgeTile(this.mg, this.warship, threat);
+    }
+    if (this.dodgeTo === null) return false;
+    this.warship.setTargetTile(undefined);
+    const result = this.pathfinder.next(this.warship.tile(), this.dodgeTo);
+    if (
+      result.status === PathStatus.NEXT ||
+      result.status === PathStatus.COMPLETE
+    ) {
+      this.warship.move(result.node);
+    }
+    return true;
+  }
+
+  /**
+   * Ports this warship can repair at: its owner's, and in Improved Teams also
+   * the ports of teammates and allies.
+   */
+  private repairPorts(): Unit[] {
+    const owner = this.warship.owner();
+    const own = owner.units(UnitType.Port);
+    if (!this.mg.config().improvedTeams()) return own;
+    const out = [...own];
+    for (const p of this.mg.players()) {
+      if (p === owner || !owner.isFriendly(p)) continue;
+      out.push(...p.units(UnitType.Port));
+    }
+    return out;
   }
 
   private healWarship(): void {
@@ -143,7 +197,7 @@ export class WarshipExecution implements Execution {
     const warshipTile = this.warship.tile();
 
     let isNearPort = false;
-    for (const port of owner.units(UnitType.Port)) {
+    for (const port of this.repairPorts()) {
       const distSquared = this.mg.euclideanDistSquared(
         warshipTile,
         port.tile(),
@@ -198,12 +252,12 @@ export class WarshipExecution implements Execution {
     if (healthBeforeHealing >= retreatThreshold) {
       return false;
     }
-    const ports = this.warship.owner().units(UnitType.Port);
+    const ports = this.repairPorts();
     return ports.length > 0;
   }
 
   private findNearestPort(): TileRef | undefined {
-    const ports = this.warship.owner().units(UnitType.Port);
+    const ports = this.repairPorts();
     if (ports.length === 0) {
       return undefined;
     }
@@ -235,7 +289,12 @@ export class WarshipExecution implements Execution {
 
   private findTargetUnit(): Unit | undefined {
     return this.findBestTarget(
-      [UnitType.TransportShip, UnitType.Warship, UnitType.TradeShip],
+      [
+        UnitType.TransportShip,
+        UnitType.Warship,
+        UnitType.TradeShip,
+        UnitType.Submarine,
+      ],
       true,
     );
   }
@@ -268,6 +327,10 @@ export class WarshipExecution implements Execution {
     let patrolRangeSquared: number | undefined;
     let warshipComponent: number | null | undefined = undefined;
 
+    // Improved Teams pirates: never take trade ships, only hit players that
+    // attacked a pirate lately
+    const pirate = isPirate(mg, owner);
+
     let bestUnit: Unit | undefined = undefined;
     let bestTypePriority = 0;
     let bestDistSquared = 0;
@@ -285,6 +348,20 @@ export class WarshipExecution implements Execution {
       }
 
       const type = unit.type();
+      if (
+        pirate &&
+        (type === UnitType.TradeShip || !isPirateEnemy(mg, unit.owner()))
+      ) {
+        continue;
+      }
+      // Improved Teams: a submarine is only a target right after it launched
+      // an atom bomb (it surfaces, see game/ImprovedTeams.ts)
+      if (
+        type === UnitType.Submarine &&
+        !submarineRevealed(unit.missileTimerQueue(), mg.ticks())
+      ) {
+        continue;
+      }
 
       if (includeTradeShips && type === UnitType.TradeShip) {
         if (warshipComponent === undefined) {
@@ -320,7 +397,11 @@ export class WarshipExecution implements Execution {
       }
 
       const typePriority =
-        type === UnitType.TransportShip ? 0 : type === UnitType.Warship ? 1 : 2;
+        type === UnitType.TransportShip
+          ? 0
+          : type === UnitType.Warship || type === UnitType.Submarine
+            ? 1
+            : 2;
 
       if (
         bestUnit === undefined ||
@@ -410,10 +491,7 @@ export class WarshipExecution implements Execution {
 
     if (distToPort <= dockingRadiusSq) {
       // Check if the port has capacity available (excluding this warship from capacity check)
-      const port = this.warship
-        .owner()
-        .units(UnitType.Port)
-        .find((p) => p.tile() === retreatPortTile);
+      const port = this.repairPorts().find((p) => p.tile() === retreatPortTile);
       if (port && !this.isPortFullOfHealing(port, this.warship)) {
         // Port has capacity - dock here
         this.warship.setTargetTile(undefined);
@@ -459,7 +537,7 @@ export class WarshipExecution implements Execution {
   }
 
   private refreshRetreatPortTile(): boolean {
-    const ports = this.warship.owner().units(UnitType.Port);
+    const ports = this.repairPorts();
     if (ports.length === 0) {
       return false;
     }
@@ -517,7 +595,12 @@ export class WarshipExecution implements Execution {
       .nearbyUnits(port.tile(), dockingRadius, [UnitType.Warship])
       .filter(({ unit: ship }) => {
         if (excludeShip && ship === excludeShip) return false;
-        if (ship.owner() !== owner) return false;
+        if (
+          ship.owner() !== owner &&
+          !(this.mg.config().improvedTeams() && owner.isFriendly(ship.owner()))
+        ) {
+          return false;
+        }
         if (ship.warshipState().state === "patrolling") return false;
         if (ship.targetTile() !== undefined) return false;
         return true;
@@ -560,16 +643,13 @@ export class WarshipExecution implements Execution {
       return undefined;
     }
 
-    return this.warship
-      .owner()
-      .units(UnitType.Port)
-      .find((port) => port.tile() === retreatPort);
+    return this.repairPorts().find((port) => port.tile() === retreatPort);
   }
 
   private nearestAvailablePortTile(
     excludeShip?: Unit,
   ): { tile: TileRef; distSquared: number } | undefined {
-    const ports = this.warship.owner().units(UnitType.Port);
+    const ports = this.repairPorts();
     const warshipTile = this.warship.tile();
     const warshipComponent = this.mg.getWaterComponent(warshipTile);
     if (warshipComponent === null) {
@@ -638,6 +718,14 @@ export class WarshipExecution implements Execution {
       if (this.warship.targetUnit()?.type() !== UnitType.TransportShip) {
         // Warships don't need to reload when attacking transport ships.
         this.lastShellAttack = this.mg.ticks();
+      }
+      // Improved Teams: shooting at a pirate's ship marks you for the pirates
+      const victim = this.warship.targetUnit()!.owner();
+      if (
+        isPirate(this.mg, victim) &&
+        !isPirate(this.mg, this.warship.owner())
+      ) {
+        markPirateEnemy(this.mg, this.warship.owner());
       }
       this.mg.addExecution(
         new ShellExecution(

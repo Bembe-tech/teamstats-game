@@ -57,6 +57,8 @@ import { pagePin } from "./PagePin";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
 import { versionedPathForMismatchedGame } from "./ServerList";
 import { SiloSelect } from "./SiloSelect";
+import { SubmarineOverlay } from "./SubmarineOverlay";
+import { TeamArrowsOverlay } from "./TeamArrowsOverlay";
 import { reportGameError } from "./Telemetry";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
 import { ThroneOverlay } from "./ThroneOverlay";
@@ -124,6 +126,12 @@ export interface JoinLobbyResult {
   stop: (force?: boolean) => boolean;
   prestart: Promise<void>;
   join: Promise<void>;
+  // TeamStats.Pro: change name/tag/skin while in the lobby, without leaving it
+  updateIdentity: (
+    username: string,
+    clanTag: string | null,
+    patternName: string | null,
+  ) => boolean;
 }
 
 export function joinLobby(
@@ -444,6 +452,8 @@ export function joinLobby(
     },
     prestart: prestartPromise,
     join: joinPromise,
+    updateIdentity: (username, clanTag, patternName) =>
+      transport.updateLobbyIdentity(username, clanTag, patternName),
   };
 }
 
@@ -610,6 +620,15 @@ function mountWebGLFrameLoop(
     ? new ThroneOverlay(gameView)
     : null;
   ThroneOverlay.current = throneOverlay;
+  // TeamStats.Pro Improved Teams: arrows for attacks, donations and boats
+  const teamArrows = gameView.config().improvedTeams()
+    ? new TeamArrowsOverlay(gameView)
+    : null;
+  TeamArrowsOverlay.current = teamArrows;
+  const subOverlay = gameView.config().improvedTeams()
+    ? new SubmarineOverlay(gameView, eventBus)
+    : null;
+  SubmarineOverlay.current = subOverlay;
 
   const syncCamera = (): void => {
     const scale = transformHandler.scale;
@@ -627,6 +646,8 @@ function mountWebGLFrameLoop(
     timeWarp?.drawOverlay(glCanvas, centerX, centerY, scale);
     airOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
     throneOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
+    teamArrows?.drawOverlay(glCanvas, centerX, centerY, scale);
+    subOverlay?.drawOverlay(glCanvas, centerX, centerY, scale);
     siloSelect?.drawOverlay(glCanvas, centerX, centerY, scale);
     // Invoke the WebGL renderer's frame callback synchronously, with the just-
     // updated camera state. The callback re-arms itself via captureRaf, so
@@ -675,6 +696,12 @@ function mountWebGLFrameLoop(
     siloSelect?.dispose();
     airOverlay?.dispose();
     throneOverlay?.dispose();
+    teamArrows?.dispose();
+    subOverlay?.dispose();
+    if (SubmarineOverlay.current === subOverlay)
+      SubmarineOverlay.current = null;
+    if (TeamArrowsOverlay.current === teamArrows)
+      TeamArrowsOverlay.current = null;
     if (ThroneOverlay.current === throneOverlay) ThroneOverlay.current = null;
     if (AirOverlay.current === airOverlay) AirOverlay.current = null;
     if (SiloSelect.current === siloSelect) SiloSelect.current = null;

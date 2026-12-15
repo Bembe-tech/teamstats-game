@@ -61,7 +61,9 @@ export type Intent =
   | TimeGhostIntent
   | TimeLoopIntent
   | ThroneIntent
-  | TroopRatioIntent;
+  | SubmarineModeIntent
+  | TroopRatioIntent
+  | TspIdentityIntent;
 
 export type AttackIntent = z.infer<typeof AttackIntentSchema>;
 export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
@@ -639,6 +641,15 @@ export const GameConfigSchema = z.object({
   strongNations: z.boolean().nullable().optional(),
   // Strong nations also get the Impossible troop bonus (+25% cap)
   strongNationsBonus: z.boolean().nullable().optional(),
+  // TeamStats.Pro "Improved Teams": arrows on the map show who attacks / sends
+  // troops and gold to whom; everyone starts with a built city and more troops
+  // (game/ImprovedTeams.ts)
+  improvedTeams: z.boolean().nullable().optional(),
+  /** Improved Teams: which side of the map the Red team spawns on. */
+  improvedTeamsSides: z
+    .enum(["red_left", "red_right", "random"])
+    .nullable()
+    .optional(),
   randomSpawn: z.boolean(),
   maxPlayers: zb.uint().optional(),
   // OFM: allowlist of publicIds allowed to join (admin-only, see create_game).
@@ -933,6 +944,28 @@ export const TroopRatioIntentSchema = z.object({
 });
 export type TroopRatioIntent = z.infer<typeof TroopRatioIntentSchema>;
 
+// TeamStats.Pro Improved Teams: the player's submarines sink enemy trade
+// ships (on) or leave them alone (off), see SubmarineExecution
+export const SubmarineModeIntentSchema = z.object({
+  type: z.literal("submarine_mode"),
+  sinkTrade: z.boolean(),
+});
+export type SubmarineModeIntent = z.infer<typeof SubmarineModeIntentSchema>;
+
+// TeamStats.Pro "Your Profile and settings" (lobby): the sender's new nickname, clan tag
+// and Skin Gallery pattern ("tsp_<hex>", null = none). Lobby only, handled by the server
+// (GameServer.handleIntent), never part of a turn: the player stays in the lobby.
+export const TspIdentityIntentSchema = z.object({
+  type: z.literal("tsp_identity"),
+  username: UsernameSchema,
+  clanTag: ClanTagSchema,
+  patternName: z
+    .string()
+    .regex(/^tsp_[0-9a-f]{4,28}$/)
+    .nullable(),
+});
+export type TspIdentityIntent = z.infer<typeof TspIdentityIntentSchema>;
+
 export const IntentSchema = z.discriminatedUnion("type", [
   AttackIntentSchema,
   CancelAttackIntentSchema,
@@ -965,6 +998,8 @@ export const IntentSchema = z.discriminatedUnion("type", [
   TimeLoopIntentSchema,
   ThroneIntentSchema,
   TroopRatioIntentSchema,
+  SubmarineModeIntentSchema,
+  TspIdentityIntentSchema,
 ]);
 
 // StampedIntent = Intent with server-stamped clientID (used in turns and execution)

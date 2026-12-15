@@ -58,6 +58,8 @@ const NULLABLE_KEYS = [
   "bossMode",
   "strongNations",
   "strongNationsBonus",
+  "improvedTeams",
+  "improvedTeamsSides",
 ] as const satisfies readonly (keyof GameConfig)[];
 
 type NullableKey = (typeof NULLABLE_KEYS)[number];

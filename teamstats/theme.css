@@ -1295,6 +1295,23 @@ host-lobby-modal.page-content:not(.hidden) {
   font-weight: 400;
   opacity: 0.8;
 }
+.ts-mode-sides {
+  flex-wrap: wrap;
+}
+.ts-mode-sides button {
+  padding: 5px 10px;
+  background: #05060a;
+  border: 1px solid var(--ts-line);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ts-mode-sides button.on {
+  background: linear-gradient(90deg, #3d7dff, #57e6ff);
+  border-color: transparent;
+}
 .ts-mode-hint {
   display: block;
   margin-top: 6px;

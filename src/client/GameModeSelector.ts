@@ -691,7 +691,10 @@ export class GameModeSelector extends LitElement {
           </p>
         </section>
         <div class="ts-actions">
-          ${!/(?:^|; )tsp_host_ui=1/.test(document.cookie)
+          ${!/(?:^|; )tsp_host_ui=1/.test(document.cookie) &&
+          // Local dev has no teamstats.pro login page to set tsp_host_ui, so
+          // hosting is always available on localhost.
+          !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
             ? card(
                 "ts-primary",
                 "Host a lobby",

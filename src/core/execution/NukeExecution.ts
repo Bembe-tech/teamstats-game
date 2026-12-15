@@ -253,6 +253,15 @@ export class NukeExecution implements Execution {
       // after sending a nuke set the missilesilo on cooldown
       if (silo) {
         silo.launch();
+      } else if (
+        this.nukeType === UnitType.AtomBomb &&
+        this.mg.config().improvedTeams()
+      ) {
+        // Improved Teams: launched from a submarine (Player.nukeSpawn)
+        this.player
+          .units(UnitType.Submarine)
+          .find((s) => s.tile() === this.src && !s.isInCooldown())
+          ?.launch();
       }
       return;
     }
