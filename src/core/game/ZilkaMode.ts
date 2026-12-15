@@ -62,7 +62,9 @@ export const ZILKA = {
   refineryGoldMult: 3,
   /** Mercenary Barracks: extra growth per second, in 1/10000 of the troop cap (0.5%). */
   barracksRegenBp: 50,
-  barracksMaxTroops: 100_000,
+  // Troop numbers are internal units: the game shows troops / 10, so
+  // 1_000_000 here is "+100k" on screen (like a city: 250_000 = 25k shown).
+  barracksMaxTroops: 1_000_000,
   // --- The State ---
   stateFirstSec: 20 * 60,
   stateEverySec: 20 * 60,
@@ -71,7 +73,7 @@ export const ZILKA = {
   /** Gone when nobody captured it in this time. */
   stateWindowSec: 2 * 60,
   stateGold: 10_000_000,
-  stateMaxTroops: 250_000,
+  stateMaxTroops: 2_500_000,
   stateDurationSec: 5 * 60,
   stateAttackSpeedMult: 2,
   stateNukeSpeedMult: 2,
@@ -82,13 +84,14 @@ export const ZILKA = {
 
 export const COMMANDERS = {
   warlord: {
-    /** Troop cap per city level: 500k instead of 250k (x2). */
+    /** Troop cap per city level x2: 50k instead of 25k shown in game. */
     cityTroopsMult: 2,
     regenBp: 50,
     /** +10% attack speed. */
     attackSpeedPercent: 110,
     ultCityLevel: 5,
-    ultTroops: 250_000,
+    /** 250k troops shown in game. */
+    ultTroops: 2_500_000,
   },
   banker: {
     /** +50% from own trains and trade ships. */
@@ -115,11 +118,13 @@ export const COMMANDERS = {
   tank: {
     /** Defense posts twice as strong. */
     defensePostMult: 2,
-    defensePostTroops: 5_000,
+    /** +5k shown in game per defense post. */
+    defensePostTroops: 50_000,
     ultDefensePosts: 10,
     /** Attacks against the tank are half as fast while the ultimate lasts. */
     shieldSec: 60,
-    shieldTroops: 100_000,
+    /** 100k shown in game. */
+    shieldTroops: 1_000_000,
   },
   pirate: {
     shipCost: 100_000,

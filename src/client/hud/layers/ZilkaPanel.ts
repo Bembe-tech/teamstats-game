@@ -40,17 +40,19 @@ const k = (n: number): string =>
     : n >= 1000
       ? `${Math.round(n / 1000)}K`
       : String(n);
+// Troops: the game shows internal troops / 10 (like renderTroops)
+const kt = (n: number): string => k(n / 10);
 
 export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   [Commander.Warlord]: {
     icon: "⚔️",
     name: "Warlord",
     perks: [
-      `Cities hold ${k(2 * 250_000)} troops per level instead of ${k(250_000)}`,
+      `Cities hold ${kt(2 * 250_000)} troops per level instead of ${kt(250_000)}`,
       "Troop growth +0.5% of your cap per second",
       "Attacks 10% faster",
     ],
-    ultimate: `Instantly get ${k(COMMANDERS.warlord.ultTroops)} troops`,
+    ultimate: `Instantly get ${kt(COMMANDERS.warlord.ultTroops)} troops`,
     unlock: `a level ${COMMANDERS.warlord.ultCityLevel} city`,
   },
   [Commander.Banker]: {
@@ -76,9 +78,9 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     name: "Tank",
     perks: [
       "Defense posts are 2x stronger",
-      `+${k(COMMANDERS.tank.defensePostTroops)} max troops per defense post`,
+      `+${kt(COMMANDERS.tank.defensePostTroops)} max troops per defense post`,
     ],
-    ultimate: `For ${COMMANDERS.tank.shieldSec} s attacks on you are half as fast and ${k(COMMANDERS.tank.shieldTroops)} extra troops defend you`,
+    ultimate: `For ${COMMANDERS.tank.shieldSec} s attacks on you are half as fast and ${kt(COMMANDERS.tank.shieldTroops)} extra troops defend you`,
     unlock: `${COMMANDERS.tank.ultDefensePosts} defense posts`,
   },
   [Commander.Pirate]: {
