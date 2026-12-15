@@ -963,6 +963,8 @@ export const TspIdentityIntentSchema = z.object({
     .string()
     .regex(/^tsp_[0-9a-f]{4,28}$/)
     .nullable(),
+  // Own cosmetic effects (src/core/TspEffects.ts): slot -> effect name. Absent = unchanged.
+  effects: z.record(z.string().max(32), CosmeticNameSchema).optional(),
 });
 export type TspIdentityIntent = z.infer<typeof TspIdentityIntentSchema>;
 

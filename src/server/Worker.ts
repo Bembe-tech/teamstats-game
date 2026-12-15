@@ -38,6 +38,7 @@ import { payForLobbyQueue, queueListedLobby } from "./LobbyQueuePayment";
 import { logger } from "./Logger";
 import { resolveVerifiedJoin } from "./Privilege";
 
+import { resolveTspEffects } from "../core/TspEffects";
 import { MapPlaylist } from "./MapPlaylist";
 import { setNoStoreHeaders } from "./NoStoreHeaders";
 import { PrivilegeRefresher } from "./PrivilegeRefresher";
@@ -744,6 +745,9 @@ export async function startWorker() {
         const lobbyPattern = ServerEnv.openFrontApi()
           ? undefined
           : await galleryPattern(clientMsg.cosmetics?.patternName);
+        const lobbyEffects = ServerEnv.openFrontApi()
+          ? undefined
+          : resolveTspEffects(clientMsg.cosmetics?.effects);
         if (
           gm.rejoinClient(
             ws,
@@ -752,6 +756,7 @@ export async function startWorker() {
             0,
             verifySkipped ? undefined : { username, clanTag },
             lobbyPattern,
+            lobbyEffects,
           )
         ) {
           return;
@@ -845,6 +850,10 @@ export async function startWorker() {
             clientMsg.cosmetics?.patternName,
           );
           if (tspPattern) cosmeticResult.cosmetics.pattern = tspPattern;
+          // Our own effects (src/core/TspEffects.ts), free for everyone; unknown ones dropped.
+          const tspEffects = resolveTspEffects(clientMsg.cosmetics?.effects);
+          if (Object.keys(tspEffects).length > 0)
+            cosmeticResult.cosmetics.effects = tspEffects;
         }
 
         // Verified intent, not a claim to verify: the check stays only when

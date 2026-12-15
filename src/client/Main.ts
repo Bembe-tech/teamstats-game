@@ -571,6 +571,7 @@ class Client {
           username: string;
           clanTag: string | null;
           patternName: string | null;
+          effects?: Record<string, string>;
           ok?: boolean;
         }>
       ).detail;
@@ -579,6 +580,7 @@ class Client {
         detail.username,
         detail.clanTag,
         detail.patternName,
+        detail.effects,
       );
     });
 

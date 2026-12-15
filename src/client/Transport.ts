@@ -1048,8 +1048,16 @@ export class Transport {
     username: string,
     clanTag: string | null,
     patternName: string | null,
+    // own effects (src/core/TspEffects.ts), slot -> name; undefined = unchanged
+    effects?: Record<string, string>,
   ): boolean {
-    const intent = { type: "tsp_identity", username, clanTag, patternName };
+    const intent = {
+      type: "tsp_identity",
+      username,
+      clanTag,
+      patternName,
+      ...(effects !== undefined ? { effects } : {}),
+    };
     // A message the server cannot parse gets the sender kicked: check it here first.
     if (!TspIdentityIntentSchema.safeParse(intent).success) return false;
     this.lobbyConfig.playerName = username;
@@ -1062,7 +1070,15 @@ export class Transport {
     } else if (cosmetics.patternName?.startsWith("tsp_")) {
       cosmetics.patternName = undefined;
     }
-    this.sendIntent({ type: "tsp_identity", username, clanTag, patternName });
+    if (effects !== undefined)
+      cosmetics.effects = Object.keys(effects).length > 0 ? effects : undefined;
+    this.sendIntent({
+      type: "tsp_identity",
+      username,
+      clanTag,
+      patternName,
+      ...(effects !== undefined ? { effects } : {}),
+    });
     return true;
   }
 

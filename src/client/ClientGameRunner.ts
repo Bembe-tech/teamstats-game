@@ -131,6 +131,7 @@ export interface JoinLobbyResult {
     username: string,
     clanTag: string | null,
     patternName: string | null,
+    effects?: Record<string, string>,
   ) => boolean;
 }
 
@@ -452,8 +453,8 @@ export function joinLobby(
     },
     prestart: prestartPromise,
     join: joinPromise,
-    updateIdentity: (username, clanTag, patternName) =>
-      transport.updateLobbyIdentity(username, clanTag, patternName),
+    updateIdentity: (username, clanTag, patternName, effects) =>
+      transport.updateLobbyIdentity(username, clanTag, patternName, effects),
   };
 }
 

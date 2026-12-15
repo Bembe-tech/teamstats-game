@@ -17,6 +17,7 @@ import {
   tspGallerySkins,
   tspPatternChoice,
 } from "../TspPattern";
+import { tspSelectedEffects } from "./TspEffectsPicker";
 
 interface UsernameInputLike extends HTMLElement {
   getUsername(): string;
@@ -117,6 +118,8 @@ export class TspLobbyProfile extends LitElement {
       username: input.getUsername(),
       clanTag: input.getClanTag(),
       patternName: this.pattern,
+      // own effects picked below (saved in this browser by the picker itself)
+      effects: tspSelectedEffects(),
       // set by Main: true = sent to the lobby, false = refused, unset = not in a lobby
       ok: undefined as boolean | undefined,
     };
@@ -133,7 +136,7 @@ export class TspLobbyProfile extends LitElement {
     this.note = {
       text:
         detail.ok === true
-          ? "Saved. You stay in the lobby; everyone sees the new name in a moment and the skin is used when the game starts."
+          ? "Saved. You stay in the lobby; everyone sees the new name in a moment and the skin and effects are used when the game starts."
           : "Saved for your next game (you are not in a lobby right now).",
       ok: true,
     };
@@ -198,8 +201,8 @@ export class TspLobbyProfile extends LitElement {
       <div class="ts-modes-intro">
         <h3 class="ts-h">Your Profile and settings</h3>
         <p>
-          Change your nickname, clan tag and in-game skin. You stay in the
-          lobby: nobody is kicked and the lobby stays open.
+          Change your nickname, clan tag, in-game skin and effects. You stay in
+          the lobby: nobody is kicked and the lobby stays open.
         </p>
       </div>
       ${me
@@ -270,6 +273,12 @@ export class TspLobbyProfile extends LitElement {
                   more.
                 </div>`
               : nothing}
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class=${label}>Effects</span>
+          <tsp-effects-picker
+            @tsp-effects-change=${() => (this.note = null)}
+          ></tsp-effects-picker>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <button

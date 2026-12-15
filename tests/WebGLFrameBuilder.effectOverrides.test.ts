@@ -97,7 +97,9 @@ describe("WebGLFrameBuilder effect overrides", () => {
     expect(countIn(uploads[0], STRUCTURES_EFFECT_BLOCK)).toBe(0);
   });
 
-  it("keeps an override-only player unresolved until the catalog loads", () => {
+  // TeamStats.Pro: the effects catalog is built in (src/core/TspEffects.ts), so it is never
+  // "still loading" and the player resolves on the first sync (OpenFront waited for its API).
+  it("resolves an override-only player at once (built-in TeamStats catalog)", () => {
     const { builder, gameView } = setup();
     builder.setEffectOverride("warship", {
       type: "transition",
@@ -105,6 +107,6 @@ describe("WebGLFrameBuilder effect overrides", () => {
       frequency: 1,
     });
     builder.syncPlayerEffects(gameView);
-    expect(builder.effectResolved.has(LOCAL)).toBe(false);
+    expect(builder.effectResolved.has(LOCAL)).toBe(true);
   });
 });

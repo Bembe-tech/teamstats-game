@@ -11,6 +11,7 @@ import {
   ClientPlatformSchema,
   GameConfig,
   GameID,
+  PlayerEffect,
   PlayerPattern,
   PublicGameType,
 } from "../core/Schemas";
@@ -68,6 +69,7 @@ export class GameManager {
     lastTurn: number = 0,
     identityUpdate?: { username: string; clanTag: string | null },
     tspPattern?: PlayerPattern | null,
+    tspEffects?: Record<string, PlayerEffect>,
   ): boolean {
     const game = this.games.get(gameID);
     if (!game) return false;
@@ -77,6 +79,7 @@ export class GameManager {
       lastTurn,
       identityUpdate,
       tspPattern,
+      tspEffects,
     );
   }
 

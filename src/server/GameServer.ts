@@ -34,6 +34,7 @@ import {
   Intent,
   LobbyAccent,
   PartialGameRecord,
+  PlayerEffect,
   PlayerLiveStats,
   PlayerPattern,
   PlayerRecord,
@@ -53,6 +54,7 @@ import {
   Tribe,
   Turn,
 } from "../core/Schemas";
+import { resolveTspEffects, setTspEffects } from "../core/TspEffects";
 import { createPartialGameRecord } from "../core/Util";
 import { createGameWireContext, encodeServerMessage } from "../core/ZbinWire";
 import { archive, finalizeGameRecord } from "./Archive";
@@ -499,6 +501,9 @@ export class GameServer {
     // Skins come from the teamstats.pro Skin Gallery, only off the OpenFront API (as in Worker).
     if (ServerEnv.openFrontApi() || !client.cosmetics) return;
     const cosmetics = client.cosmetics;
+    // Own effects (src/core/TspEffects.ts): applied at once; absent = unchanged (older client).
+    if (intent.effects !== undefined)
+      setTspEffects(cosmetics, resolveTspEffects(intent.effects));
     void (
       intent.patternName === null
         ? Promise.resolve(null)
@@ -750,6 +755,8 @@ export class GameServer {
     identityUpdate?: { username: string; clanTag: string | null },
     // TeamStats.Pro: the gallery pattern picked in the lobby (null = none); undefined = unchanged
     tspPattern?: PlayerPattern | null,
+    // TeamStats.Pro: own effects picked in the lobby ({} = none); undefined = unchanged
+    tspEffects?: Record<string, PlayerEffect>,
   ): boolean {
     // As in joinClient: an ended game may still be in GameManager until its
     // next tick, and the roster still holds the reconnect mapping.
@@ -784,6 +791,8 @@ export class GameServer {
       else if (client.cosmetics.pattern?.name.startsWith("tsp_"))
         delete client.cosmetics.pattern;
     }
+    if (tspEffects !== undefined && client.cosmetics && !this.hasStarted())
+      setTspEffects(client.cosmetics, tspEffects);
     client.lastPing = Date.now();
     this.markClientDisconnected(client.clientID, false);
 

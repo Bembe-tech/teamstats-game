@@ -26,6 +26,7 @@ import {
   PlayerEffect,
   PlayerPattern,
 } from "../core/Schemas";
+import { TSP_COSMETICS } from "../core/TspEffects";
 import {
   changeSubscriptionTier,
   getApiBase,
@@ -70,7 +71,8 @@ let __cosmeticsCache: Cosmetics | null = null;
  * cannot await (e.g. WebGL per-frame sync).
  */
 export function getCachedCosmetics(): Cosmetics | null {
-  return __cosmeticsCache;
+  // TeamStats.Pro: no OpenFront catalog here, our own effects catalog stands in for it.
+  return __cosmeticsCache ?? TSP_COSMETICS;
 }
 
 /**
@@ -1558,9 +1560,11 @@ export async function getPlayerCosmeticsRefs(
   // server to validate) when cosmetics or userMe fail to load.
   const selectedEffects = userSettings.getSelectedEffects();
   const effects: Record<string, string> = {};
+  // TeamStats.Pro: our own effects catalog when the OpenFront one is not loaded (always here).
+  const effectCatalog = cosmetics ?? TSP_COSMETICS;
   for (const [slot, name] of Object.entries(selectedEffects)) {
-    const effect = findEffectForSlot(cosmetics, slot, name);
-    if (cosmetics && !effect) {
+    const effect = findEffectForSlot(effectCatalog, slot, name);
+    if (!effect) {
       userSettings.setSelectedEffectName(slot, undefined);
       continue;
     }
@@ -1647,10 +1651,10 @@ export async function getPlayerCosmetics(
     }
   }
 
-  if (refs.effects && cosmetics) {
+  if (refs.effects) {
     const effects: Record<string, PlayerEffect> = {};
     for (const [slot, name] of Object.entries(refs.effects)) {
-      const effect = findEffectForSlot(cosmetics, slot, name);
+      const effect = findEffectForSlot(cosmetics ?? TSP_COSMETICS, slot, name);
       if (effect) {
         effects[slot] = { name: effect.name, effectType: effect.effectType };
       }

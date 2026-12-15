@@ -7,6 +7,7 @@
 // the account yet, the panel asks whether to move this browser's settings to the account.
 import { html, LitElement, nothing, render } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "./components/TspEffectsPicker";
 import { verifiedBadge } from "./components/ui/VerifiedBadge";
 import {
   drawPattern,
@@ -810,6 +811,9 @@ export class TspProfileButton extends LitElement {
 
         <div style=${S.h}>Territory pattern</div>
         ${this.skinsSection()}
+
+        <div style=${S.h}>Effects</div>
+        <tsp-effects-picker></tsp-effects-picker>
 
         <div style=${S.h}>Game settings</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
