@@ -70,6 +70,7 @@ export class ZilkaOverlay {
       // Zilka 12-16: vision x2 in this mode (better encirclements), and
       // THE STATE doubles it again
       FogOfWar.current.visionMult = me?.zilka()?.stateOn ? 4 : 2;
+      FogOfWar.current.revealEnemySilos = true;
     }
     if (this.overlay === null) {
       const c = document.createElement("canvas");

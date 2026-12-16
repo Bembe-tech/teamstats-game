@@ -193,10 +193,14 @@ export class ZilkaPanel extends LitElement implements Controller {
   private target: string | null = null;
 
   createRenderRoot() {
-    this.style.position = "fixed";
-    this.style.right = "8px";
-    this.style.top = "48px";
-    this.style.zIndex = "900";
+    // Inside OpenFront's right HUD column (under the timer bar) when there
+    // is one, else fixed at the top right
+    if (this.parentElement?.id !== "game-right-hud") {
+      this.style.position = "fixed";
+      this.style.right = "8px";
+      this.style.top = "96px";
+      this.style.zIndex = "900";
+    }
     this.style.pointerEvents = "auto";
     return this;
   }
@@ -317,7 +321,7 @@ export class ZilkaPanel extends LitElement implements Controller {
   private renderSites(sites: ZilkaSite[], me: PlayerView | null) {
     const now = this.game.ticks();
     if (sites.length === 0) return nothing;
-    return html`<div class="mt-1 border-t border-slate-600 pt-1">
+    return html`<div class="mt-1.5 space-y-0.5 border-t border-white/15 pt-1">
       ${sites.map((s) => {
         const info = SITE_INFO[s.kind];
         const holder =
@@ -336,30 +340,37 @@ export class ZilkaPanel extends LitElement implements Controller {
                 ? `active in ${secs(s.activeTick - now)}`
                 : "soon"
               : `ends in ${secs(s.expireTick - now)}`;
+        const status =
+          !s.active && s.kind !== "state"
+            ? html`<span class="text-white/50">waiting</span>`
+            : s.contested
+              ? html`<b class="text-red-300">⚔️ contested</b>`
+              : holderName !== null
+                ? html`<b class=${mine ? "text-green-300" : ""}
+                    >${mine ? "yours" : holderName}</b
+                  >`
+                : capturing
+                  ? html`<span class="text-amber-200"
+                      >capturing ${s.progress}/${s.need}s</span
+                    >`
+                  : html`<span class="text-white/70">free</span>`;
         return html`<div
-          class="flex cursor-pointer items-center gap-1 text-xs hover:text-amber-200 ${mine
-            ? "text-green-300"
-            : !s.active && s.kind !== "state"
-              ? "text-slate-400"
-              : ""}"
+          class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-white/10 ${!s.active &&
+          s.kind !== "state"
+            ? "opacity-70"
+            : ""}"
           title="${siteHelp(s, now)}
 (click to look)"
           @click=${() => this.goTo(s)}
         >
-          <span>${info.icon}</span>
-          <span class="truncate">
-            ${info.name}:
-            ${!s.active && s.kind !== "state"
-              ? "waiting"
-              : s.contested
-                ? html`<b class="text-red-300">⚔️ contested</b>`
-                : holderName !== null
-                  ? html`<b>${mine ? "yours" : holderName}</b>`
-                  : capturing
-                    ? html`capturing ${s.progress}/${s.need}s`
-                    : "free"}
-          </span>
-          <span class="ml-auto whitespace-nowrap text-slate-400">${timer}</span>
+          <span class="text-base leading-none">${info.icon}</span>
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold">${info.name}</div>
+            <div class="truncate">${status}</div>
+          </div>
+          <span class="whitespace-nowrap tabular-nums text-white/60"
+            >${timer}</span
+          >
         </div>`;
       })}
     </div>`;
@@ -390,7 +401,7 @@ export class ZilkaPanel extends LitElement implements Controller {
     if (!this.open) {
       return html`<button
         type="button"
-        class="rounded-lg bg-slate-900/85 px-2 py-1 text-sm text-white shadow"
+        class="hud-panel rounded-lg px-2 py-1 text-sm text-white"
         @click=${() => {
           this.open = true;
         }}
@@ -434,13 +445,34 @@ export class ZilkaPanel extends LitElement implements Controller {
     if (z?.frozen) buffs.push(`🥶 FROZEN ${secs(z.frozenUntil - now)}`);
 
     return html`<div
-      class="w-64 rounded-lg border border-amber-400/50 bg-slate-900/85 p-2 text-sm text-white shadow-lg backdrop-blur"
+      class="hud-panel w-72 rounded-lg p-2 text-sm text-white"
+      style="border-left: 4px solid ${info?.color ?? "#f59e0b"}"
     >
-      <div class="flex items-center gap-1">
-        <span class="text-base font-bold text-amber-300"
-          >${info?.icon ?? "🎖️"} ${info?.name ?? "Commanders"}</span
-        >
-        <span class="ml-auto text-[10px] text-slate-400">by Zilka</span>
+      <div class="flex items-center gap-2">
+        ${c !== Commander.None
+          ? html`<img
+              src=${commanderBanner(c)}
+              alt=""
+              class="h-9 w-auto shrink-0"
+              @error=${(e: Event) => {
+                (e.target as HTMLImageElement).style.display = "none";
+              }}
+            />`
+          : nothing}
+        <div class="min-w-0">
+          <div
+            class="text-base font-bold uppercase leading-tight tracking-wide"
+            style="color: ${c === Commander.Pirate
+              ? "#f5f5f5"
+              : (info?.color ?? "#fcd34d")}"
+          >
+            ${info?.name ?? "Commanders"}
+          </div>
+          <div class="text-[10px] text-white/50">
+            Commanders &amp; Buffs · by Zilka
+          </div>
+        </div>
+        <span class="ml-auto"></span>
         <button
           type="button"
           class="ml-1 text-slate-300 hover:text-white"
@@ -452,20 +484,24 @@ export class ZilkaPanel extends LitElement implements Controller {
         </button>
       </div>
       ${info !== null
-        ? html`<div
-              class="mt-1 text-xs text-slate-300"
-              title=${info.perks.join("\n")}
-            >
-              ${info.perks.join(" · ")}
-            </div>
-            <div class="mt-1 text-xs text-amber-200">
-              <b>Ultimate:</b> ${info.ultimate}
-            </div>
+        ? html`<details class="mt-1 text-xs text-white/80">
+              <summary
+                class="cursor-pointer select-none text-white/60 hover:text-white"
+              >
+                Perks &amp; ultimate
+              </summary>
+              <ul class="mt-0.5 list-disc pl-4">
+                ${info.perks.map((p) => html`<li>${p}</li>`)}
+              </ul>
+              <div class="mt-0.5 text-amber-200">
+                <b>Ultimate:</b> ${info.ultimate}
+              </div>
+            </details>
             ${passive
               ? html`<div
-                  class="mt-1 rounded px-2 py-1 text-center text-xs ${z?.ultUnlocked
-                    ? "bg-green-700/70"
-                    : "bg-slate-700/70"}"
+                  class="mt-1.5 rounded-md px-2 py-1 text-center text-xs font-semibold ${z?.ultUnlocked
+                    ? "bg-green-600/80"
+                    : "bg-white/10 text-white/70"}"
                 >
                   ${!z?.ultUnlocked
                     ? `🔒 Needs ${info.unlock}`
@@ -475,7 +511,7 @@ export class ZilkaPanel extends LitElement implements Controller {
                 </div>`
               : html`${needsTarget && z?.ultUnlocked
                     ? html`<select
-                        class="mt-1 w-full rounded bg-slate-800 px-1 py-0.5 text-xs"
+                        class="mt-1.5 w-full rounded-md bg-black/40 px-1 py-0.5 text-xs"
                         .value=${this.target ?? ""}
                         @change=${(e: Event) => {
                           this.target =
@@ -495,9 +531,9 @@ export class ZilkaPanel extends LitElement implements Controller {
                     : nothing}
                   <button
                     type="button"
-                    class="mt-1 w-full rounded px-2 py-1 text-sm font-bold ${canFire
-                      ? "bg-amber-500 text-black hover:bg-amber-400"
-                      : "cursor-not-allowed bg-slate-700 text-slate-300"}"
+                    class="mt-1.5 w-full rounded-md px-2 py-1 text-sm font-bold ${canFire
+                      ? "bg-blue-600 text-white hover:bg-blue-500"
+                      : "cursor-not-allowed bg-white/10 text-white/60"}"
                     ?disabled=${!canFire}
                     @click=${() => this.fire()}
                   >

@@ -357,7 +357,10 @@ export function createRenderer(
     let zp = document.querySelector("zilka-panel") as ZilkaPanel;
     if (!zp) {
       zp = new ZilkaPanel();
-      document.body.appendChild(zp);
+      // Under the timer bar in the right HUD column (Zilka 12-16: it covered it)
+      (document.getElementById("game-right-hud") ?? document.body).appendChild(
+        zp,
+      );
     }
     zp.game = game;
     zp.eventBus = eventBus;

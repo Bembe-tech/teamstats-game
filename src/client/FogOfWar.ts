@@ -58,6 +58,9 @@ const NUKE_FLIGHT_VISION = 30;
 // Own transport boat: vision around the spot it sails to
 const BOAT_TARGET_VISION = 22;
 const NUKE_REVEAL_TICKS = 60; // 6 s at 10 ticks/s
+// Commanders & Buffs: the silo a nuke on you came from
+const SILO_REVEAL_TICKS = 300; // 30 s
+const SILO_REVEAL_RADIUS = 30;
 const NUKE_BLAST_VISION: Record<string, number> = {
   [UnitType.AtomBomb]: 45,
   [UnitType.HydrogenBomb]: 110,
@@ -207,6 +210,7 @@ export class FogOfWar {
     this.spawnPhase = gameView.inSpawnPhase();
     if (wasSpawn !== this.spawnPhase) this.imageDirty = true;
     this.trackOwnNukeBlasts(frame);
+    this.trackEnemySilos(frame);
     this.prevVis.set(this.vis);
     this.computeVision(frame);
 
@@ -390,6 +394,43 @@ export class FogOfWar {
         until: tick + NUKE_REVEAL_TICKS,
       });
     }
+  }
+
+  /**
+   * Commanders & Buffs (Zilka 12-16): a nuke launched at your side shows
+   * where it came from: the launch spot (the silo) stays visible for
+   * SILO_REVEAL_TICKS. Set by ZilkaOverlay.
+   */
+  revealEnemySilos = false;
+  private launchesSeen = new Set<number>();
+
+  private trackEnemySilos(frame: FrameData): void {
+    if (!this.revealEnemySilos) return;
+    const tick = frame.tick;
+    const tiles = frame.tileState;
+    for (const [id, u] of frame.units) {
+      if (
+        u.unitType !== UnitType.AtomBomb &&
+        u.unitType !== UnitType.HydrogenBomb &&
+        u.unitType !== UnitType.MIRV
+      ) {
+        continue;
+      }
+      if (this.launchesSeen.has(id)) continue;
+      this.launchesSeen.add(id);
+      if (this.friendly[u.ownerID & OWNER_MASK]) continue;
+      const target = u.targetTile;
+      if (target === null || target === undefined) continue;
+      if (!this.friendly[tiles[target] & OWNER_MASK]) continue;
+      // The first position we get is the launch spot, next to the silo
+      this.reveals.push({
+        x: u.pos % this.w,
+        y: (u.pos / this.w) | 0,
+        r: SILO_REVEAL_RADIUS,
+        until: tick + SILO_REVEAL_TICKS,
+      });
+    }
+    if (this.launchesSeen.size > 5000) this.launchesSeen.clear();
   }
 
   private updateFriendly(gameView: GameView): void {
