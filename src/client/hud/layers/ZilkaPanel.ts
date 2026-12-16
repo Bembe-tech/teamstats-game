@@ -121,7 +121,7 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     text: "#ffffff",
     name: "Pirate",
     perks: [
-      `Warships and submarines cost ${k(COMMANDERS.pirate.shipCost)}`,
+      `Warships and submarines from ${k(COMMANDERS.pirate.shipCost)}, +${k(COMMANDERS.pirate.shipCost)} for each one you own (max ${k(COMMANDERS.pirate.shipMaxCost)})`,
       "Ports cost 50% less",
       "+50% gold from captured trade ships",
     ],

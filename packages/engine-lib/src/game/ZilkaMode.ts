@@ -161,6 +161,8 @@ export const COMMANDERS = {
   pirate: {
     /** Warships and submarines cost this (Zilka 12-16, was 100k). */
     shipCost: 150_000,
+    /** Each ship you own adds shipCost to the next one, up to this (Bembe 12-16). */
+    shipMaxCost: 500_000,
     portCostPercent: 50,
     /** +50% gold from captured trade ships. */
     piracyGoldPercent: 150,
@@ -303,6 +305,8 @@ export function zilkaCost(
   z: ZilkaView | null,
   type: UnitType,
   cost: bigint,
+  // ships of that kind the player already has (Pirate price steps)
+  owned = 0,
 ): bigint {
   if (z === null || cost <= 0n) return cost;
   switch (z.commander) {
@@ -325,7 +329,14 @@ export function zilkaCost(
       }
       return cost;
     case Commander.Pirate:
-      if (SHIPS.has(type)) return BigInt(COMMANDERS.pirate.shipCost);
+      if (SHIPS.has(type)) {
+        return BigInt(
+          Math.min(
+            COMMANDERS.pirate.shipMaxCost,
+            (owned + 1) * COMMANDERS.pirate.shipCost,
+          ),
+        );
+      }
       if (type === UnitType.Port) {
         return (cost * BigInt(COMMANDERS.pirate.portCostPercent)) / 100n;
       }
@@ -564,9 +575,7 @@ export function zilkaSpawnSlots(
   areas?: readonly SpawnArea[],
 ): ZilkaSpawnSlot[] {
   const useAreas =
-    areas !== undefined &&
-    areas.length >= 2 &&
-    areas.length <= 8;
+    areas !== undefined && areas.length >= 2 && areas.length <= 8;
   const key = useAreas
     ? areas.map((a) => `${a.x},${a.y},${a.width},${a.height}`).join(";")
     : "";

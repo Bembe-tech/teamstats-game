@@ -16,6 +16,7 @@ import {
   zilkaSpawnSlots,
   zilkaAttackSpeedPercent,
   zilkaTeamSpawnAreas,
+  zilkaCost,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
@@ -106,6 +107,13 @@ describe("Commanders & Buffs (Zilka)", () => {
     const cityB = game.unitInfo(UnitType.City).cost(game, b);
     expect(cityA * 2n).toBe(cityB);
     expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(150_000n);
+    // Pirate ships get dearer with each one owned: 150k, 300k, 450k, 500k
+    const pz = b.zilka();
+    const ship = (n: number) => zilkaCost(pz, UnitType.Warship, 250_000n, n);
+    expect(ship(1)).toBe(300_000n);
+    expect(ship(2)).toBe(450_000n);
+    expect(ship(3)).toBe(500_000n);
+    expect(ship(20)).toBe(500_000n);
     // both pay half for a port (Banker: building, Pirate: port)
     expect(game.unitInfo(UnitType.Port).cost(game, b)).toBe(
       game.unitInfo(UnitType.Port).cost(game, a),
