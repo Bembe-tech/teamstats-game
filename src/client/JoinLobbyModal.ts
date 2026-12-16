@@ -466,6 +466,12 @@ export class JoinLobbyModal extends BaseModal {
                           .myClientID=${this.currentClientID}
                           .lobbyCreatorClientID=${hostClientID}
                           .teams=${this.gameConfig.gameMode === GameMode.Team}
+                          .numTeams=${
+                            this.gameConfig.gameMode === GameMode.Team &&
+                            typeof this.gameConfig.playerTeams === "number"
+                              ? this.gameConfig.playerTeams
+                              : null
+                          }
                         ></zilka-start-points>`
                       : nothing
                   }

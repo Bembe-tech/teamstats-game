@@ -14,6 +14,7 @@ import {
   ZILKA_RANDOM_SLOT,
   ZilkaSpawnSlot,
   commanderKey,
+  withZilkaSpawnAreas,
   zilkaSpawnSlots,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { assetUrl } from "@openfront/shared/AssetUrls";
@@ -68,6 +69,8 @@ export class ZilkaStartPoints extends LitElement {
   @property({ attribute: false }) lobbyCreatorClientID = "";
   /** Team games: show the team column (the server's preview teams). */
   @property({ attribute: false }) teams = false;
+  /** Team games with a number of teams: each team gets its own points. */
+  @property({ attribute: false }) numTeams: number | null = null;
 
   @state() private slots: ZilkaSpawnSlot[] = [];
   @state() private mapW = 2;
@@ -80,7 +83,7 @@ export class ZilkaStartPoints extends LitElement {
   }
 
   protected willUpdate(): void {
-    const key = `${this.gameMap}:${this.mapSize}`;
+    const key = `${this.gameMap}:${this.mapSize}:${this.numTeams}`;
     if (this.gameMap === null || key === this.loadedFor) return;
     this.loadedFor = key;
     this.slots = [];
@@ -89,7 +92,22 @@ export class ZilkaStartPoints extends LitElement {
         if (this.loadedFor !== key) return;
         this.mapW = t.gameMap.width();
         this.mapH = t.gameMap.height();
-        this.slots = zilkaSpawnSlots(t.gameMap);
+        const n = this.numTeams;
+        const areas =
+          n !== null && n >= 2
+            ? withZilkaSpawnAreas(
+                t.teamGameSpawnAreas,
+                this.mapW,
+                this.mapH,
+                n,
+              )?.[String(n)]
+            : undefined;
+        this.slots = zilkaSpawnSlots(
+          t.gameMap,
+          n !== null && areas !== undefined && areas.length >= n
+            ? areas.slice(0, n)
+            : undefined,
+        );
       })
       .catch(() => {
         if (this.loadedFor === key) this.slots = [];
@@ -117,6 +135,24 @@ export class ZilkaStartPoints extends LitElement {
     const detail: typeof pick & { ok?: boolean } = { ...pick };
     document.dispatchEvent(new CustomEvent("tsp-zilka-lobby", { detail }));
     if (detail.ok === false) this.error = "Could not send, try again";
+  }
+
+  private teamIndexOf(clientID: string): number | null {
+    return this.clients.find((c) => c.clientID === clientID)?.teamIndex ?? null;
+  }
+
+  /** Team games: the point is on this player's side (or no sides). */
+  private onSide(clientID: string, n: number): boolean {
+    const area = this.slots[n - 1]?.area ?? -1;
+    if (area < 0) return true;
+    const t = this.teamIndexOf(clientID);
+    return t === null || t === area;
+  }
+
+  private slotColor(n: number): string {
+    const area = this.slots[n - 1]?.area ?? -1;
+    if (area >= 0) return TEAM_COLORS[SCENARIO_TEAMS[area]] ?? "#94a3b8";
+    return SLOT_COLORS[(n - 1) % SLOT_COLORS.length];
   }
 
   private slotOf(clientID: string): number | null {
@@ -173,30 +209,45 @@ export class ZilkaStartPoints extends LitElement {
           .map((p) => [p.slot, p.clientID]),
       );
       return html`<select
-        class="w-full rounded-md border border-white/20 bg-slate-800 px-2 py-1 text-sm text-white"
-        @change=${(e: Event) => {
-          const v = (e.target as HTMLSelectElement).value;
-          this.send({ slot: v === "" ? null : Number(v) });
-        }}
-      >
-        <option value="" ?selected=${slot === null}>Map</option>
-        <option value="0" ?selected=${slot === ZILKA_RANDOM_SLOT}>
-          ? Random
-        </option>
-        ${this.slots.map(
-          (s) =>
-            html`<option
-              value=${s.n}
-              ?selected=${slot === s.n}
-              ?disabled=${taken.has(s.n)}
-            >
-              ${s.n}${taken.has(s.n) ? ` (${this.name(taken.get(s.n)!)})` : ""}
-            </option>`,
-        )}
-      </select>`;
+          class="w-full rounded-md border border-white/20 bg-slate-800 px-2 py-1 text-sm text-white"
+          @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            this.send({ slot: v === "" ? null : Number(v) });
+          }}
+        >
+          <option value="" ?selected=${slot === null}>Map</option>
+          <option value="0" ?selected=${slot === ZILKA_RANDOM_SLOT}>
+            ? Random
+          </option>
+          ${this.slots.map(
+            (s) =>
+              html`<option
+                value=${s.n}
+                ?selected=${slot === s.n}
+                ?disabled=${
+                  taken.has(s.n) || !this.onSide(this.myClientID, s.n)
+                }
+              >
+                ${s.n}${
+                  taken.has(s.n)
+                    ? ` (${this.name(taken.get(s.n)!)})`
+                    : !this.onSide(this.myClientID, s.n)
+                      ? " (other team)"
+                      : ""
+                }
+              </option>`,
+          )}
+        </select>
+        ${
+          slot !== null && slot > 0 && !this.onSide(this.myClientID, slot)
+            ? html`<div class="mt-0.5 text-[10px] text-red-300">
+                Not on your team's side: pick another
+              </div>`
+            : nothing
+        }`;
     }
     if (slot !== null && slot > 0) {
-      const color = SLOT_COLORS[(slot - 1) % SLOT_COLORS.length];
+      const color = this.slotColor(slot);
       return html`<span
         class="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-black"
         style="border-color:${color};background:${color}"
@@ -240,7 +291,8 @@ export class ZilkaStartPoints extends LitElement {
       ${this.slots.map((s) => {
         const h = holder(s.n);
         const isMine = h !== null && h.clientID === this.myClientID;
-        const color = SLOT_COLORS[(s.n - 1) % SLOT_COLORS.length];
+        const color = this.slotColor(s.n);
+        const mySide = this.onSide(this.myClientID, s.n);
         return html`<button
             type="button"
             class="absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs font-black shadow-lg ${
@@ -252,9 +304,11 @@ export class ZilkaStartPoints extends LitElement {
             title=${
               h !== null
                 ? `${s.n}: ${this.name(h.clientID)}`
-                : `Start point ${s.n} (free, click to take it)`
+                : mySide
+                  ? `Start point ${s.n} (free, click to take it)`
+                  : `Start point ${s.n} (other team's side)`
             }
-            ?disabled=${h !== null && !isMine}
+            ?disabled=${(h !== null && !isMine) || (!mySide && h === null)}
             @click=${() => this.send({ slot: s.n })}
           >
             ${s.n}
@@ -289,9 +343,10 @@ export class ZilkaStartPoints extends LitElement {
       </div>
       <div class="mb-2 text-xs text-white/70">
         Set your row: your <b>commander</b> and your <b>start point</b> (or
-        click a number on the map). <b>?</b> = random. <b>Map</b> = you pick
-        your spot in the spawn phase as usual. You can still change the
-        commander in the spawn phase.
+        click a number on the map). In team games each team has its own numbers
+        on its side of the map. <b>?</b> = random. <b>Map</b> = you pick your
+        spot in the spawn phase as usual. You can still change the commander in
+        the spawn phase.
       </div>
       <div class="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div class="overflow-x-auto">

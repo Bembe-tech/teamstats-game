@@ -1,3 +1,4 @@
+import { censorPlayer } from "./Censor";
 import {
   CustomGameMap,
   GameMapSize,
@@ -29,7 +30,6 @@ import {
   createPartialGameRecord,
   keptWhilePaused,
 } from "@openfront/shared/SharedUtil";
-import { resolveTspEffects, setTspEffects } from "@openfront/shared/TspEffects";
 import {
   ClientMessage,
   ClientReportMessage,
@@ -67,7 +67,6 @@ import { Logger } from "winston";
 import WebSocket from "ws";
 import { z } from "zod";
 import { archive, finalizeGameRecord } from "./Archive";
-import { censorPlayer } from "./Censor";
 import {
   clanOverflowApplies,
   countSeated,
@@ -77,6 +76,7 @@ import {
   SeatEntry,
   wouldNewcomerOverflow,
 } from "./ClanOverflow";
+import { resolveTspEffects, setTspEffects } from "@openfront/shared/TspEffects";
 import { Client } from "./Client";
 import { applyGameConfigPatch, hostCheatsEnabled } from "./ConfigPatch";
 import { LiveStatsVote, voteKey, WinnerVote } from "./Consensus";

@@ -199,13 +199,27 @@ export class ZilkaExecution implements Execution {
     }
     const valid = picks.filter((p) => humans.has(p.clientID));
     if (valid.length === 0) return;
-    const slots = zilkaSpawnSlots(mg.map());
+    // Team games: each team has its own points, inside its spawn area
+    const teams = mg.teams().filter((t) => mg.teamSpawnArea(t) !== undefined);
+    const areas = teams.map((t) => mg.teamSpawnArea(t)!);
+    const slots = zilkaSpawnSlots(
+      mg.map(),
+      areas.length >= 2 ? areas : undefined,
+    );
     if (slots.length === 0) return;
     const rand = new PseudoRandom(
       simpleHash(valid.map((p) => p.clientID).join(",")) + mg.map().height(),
     );
-    const assigned = assignZilkaSpawnSlots(valid, slots.length, (a, b) =>
-      rand.nextInt(a, b),
+    const assigned = assignZilkaSpawnSlots(
+      valid,
+      slots.length,
+      (a, b) => rand.nextInt(a, b),
+      (clientID, n) => {
+        const area = slots[n - 1].area;
+        if (area < 0) return true;
+        const team = humans.get(clientID)!.team();
+        return team !== null && teams.indexOf(team) === area;
+      },
     );
     const byPlayer = new Map<string, number>();
     for (const [clientID, n] of assigned) {

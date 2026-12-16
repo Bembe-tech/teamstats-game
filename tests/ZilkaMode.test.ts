@@ -1,6 +1,7 @@
 // TeamStats.Pro "Commanders & Buffs" (zilkaMode, created by Zilka): buff
 // sites (capture the flag), The State, commanders and their ultimates.
 import {
+  GameMode,
   PlayerInfo,
   PlayerType,
   UnitType,
@@ -481,5 +482,64 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
         expect(d).toBeGreaterThan(ZILKA.spawnBanRadius);
       }
     }
+  });
+
+  test("team games: each team has its own numbers on its side", async () => {
+    const game = await setup("plains", { zilkaMode: true });
+    const w = game.width();
+    const h = game.height();
+    const areas = zilkaTeamSpawnAreas(w, h, 2)!;
+    const slots = zilkaSpawnSlots(game.map(), areas);
+    expect(slots).toHaveLength(8);
+    for (const s of slots) {
+      const a = areas[s.area];
+      expect(s.area).toBe(s.n <= 4 ? 0 : 1);
+      expect(s.x >= a.x && s.x < a.x + a.width).toBe(true);
+    }
+    // only own side: a number on the other side is dropped, ? stays on own side
+    const out = assignZilkaSpawnSlots(
+      [
+        { clientID: "red1", slot: 6 },
+        { clientID: "red2", slot: 0 },
+        { clientID: "blue1", slot: 7 },
+      ],
+      8,
+      (min) => min,
+      (id, n) => slots[n - 1].area === (id.startsWith("red") ? 0 : 1),
+    );
+    expect(out.has("red1")).toBe(false);
+    expect(out.get("red2")).toBe(1);
+    expect(out.get("blue1")).toBe(7);
+  });
+
+  test("team game: a start point on the enemy side is ignored", async () => {
+    const infos = ["a", "b"].map(
+      (n) => new PlayerInfo(n, PlayerType.Human, "c" + n, n),
+    );
+    const game = await setup(
+      "plains",
+      { zilkaMode: true, gameMode: GameMode.Team, playerTeams: 2 },
+      infos,
+      undefined,
+      undefined,
+      false,
+    );
+    const a = game.player("a");
+    const b = game.player("b");
+    const teams = game.teams().filter((t) => game.teamSpawnArea(t));
+    const areas = teams.map((t) => game.teamSpawnArea(t)!);
+    const slots = zilkaSpawnSlots(game.map(), areas);
+    const own = (p: Player) =>
+      slots.find((s) => s.area === teams.indexOf(p.team()!))!;
+    const enemy = (p: Player) =>
+      slots.find((s) => s.area !== teams.indexOf(p.team()!))!;
+    game.config().gameConfig().zilkaSpawnSlots = [
+      { clientID: "ca", slot: own(a).n },
+      { clientID: "cb", slot: enemy(b).n },
+    ];
+    game.addExecution(new ZilkaExecution());
+    executeTicks(game, 3);
+    expect(a.hasSpawned()).toBe(true);
+    expect(b.hasSpawned()).toBe(false);
   });
 });

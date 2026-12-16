@@ -1590,6 +1590,10 @@ export class HostLobbyModal extends BaseModal {
                   .myClientID=${this.currentClientID}
                   .lobbyCreatorClientID=${this.lobbyCreatorClientID}
                   .teams=${this.gameMode === GameMode.Team}
+                  .numTeams=${this.gameMode === GameMode.Team &&
+                  typeof this.teamCount === "number"
+                    ? this.teamCount
+                    : null}
                 ></zilka-start-points>`
               : nothing}
             <lobby-player-view
