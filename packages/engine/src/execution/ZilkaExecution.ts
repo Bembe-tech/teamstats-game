@@ -372,6 +372,18 @@ export class ZilkaExecution implements Execution {
         patchZilka(p, { commander: c });
       }
     }
+    // A player still in the game who found no spot to start on (team side,
+    // no-spawn zones around the sites) is not left out: they start at a
+    // random free spot on their side, like a nation would.
+    for (const p of mg.allPlayers()) {
+      if (
+        p.type() === PlayerType.Human &&
+        !p.hasSpawned() &&
+        !p.isDisconnected()
+      ) {
+        mg.addExecution(new SpawnExecution("zilkalate" as GameID, p.info()));
+      }
+    }
     // The first wave turns active firstSiteSec from now
     const at = ticks + ZILKA.firstSiteSec * TICKS_PER_SEC;
     for (const slot of this.slots) {

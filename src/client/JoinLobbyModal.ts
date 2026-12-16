@@ -4,6 +4,7 @@ import {
   GameType,
   maps,
 } from "@openfront/engine-api/game/GameTypes";
+import "./components/TspLobbyProfile";
 import "./components/ZilkaStartPoints";
 import {
   ClientID,
@@ -131,6 +132,8 @@ export class JoinLobbyModal extends BaseModal {
   @state() private insufficientInfo: InsufficientCurrency | null = null;
   /** The lobby_store ui test's treatment: the store row under the roster. */
   @state() private showStoreRow = false;
+  // TeamStats.Pro: "Your Profile and settings" (nick, tag, skin) opened in the lobby.
+  @state() private profileOpen = false;
   // The lobby the store row's arm was decided for, once per lobby shown.
   private storeArmDecidedFor = "";
   // A portal sign-in is replacing the account: its arm is unknown until its
@@ -450,7 +453,7 @@ export class JoinLobbyModal extends BaseModal {
                   </div>
                 `
               : html`
-                  ${this.renderNicknameField()}
+                  ${this.renderProfile()}
                   ${this.gameConfig ? this.renderGameConfig() : html``}
                   ${this.showStoreRow ? html`<lobby-store-row></lobby-store-row>` : nothing}
                   ${
@@ -919,6 +922,33 @@ export class JoinLobbyModal extends BaseModal {
   // TeamStats.Pro: a guest who came in by link can change their nickname.
   // The name is stored like one typed on the home page, then the page reloads
   // on the same lobby link and joins again under the new name.
+  /**
+   * TeamStats.Pro: players change nick, tag and skin while they wait, the
+   * same panel the host has (a tsp_identity intent, no reload, so nobody
+   * drops out of the lobby).
+   */
+  private renderProfile() {
+    if (this.currentClientID === "") {
+      return this.renderNicknameField();
+    }
+    return html`<div class="mb-3">
+      <button
+        type="button"
+        class="w-full px-4 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-white text-sm font-bold uppercase tracking-wider text-left"
+        @click=${() => (this.profileOpen = !this.profileOpen)}
+      >
+        ${this.profileOpen ? "▾" : "▸"} 🎨 Change nick, clan tag and skin
+      </button>
+      ${this.profileOpen
+        ? html`<tsp-lobby-profile
+            class="block mt-2"
+            .clients=${this.players}
+            .myClientID=${this.currentClientID}
+          ></tsp-lobby-profile>`
+        : nothing}
+    </div>`;
+  }
+
   private renderNicknameField() {
     if (!this.isPrivateLobby()) return html``;
     const input = document.querySelector("username-input") as

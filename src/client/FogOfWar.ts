@@ -35,6 +35,8 @@ import type {
 import type { GameView } from "./view";
 
 const CELL = 4; // vision grid cell size in tiles
+// Game updates between two vision recomputes (10 updates = 1 s).
+const VISION_EVERY = 3;
 const LAND_VISION = 22; // tiles of vision beyond friendly land
 const FOG_ALPHA = 150; // 0-255 darkness outside vision
 
@@ -79,12 +81,16 @@ export class FogOfWar {
   static current: FogOfWar | null = null;
   /** Commanders & Buffs: x2 in the mode, x4 with THE STATE (set by ZilkaOverlay). */
   visionMult = 1;
+  private lastVisionMult = 1;
+  private sinceVision = 0;
 
   private readonly seenPlayers = new Uint8Array(OWNER_MASK + 1);
   private readonly cw: number;
   private readonly ch: number;
   private readonly vis: Uint8Array; // 1 = cell visible this tick
   private readonly prevVis: Uint8Array;
+  // Vision from own land only (recomputed every VISION_EVERY updates).
+  private readonly landVis: Uint8Array;
   private readonly dist: Uint16Array;
   private readonly fogTile: Uint16Array; // what the renderer gets
   private readonly fogTrail: Uint16Array;
@@ -118,6 +124,7 @@ export class FogOfWar {
     const n = this.cw * this.ch;
     this.vis = new Uint8Array(n);
     this.prevVis = new Uint8Array(n);
+    this.landVis = new Uint8Array(n);
     this.dist = new Uint16Array(n);
     this.fogTile = new Uint16Array(w * h);
     this.fogTrail = new Uint16Array(w * h);
@@ -211,8 +218,20 @@ export class FogOfWar {
     if (wasSpawn !== this.spawnPhase) this.imageDirty = true;
     this.trackOwnNukeBlasts(frame);
     this.trackEnemySilos(frame);
+    // Land vision is two full-map scans: worked out every VISION_EVERY
+    // updates (0.3 s), at once when the spawn phase ends or the range
+    // changes. Units, boats, nukes and blasts are added on every update.
+    const recompute =
+      !this.initialized ||
+      wasSpawn !== this.spawnPhase ||
+      this.visionMult !== this.lastVisionMult ||
+      ++this.sinceVision >= VISION_EVERY;
+    if (recompute) {
+      this.sinceVision = 0;
+      this.lastVisionMult = this.visionMult;
+    }
     this.prevVis.set(this.vis);
-    this.computeVision(frame);
+    this.computeVision(frame, recompute);
 
     const tiles = frame.tileState;
     const trails = frame.trailState;
@@ -450,11 +469,28 @@ export class FogOfWar {
 
   // Chamfer distance (3/4 weights, in cells) from friendly land, then
   // circles around friendly units.
-  private computeVision(frame: FrameData): void {
+  private computeVision(frame: FrameData, land: boolean): void {
+    const friendly = this.friendly;
+    const tiles = frame.tileState;
+    if (this.spawnPhase) {
+      // Picking a spawn: no vision at all, so no other player shows anywhere
+      // (own land is always shown, see filter()).
+      this.vis.fill(0);
+      this.seenPlayers.fill(0);
+      this.seenPlayers.set(friendly);
+      return;
+    }
+    if (land) this.computeLandVision(tiles);
+    this.vis.set(this.landVis);
+    this.stampUnits(frame);
+    if (land) this.computeSeenPlayers(tiles);
+  }
+
+  // Chamfer distance (3/4 weights, in cells) from friendly land.
+  private computeLandVision(tiles: FrameData["tileState"]): void {
     const { cw, ch, w, h, dist, friendly } = this;
     const INF = 0xffff;
     dist.fill(INF);
-    const tiles = frame.tileState;
     for (let y = 0; y < h; y++) {
       const rowCell = ((y / CELL) | 0) * cw;
       const rowTile = y * w;
@@ -493,16 +529,12 @@ export class FogOfWar {
       }
     }
     const limit = Math.round(((LAND_VISION * this.visionMult) / CELL) * 3);
-    if (this.spawnPhase) {
-      // Picking a spawn: no vision at all, so no other player shows anywhere
-      // (own land is always shown, see filter()).
-      this.vis.fill(0);
-      this.seenPlayers.fill(0);
-      this.seenPlayers.set(friendly);
-      return;
-    }
     for (let i = 0; i < dist.length; i++)
-      this.vis[i] = dist[i] <= limit ? 1 : 0;
+      this.landVis[i] = dist[i] <= limit ? 1 : 0;
+  }
+
+  private stampUnits(frame: FrameData): void {
+    const { w, friendly } = this;
 
     // Own boats: where they will land (so you see what you sail into).
     for (const u of frame.units.values()) {
@@ -530,8 +562,11 @@ export class FogOfWar {
       if (r === undefined) continue;
       this.stamp(u.pos % w, (u.pos / w) | 0, r * this.visionMult);
     }
+  }
 
-    // Players with any land in vision (for the leaderboard).
+  // Players with any land in vision (for the leaderboard).
+  private computeSeenPlayers(tiles: FrameData["tileState"]): void {
+    const { cw, w, h, friendly } = this;
     const seen = this.seenPlayers;
     seen.set(friendly);
     for (let y = 0; y < h; y++) {

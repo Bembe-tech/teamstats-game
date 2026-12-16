@@ -484,6 +484,26 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
     }
   });
 
+  test("a player who found no spot starts at a random one when the spawn phase ends", async () => {
+    const ia = new PlayerInfo("a", PlayerType.Human, "ca", "a");
+    const ib = new PlayerInfo("b", PlayerType.Human, "cb", "b");
+    const game = await setup(
+      "plains",
+      { zilkaMode: true },
+      [ia, ib],
+      undefined,
+      undefined,
+      false,
+    );
+    game.addExecution(new ZilkaExecution());
+    game.addExecution(new SpawnExecution(gameID, ia, game.ref(20, 20), true));
+    while (game.inSpawnPhase()) game.executeNextTick();
+    executeTicks(game, 3);
+    expect(game.player("a").hasSpawned()).toBe(true);
+    expect(game.player("b").hasSpawned()).toBe(true);
+    expect(game.player("b").numTilesOwned()).toBeGreaterThan(0);
+  });
+
   test("team games: each team has its own numbers on its side", async () => {
     const game = await setup("plains", { zilkaMode: true });
     const w = game.width();

@@ -1251,7 +1251,32 @@ export class GameServer {
     if (!this.ended) {
       this.reconcileClanOverflow();
       this.markFullIfAutoStarting();
+      this.dropZilkaLobbyPicks(client.clientID);
     }
+  }
+
+  // Commanders & Buffs: a player who left the lobby frees their start point
+  // (a reload comes back with a new clientID and picks again).
+  private dropZilkaLobbyPicks(clientID: ClientID): void {
+    const slots = this.gameConfig.zilkaSpawnSlots;
+    const cmds = this.gameConfig.zilkaCommanders;
+    if (
+      !slots?.some((p) => p.clientID === clientID) &&
+      !cmds?.some((p) => p.clientID === clientID)
+    ) {
+      return;
+    }
+    if (slots) {
+      this.gameConfig.zilkaSpawnSlots = slots.filter(
+        (p) => p.clientID !== clientID,
+      );
+    }
+    if (cmds) {
+      this.gameConfig.zilkaCommanders = cmds.filter(
+        (p) => p.clientID !== clientID,
+      );
+    }
+    this.broadcastLobbyInfo();
   }
 
   public setStartsAt(startsAt: number) {
