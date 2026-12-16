@@ -80,6 +80,7 @@ import { pagePin } from "./PagePin";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
 import { SiloSelect } from "./SiloSelect";
 import { SpawnAreaOverlay } from "./SpawnAreaOverlay";
+import { withZilkaSpawnAreas } from "@openfront/engine-lib/game/ZilkaMode";
 import { SubmarineOverlay } from "./SubmarineOverlay";
 import { TeamArrowsOverlay } from "./TeamArrowsOverlay";
 import { ThroneOverlay } from "./ThroneOverlay";
@@ -838,11 +839,19 @@ function mountWebGLFrameLoop(
     : null;
   SubmarineOverlay.current = subOverlay;
   // TeamStats.Pro: where each team may spawn (maps with team spawn areas)
-  const spawnAreas = SpawnAreaOverlay.wanted(
-    gameView,
-    terrainMap.teamGameSpawnAreas,
-  )
-    ? new SpawnAreaOverlay(gameView, gameMap, terrainMap.teamGameSpawnAreas)
+  // Commanders & Buffs (Zilka): dedicated team spawns on every map
+  const teamsSetting = gameView.config().gameConfig().playerTeams;
+  const teamAreas =
+    gameView.config().zilkaMode?.() && typeof teamsSetting === "number"
+      ? withZilkaSpawnAreas(
+          terrainMap.teamGameSpawnAreas,
+          gameMap.width(),
+          gameMap.height(),
+          teamsSetting,
+        )
+      : terrainMap.teamGameSpawnAreas;
+  const spawnAreas = SpawnAreaOverlay.wanted(gameView, teamAreas)
+    ? new SpawnAreaOverlay(gameView, gameMap, teamAreas)
     : null;
   SpawnAreaOverlay.current = spawnAreas;
 

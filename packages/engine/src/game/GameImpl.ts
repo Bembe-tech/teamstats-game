@@ -1,5 +1,9 @@
 import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { BOSS_MODE, bossBasePower, challengerWeight } from "@openfront/engine-lib/game/BossMode";
+import {
+  BOSS_MODE,
+  bossBasePower,
+  challengerWeight,
+} from "@openfront/engine-lib/game/BossMode";
 import {
   Cell,
   ColoredTeams,
@@ -112,6 +116,7 @@ import { StatsImpl, StatsSnapshot } from "./StatsImpl";
 import { WaterManager, WaterManagerSnapshot } from "./WaterManager";
 import { ChronoLog } from "@openfront/engine-lib/game/TimeWarp";
 import { zilkaConquestGold } from "./ZilkaRules";
+import { withZilkaSpawnAreas } from "@openfront/engine-lib/game/ZilkaMode";
 
 export function createGame(
   humans: PlayerInfo[],
@@ -1500,11 +1505,21 @@ export class GameImpl implements Game {
   }
 
   teamSpawnArea(team: Team): SpawnArea | undefined {
-    if (!this._teamGameSpawnAreas) {
+    const numTeams = this.playerTeams.length;
+    // Commanders & Buffs (Zilka): dedicated team spawns, also on maps without
+    // their own spawn areas
+    const all = this._config.zilkaMode()
+      ? withZilkaSpawnAreas(
+          this._teamGameSpawnAreas,
+          this.width(),
+          this.height(),
+          numTeams,
+        )
+      : this._teamGameSpawnAreas;
+    if (!all) {
       return undefined;
     }
-    const numTeams = this.playerTeams.length;
-    const areas = this._teamGameSpawnAreas[String(numTeams)];
+    const areas = all[String(numTeams)];
     if (!areas) {
       return undefined;
     }

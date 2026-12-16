@@ -23,7 +23,9 @@ import {
   COMMANDERS,
   Commander,
   ZILKA,
+  withZilkaSpawnAreas,
   zilkaAttackSpeedPercent,
+  zilkaTeamSpawnAreas,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
 import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
@@ -326,5 +328,24 @@ describe("Commanders & Buffs (Zilka)", () => {
     }
     const cfg = GameConfigSchema.partial().parse({ zilkaMode: true });
     expect(cfg.zilkaMode).toBe(true);
+  });
+});
+
+describe("Commanders & Buffs: dedicated team spawns", () => {
+  test("each team gets its own part of the map", () => {
+    const two = zilkaTeamSpawnAreas(300, 200, 2)!;
+    expect(two).toHaveLength(2);
+    expect(two[0].x).toBe(0);
+    expect(two[1].x + two[1].width).toBe(300);
+    const four = zilkaTeamSpawnAreas(300, 200, 4)!;
+    // opposite corners first
+    expect(four[0]).toMatchObject({ x: 0, y: 0 });
+    expect(four[1]).toMatchObject({ x: 150, y: 100 });
+    expect(zilkaTeamSpawnAreas(300, 300, 8)).toHaveLength(8);
+    expect(zilkaTeamSpawnAreas(300, 300, 9)).toBeUndefined();
+    // a map's own areas win
+    const own = { "2": [two[1], two[0]] };
+    expect(withZilkaSpawnAreas(own, 300, 200, 2)).toBe(own);
+    expect(withZilkaSpawnAreas(undefined, 300, 200, 3)!["3"]).toHaveLength(3);
   });
 });

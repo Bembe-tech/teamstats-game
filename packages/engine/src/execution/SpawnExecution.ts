@@ -326,7 +326,10 @@ export class SpawnExecution implements Execution {
    * team on its own side of the map). Random spawns already use the area.
    */
   private onOwnSide(): boolean {
-    if (this.tile === undefined || !this.mg.config().improvedTeams()) {
+    if (
+      this.tile === undefined ||
+      (!this.mg.config().improvedTeams() && !this.mg.config().zilkaMode())
+    ) {
       return true;
     }
     if (this.mg.config().isRandomSpawn()) return true;

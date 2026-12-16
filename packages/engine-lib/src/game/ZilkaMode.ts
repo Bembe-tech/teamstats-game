@@ -28,6 +28,10 @@
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import type {
+  SpawnArea,
+  TeamGameSpawnAreas,
+} from "@openfront/engine-api/game/GameTypes";
+import type {
   ZilkaSiteKind,
   ZilkaSite,
   ZilkaView,
@@ -389,4 +393,70 @@ export function commanderKey(c: Commander): string {
     default:
       return "none";
   }
+}
+
+/**
+ * Dedicated team spawns (soothxng / Bembe 12-16, Zilka mode only): every team
+ * starts in its own part of the map, like in Age of Empires, so with Fog of
+ * War you know in which corner the enemies are but not where exactly.
+ * 2 teams: left and right third; 3-4: the four quarters (opposite corners
+ * first); 5-8: the outer cells of a 3x3 grid. More teams: none.
+ * Maps with their own spawn areas for that team count keep them.
+ */
+export function zilkaTeamSpawnAreas(
+  width: number,
+  height: number,
+  numTeams: number,
+): SpawnArea[] | undefined {
+  const cell = (cx: number, cy: number, n: number): SpawnArea => {
+    const x0 = Math.floor((cx * width) / n);
+    const y0 = Math.floor((cy * height) / n);
+    const x1 = Math.floor(((cx + 1) * width) / n);
+    const y1 = Math.floor(((cy + 1) * height) / n);
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  };
+  if (numTeams === 2) {
+    const w = Math.floor(width / 3);
+    return [
+      { x: 0, y: 0, width: w, height },
+      { x: width - w, y: 0, width: w, height },
+    ];
+  }
+  if (numTeams === 3 || numTeams === 4) {
+    // top-left, bottom-right, top-right, bottom-left
+    const order: [number, number][] = [
+      [0, 0],
+      [1, 1],
+      [1, 0],
+      [0, 1],
+    ];
+    return order.slice(0, numTeams).map(([x, y]) => cell(x, y, 2));
+  }
+  if (numTeams >= 5 && numTeams <= 8) {
+    const order: [number, number][] = [
+      [0, 0],
+      [2, 2],
+      [2, 0],
+      [0, 2],
+      [1, 0],
+      [1, 2],
+      [0, 1],
+      [2, 1],
+    ];
+    return order.slice(0, numTeams).map(([x, y]) => cell(x, y, 3));
+  }
+  return undefined;
+}
+
+/** The map's own team spawn areas, plus ours for the team count when the map has none. */
+export function withZilkaSpawnAreas(
+  areas: TeamGameSpawnAreas | undefined,
+  width: number,
+  height: number,
+  numTeams: number,
+): TeamGameSpawnAreas | undefined {
+  if ((areas?.[String(numTeams)]?.length ?? 0) >= numTeams) return areas;
+  const own = zilkaTeamSpawnAreas(width, height, numTeams);
+  if (own === undefined) return areas;
+  return { ...(areas ?? {}), [String(numTeams)]: own };
 }
