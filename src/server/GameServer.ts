@@ -1,4 +1,3 @@
-import { censorPlayer } from "./Censor";
 import {
   CustomGameMap,
   GameMapSize,
@@ -30,6 +29,7 @@ import {
   createPartialGameRecord,
   keptWhilePaused,
 } from "@openfront/shared/SharedUtil";
+import { resolveTspEffects, setTspEffects } from "@openfront/shared/TspEffects";
 import {
   ClientMessage,
   ClientReportMessage,
@@ -67,6 +67,7 @@ import { Logger } from "winston";
 import WebSocket from "ws";
 import { z } from "zod";
 import { archive, finalizeGameRecord } from "./Archive";
+import { censorPlayer } from "./Censor";
 import {
   clanOverflowApplies,
   countSeated,
@@ -76,7 +77,6 @@ import {
   SeatEntry,
   wouldNewcomerOverflow,
 } from "./ClanOverflow";
-import { resolveTspEffects, setTspEffects } from "@openfront/shared/TspEffects";
 import { Client } from "./Client";
 import { applyGameConfigPatch, hostCheatsEnabled } from "./ConfigPatch";
 import { LiveStatsVote, voteKey, WinnerVote } from "./Consensus";
@@ -616,8 +616,10 @@ export class GameServer {
       }
 
       // TeamStats.Pro Commanders & Buffs: the sender's numbered start point.
-      case "zilka_spawn_slot": {
-        return finish(this.setZilkaSpawnSlot(stamped.clientID, stamped.slot));
+      case "zilka_lobby": {
+        return finish(
+          this.setZilkaLobby(stamped.clientID, stamped.slot, stamped.commander),
+        );
       }
 
       case "toggle_game_start_timer": {
@@ -697,30 +699,38 @@ export class GameServer {
     }
   }
 
-  // TeamStats.Pro Commanders & Buffs (Zilka 12-16): a player picks a numbered
-  // start point in the lobby (1-8), "?" (0, a random free one) or none (null).
-  // A number another connected player already holds is refused.
-  private setZilkaSpawnSlot(
+  // TeamStats.Pro Commanders & Buffs (Zilka 12-16): a player's lobby row, like
+  // C&C / AoE: start point (1-8, 0 = "?" random free one, null = pick on the
+  // map) and commander (1-5, 0 = "?" random, null = pick in the game).
+  // A start number another connected player already holds is refused.
+  private setZilkaLobby(
     clientID: ClientID,
-    slot: number | null,
+    slot: number | null | undefined,
+    commander: number | null | undefined,
   ): IntentOutcome {
-    if (this.hasStarted()) return { status: 409, error: "game already started" };
+    if (this.hasStarted())
+      return { status: 409, error: "game already started" };
     if (this.gameConfig.zilkaMode !== true) {
       return { status: 409, error: "Commanders & Buffs is off" };
     }
     const connected = new Set(this.clients.players().map((c) => c.clientID));
-    const others = (this.gameConfig.zilkaSpawnSlots ?? []).filter(
-      (p) => p.clientID !== clientID && connected.has(p.clientID),
-    );
-    if (
-      slot !== null &&
-      slot !== 0 &&
-      others.some((p) => p.slot === slot)
-    ) {
-      return { status: 409, error: "start point already taken" };
+    const live = <T extends { clientID: string }>(list: T[] | undefined) =>
+      (list ?? []).filter(
+        (p) => p.clientID !== clientID && connected.has(p.clientID),
+      );
+    if (slot !== undefined) {
+      const others = live(this.gameConfig.zilkaSpawnSlots);
+      if (slot !== null && slot !== 0 && others.some((p) => p.slot === slot)) {
+        return { status: 409, error: "start point already taken" };
+      }
+      this.gameConfig.zilkaSpawnSlots =
+        slot === null ? others : [...others, { clientID, slot }];
     }
-    this.gameConfig.zilkaSpawnSlots =
-      slot === null ? others : [...others, { clientID, slot }];
+    if (commander !== undefined) {
+      const rest = live(this.gameConfig.zilkaCommanders);
+      this.gameConfig.zilkaCommanders =
+        commander === null ? rest : [...rest, { clientID, commander }];
+    }
     this.broadcastLobbyInfo();
     return { status: 200 };
   }

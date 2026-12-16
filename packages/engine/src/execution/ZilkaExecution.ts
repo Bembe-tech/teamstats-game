@@ -218,6 +218,34 @@ export class ZilkaExecution implements Execution {
     setZilkaSlotPlayers(mg, byPlayer);
   }
 
+  private lobbyCommandersDone = false;
+
+  /**
+   * Commanders picked in the lobby (Zilka 12-16, like the army column of a
+   * C&C lobby): set on the first spawn-phase tick, "?" (0) becomes a random
+   * one. Players can still change it until the spawn phase ends.
+   */
+  private lobbyCommanders(): void {
+    this.lobbyCommandersDone = true;
+    const mg = this.mg;
+    const picks = mg.config().gameConfig().zilkaCommanders ?? [];
+    if (picks.length === 0) return;
+    const byClient = new Map(picks.map((p) => [p.clientID, p.commander]));
+    for (const p of mg.allPlayers()) {
+      const id = p.clientID();
+      if (p.type() !== PlayerType.Human || id === null) continue;
+      let c = byClient.get(id);
+      if (c === undefined) continue;
+      if (c === 0) {
+        const rand = new PseudoRandom(simpleHash(id) + mg.map().width());
+        c = COMMANDER_IDS[rand.nextInt(0, COMMANDER_IDS.length)];
+      }
+      if ((COMMANDER_IDS as readonly number[]).includes(c)) {
+        patchZilka(p, { commander: c as Commander });
+      }
+    }
+  }
+
   /** First spawn-phase tick: everyone with a start point lands on it. */
   private spawnStartPoints(): void {
     const mg = this.mg;
@@ -271,6 +299,7 @@ export class ZilkaExecution implements Execution {
           p.setZilka(emptyZilkaView());
         }
       }
+      if (!this.lobbyCommandersDone) this.lobbyCommanders();
       if (!this.published) this.publish();
       return;
     }

@@ -360,8 +360,9 @@ describe("Commanders & Buffs (Zilka)", () => {
     for (const intent of [
       { type: "zilka_commander", commander: 3 },
       { type: "zilka_ultimate", target: null },
-      { type: "zilka_spawn_slot", slot: 3 },
-      { type: "zilka_spawn_slot", slot: null },
+      { type: "zilka_lobby", slot: 3 },
+      { type: "zilka_lobby", slot: null, commander: 4 },
+      { type: "zilka_lobby", commander: 0 },
     ]) {
       const msg = ClientIntentMessageSchema.parse({ type: "intent", intent });
       const back = decodeClientMessage(
@@ -429,7 +430,7 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
     expect(new Set([out.get("c"), out.get("d")])).toEqual(new Set([1, 3]));
   });
 
-  test("players start on their point and can't move away", async () => {
+  test("players start on their point with their lobby commander and can't move away", async () => {
     const ia = new PlayerInfo("a", PlayerType.Human, "ca", "a");
     const ib = new PlayerInfo("b", PlayerType.Human, "cb", "b");
     const ic = new PlayerInfo("c", PlayerType.Human, "cc", "c");
@@ -440,6 +441,10 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
         zilkaSpawnSlots: [
           { clientID: "ca", slot: 3 },
           { clientID: "cb", slot: 0 },
+        ],
+        zilkaCommanders: [
+          { clientID: "ca", commander: 4 },
+          { clientID: "cb", commander: 0 },
         ],
       },
       [ia, ib, ic],
@@ -459,6 +464,9 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
       Math.abs(game.y(p.spawnTile()!) - y);
     expect(near(a, slots[2].x, slots[2].y)).toBeLessThan(6);
     expect(slots.some((s) => s.n !== 3 && near(b, s.x, s.y) < 6)).toBe(true);
+    // commanders from the lobby: a Tank, b a random one, c none yet
+    expect(a.zilka()!.commander).toBe(Commander.Tank);
+    expect(b.zilka()!.commander).not.toBe(Commander.None);
     // c picked nothing: spawns where they click as usual
     expect(game.hasPlayer("c") && game.player("c").hasSpawned()).toBe(false);
     // a's click elsewhere is refused

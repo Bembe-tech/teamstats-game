@@ -179,6 +179,8 @@ export class HostLobbyModal extends BaseModal {
   @state() private zilkaMode: boolean = false;
   // Commanders & Buffs: start points the players picked (server's copy)
   @state() private zilkaSpawnSlots: { clientID: string; slot: number }[] = [];
+  @state() private zilkaCommanders: { clientID: string; commander: number }[] =
+    [];
   @state() private strongNations: boolean = false;
   @state() private improvedTeams: boolean = false;
   @state() private improvedTeamsSides: "red_left" | "red_right" | "random" =
@@ -414,6 +416,7 @@ export class HostLobbyModal extends BaseModal {
       this.clients = lobby.clients;
     }
     this.zilkaSpawnSlots = lobby.gameConfig?.zilkaSpawnSlots ?? [];
+    this.zilkaCommanders = lobby.gameConfig?.zilkaCommanders ?? [];
     this.myFriends = event.myFriends ?? [];
     const wasOverflowBlocked = this.clanOverflowBlocked;
     this.clanOverflowBlocked = event.clanOverflowBlocked;
@@ -1582,8 +1585,11 @@ export class HostLobbyModal extends BaseModal {
                     ? GameMapSize.Compact
                     : GameMapSize.Normal}
                   .picks=${this.zilkaSpawnSlots}
+                  .commanders=${this.zilkaCommanders}
                   .clients=${this.clients}
                   .myClientID=${this.currentClientID}
+                  .lobbyCreatorClientID=${this.lobbyCreatorClientID}
+                  .teams=${this.gameMode === GameMode.Team}
                 ></zilka-start-points>`
               : nothing}
             <lobby-player-view

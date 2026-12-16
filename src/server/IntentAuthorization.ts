@@ -201,7 +201,7 @@ export function authorizeIntent(
     // TeamStats.Pro: a player changes their own nickname/tag/skin in the lobby
     // ("Your Profile and settings"). Their own identity only, before the start.
     case "tsp_identity":
-    case "zilka_spawn_slot":
+    case "zilka_lobby":
       if (actor.isAdminBot) {
         return { status: 400, error: "intent not permitted for admin bot" };
       }

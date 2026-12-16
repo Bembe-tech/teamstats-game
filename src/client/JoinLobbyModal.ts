@@ -461,8 +461,11 @@ export class JoinLobbyModal extends BaseModal {
                           .gameMap=${this.gameConfig.gameMap}
                           .mapSize=${this.gameConfig.gameMapSize}
                           .picks=${this.gameConfig.zilkaSpawnSlots ?? []}
+                          .commanders=${this.gameConfig.zilkaCommanders ?? []}
                           .clients=${this.players}
                           .myClientID=${this.currentClientID}
+                          .lobbyCreatorClientID=${hostClientID}
+                          .teams=${this.gameConfig.gameMode === GameMode.Team}
                         ></zilka-start-points>`
                       : nothing
                   }

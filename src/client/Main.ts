@@ -739,17 +739,24 @@ class Client {
 
     // TeamStats.Pro "Your Profile and settings" (HostLobbyModal): new name/tag/skin for the
     // lobby we are in, sent without leaving it. detail.ok tells the sender it went out.
-    // TeamStats.Pro Commanders & Buffs: start point picked in the lobby
-    // (components/ZilkaStartPoints.ts). detail.ok tells the sender it went out.
-    document.addEventListener("tsp-zilka-slot", (event) => {
+    // TeamStats.Pro Commanders & Buffs: start point / commander picked in the
+    // lobby (components/ZilkaStartPoints.ts). detail.ok tells the sender it went out.
+    document.addEventListener("tsp-zilka-lobby", (event) => {
       const detail = (
-        event as CustomEvent<{ slot: number | null; ok?: boolean }>
+        event as CustomEvent<{
+          slot?: number | null;
+          commander?: number | null;
+          ok?: boolean;
+        }>
       ).detail;
       if (this.lobbyHandle === null) {
         detail.ok = false;
         return;
       }
-      detail.ok = this.lobbyHandle.setZilkaSpawnSlot(detail.slot);
+      detail.ok = this.lobbyHandle.setZilkaLobby({
+        slot: detail.slot,
+        commander: detail.commander,
+      });
     });
 
     document.addEventListener("tsp-lobby-identity", (event) => {
