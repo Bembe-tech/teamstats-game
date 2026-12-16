@@ -112,11 +112,12 @@ export class ZilkaOverlay {
       const banR =
         zilkaSpawnBanRadius(this.game.width(), this.game.height()) * s;
       // Small and gray while waiting, a badge when active
+      // Zilka 12-16: bigger icons
       const r = waiting
-        ? Math.max(6 * dpr, Math.min(12 * dpr, 2 * s))
+        ? Math.max(12 * dpr, Math.min(22 * dpr, 3 * s))
         : Math.max(
-            (big ? 16 : 11) * dpr,
-            Math.min((big ? 48 : 32) * dpr, (big ? 6 : 4) * s),
+            (big ? 22 : 18) * dpr,
+            Math.min((big ? 60 : 44) * dpr, (big ? 8 : 6) * s),
           );
       const reach = Math.max(r * 3, spawnPhase ? banR : zoneR) + 40 * dpr;
       if (
