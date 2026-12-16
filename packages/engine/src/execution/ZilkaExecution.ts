@@ -318,20 +318,35 @@ export class ZilkaExecution implements Execution {
     // The State
     const state = this.sites.find((s) => s.kind === "state") ?? null;
     let stateSite = state;
-    if (stateSite === null && ticks >= this.nextStateTick) {
+    const warn = ZILKA.stateWarnSec * TICKS_PER_SEC;
+    if (stateSite === null && ticks >= this.nextStateTick - warn) {
+      // Zilka 12-16: announced 1 min ahead, shown gray where it will appear
+      const appear = Math.max(ticks, this.nextStateTick);
       const tile = this.pickStateTile();
       if (tile !== null) {
         stateSite = this.newSite(
           "state",
           tile,
           ticks,
-          ticks,
-          true,
-          ticks + ZILKA.stateWindowSec * TICKS_PER_SEC,
+          appear,
+          appear <= ticks,
+          appear + ZILKA.stateWindowSec * TICKS_PER_SEC,
         );
         changed = true;
+        this.mg.displayMessage(
+          "events_display.zilka_state_soon",
+          MessageType.ATTACK_REQUEST,
+          null,
+          undefined,
+          { secs: Math.round((appear - ticks) / TICKS_PER_SEC) },
+        );
       }
-      this.nextStateTick = ticks + ZILKA.stateEverySec * TICKS_PER_SEC;
+      this.nextStateTick = appear + ZILKA.stateEverySec * TICKS_PER_SEC;
+    } else if (stateSite !== null && !stateSite.active) {
+      if (ticks >= stateSite.activeTick) {
+        stateSite = { ...stateSite, active: true };
+        changed = true;
+      }
     } else if (stateSite !== null) {
       const after =
         ticks >= stateSite.expireTick ? null : this.stepSite(stateSite, ticks);
@@ -373,10 +388,11 @@ export class ZilkaExecution implements Execution {
       activeTick,
       expireTick,
       contested: false,
-      radius: isState ? 0 : ZILKA.siteRadius,
+      radius: ZILKA.siteRadius,
     };
-    if (!isState) {
-      // Land tiles of the zone, for the contest check
+    {
+      // Land tiles of the zone, for the contest check (The State too since
+      // Zilka 12-16: nobody takes it while two enemies border it)
       const r = ZILKA.siteRadius;
       const zone: TileRef[] = [];
       for (let dy = -r; dy <= r; dy++) {
@@ -428,8 +444,7 @@ export class ZilkaExecution implements Execution {
     const ownerId =
       owner.isPlayer() && owner.type() !== PlayerType.Bot ? owner.smallID() : 0;
     const centerOwner = ownerId === 0 ? null : (owner as Player);
-    const contested =
-      site.kind === "state" ? false : this.isContested(site, centerOwner);
+    const contested = this.isContested(site, centerOwner);
     let { holder, capturer, progress } = site;
     if (holder !== 0 && ownerId !== holder) holder = 0; // lost the flag
     if (holder === 0) {

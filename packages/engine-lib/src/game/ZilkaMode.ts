@@ -92,6 +92,8 @@ export const ZILKA = {
   stateCaptureHoldSec: 20,
   /** Gone when nobody captured it in this time. */
   stateWindowSec: 2 * 60,
+  /** Zilka 12-16: everyone is warned this long before it appears (shown gray on the map). */
+  stateWarnSec: 60,
   stateGold: 10_000_000,
   stateMaxTroops: 2_500_000,
   stateDurationSec: 5 * 60,

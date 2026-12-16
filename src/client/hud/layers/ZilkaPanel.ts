@@ -158,7 +158,10 @@ export function siteHelp(site: ZilkaSite, now: number): string {
   const lines = [`${info.icon} ${info.name}: ${info.buff}`];
   if (site.kind === "state") {
     lines.push(
-      `Hold its tile for ${site.need} s to capture it. Gone in ${secs(site.expireTick - now)}.`,
+      site.active
+        ? `Hold its tile for ${site.need} s to capture it. Gone in ${secs(site.expireTick - now)}.`
+        : `Appears in ${secs(site.activeTick - now)}. Then hold its tile for ${site.need} s to capture it.`,
+      `If two enemies both own land within ${site.radius} tiles, it is contested and nobody can take it.`,
     );
     return lines.join("\n");
   }
@@ -334,14 +337,16 @@ export class ZilkaPanel extends LitElement implements Controller {
         const capturing = s.capturer !== 0 && s.progress > 0;
         const timer =
           s.kind === "state"
-            ? `gone in ${secs(s.expireTick - now)}`
+            ? s.active
+              ? `gone in ${secs(s.expireTick - now)}`
+              : `appears in ${secs(s.activeTick - now)}`
             : !s.active
               ? s.activeTick > 0
                 ? `active in ${secs(s.activeTick - now)}`
                 : "soon"
               : `ends in ${secs(s.expireTick - now)}`;
         const status =
-          !s.active && s.kind !== "state"
+          !s.active
             ? html`<span class="text-white/50">waiting</span>`
             : s.contested
               ? html`<b class="text-red-300">⚔️ contested</b>`
@@ -355,8 +360,7 @@ export class ZilkaPanel extends LitElement implements Controller {
                     >`
                   : html`<span class="text-white/70">free</span>`;
         return html`<div
-          class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-white/10 ${!s.active &&
-          s.kind !== "state"
+          class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-white/10 ${!s.active
             ? "opacity-70"
             : ""}"
           title="${siteHelp(s, now)}

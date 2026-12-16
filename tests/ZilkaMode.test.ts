@@ -198,6 +198,46 @@ describe("Commanders & Buffs (Zilka)", () => {
     }
   });
 
+  test("The State: announced gray 1 min early, no capture while two enemies border it", async () => {
+    const { game, a, b } = await makeGame(true);
+    const start = game.ticks();
+    const stateOf = () => a.zilkaSites()!.find((s) => s.kind === "state");
+    executeTicks(game, (ZILKA.stateFirstSec - ZILKA.stateWarnSec) * 10 - 40);
+    expect(stateOf()).toBeUndefined();
+    executeTicks(game, 60);
+    const soon = stateOf()!;
+    expect(soon).toBeDefined();
+    expect(soon.active).toBe(false);
+    expect(soon.activeTick - game.ticks()).toBeGreaterThan(
+      (ZILKA.stateWarnSec - 5) * 10,
+    );
+    // not capturable while gray
+    a.conquer(soon.tile);
+    executeTicks(game, (ZILKA.stateWarnSec - 3) * 10);
+    expect(a.zilka()!.stateOn).toBe(false);
+    expect(game.ticks() - start).toBeLessThan(ZILKA.stateFirstSec * 10 + 30);
+    executeTicks(game, 60);
+    const st = stateOf()!;
+    expect(st.active).toBe(true);
+    expect(st.radius).toBe(ZILKA.siteRadius);
+    // b owns land in the zone too: contested, nobody takes it
+    let edge = -1;
+    for (let dx = -st.radius + 1; dx < st.radius && edge < 0; dx++) {
+      const t = game.ref(st.x + dx, st.y + 2);
+      if (game.isLand(t) && t !== st.tile) edge = t;
+    }
+    expect(edge).toBeGreaterThanOrEqual(0);
+    b.conquer(edge);
+    a.conquer(st.tile);
+    executeTicks(game, (ZILKA.stateCaptureHoldSec + 3) * 10);
+    expect(stateOf()!.contested).toBe(true);
+    expect(a.zilka()!.stateOn).toBe(false);
+    // b leaves: a can take it
+    b.relinquish(edge);
+    executeTicks(game, (ZILKA.stateCaptureHoldSec + 3) * 10);
+    expect(a.zilka()!.stateOn).toBe(true);
+  });
+
   test("nobody may spawn right next to a buff site", async () => {
     const game = await setup(
       "plains",

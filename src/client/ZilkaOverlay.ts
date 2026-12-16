@@ -110,7 +110,7 @@ export class ZilkaOverlay {
       const x = (site.x + 0.5 - centerX) * s + (cssW / 2) * dpr;
       const y = (site.y + 0.5 - centerY) * s + (cssH / 2) * dpr;
       const big = site.kind === "state";
-      const waiting = !big && !site.active;
+      const waiting = !site.active;
       const zoneR = site.radius * s;
       const banR =
         zilkaSpawnBanRadius(this.game.width(), this.game.height()) * s;
@@ -146,7 +146,7 @@ export class ZilkaOverlay {
         ctx.setLineDash([]);
       }
       // Zone of an active site (contest check)
-      if (!big && site.active && zoneR > r * 1.2) {
+      if (site.active && zoneR > r * 1.2) {
         ctx.beginPath();
         ctx.arc(x, y, zoneR, 0, Math.PI * 2);
         ctx.lineWidth = 1.5 * dpr;
