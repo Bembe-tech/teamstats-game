@@ -14,6 +14,7 @@ import {
   ZilkaSite,
   ultimateCooldownLeft,
   ultimateIsPassive,
+  commanderKey,
   ultimateNeedsTarget,
   zilkaSpawnBanRadius,
 } from "@openfront/engine-lib/game/ZilkaMode";
@@ -24,14 +25,25 @@ import {
   SendZilkaUltimateEvent,
 } from "../../Transport";
 import { renderNumber } from "@openfront/engine-lib/Format";
+import { assetUrl } from "@openfront/shared/AssetUrls";
 import { GameView, PlayerView } from "../../view";
 
 export interface CommanderInfo {
   icon: string;
   name: string;
+  /** Banner colours (Zilka 12-16: Warlord red, Banker gold, Scientist
+   *  toxic green, Tank blue, Pirate black & white). */
+  color: string;
+  dark: string;
+  text: string;
   perks: string[];
   ultimate: string;
   unlock: string;
+}
+
+/** Banner art (ChatGPT, 12-16) per commander; CSS banner behind it if missing. */
+export function commanderBanner(c: Commander): string {
+  return assetUrl(`images/zilka/banner-${commanderKey(c)}.png`);
 }
 
 // Short numbers (250K, 1M) without the Utils formatter at import time
@@ -47,6 +59,9 @@ const kt = (n: number): string => k(n / 10);
 export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   [Commander.Warlord]: {
     icon: "⚔️",
+    color: "#b91c1c",
+    dark: "#450a0a",
+    text: "#fee2e2",
     name: "Warlord",
     perks: [
       `Cities hold ${kt(COMMANDERS.warlord.cityTroopsMult * 250_000)} troops per level instead of ${kt(250_000)}`,
@@ -58,6 +73,9 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   },
   [Commander.Banker]: {
     icon: "💰",
+    color: "#d4a017",
+    dark: "#5c4300",
+    text: "#fff7d6",
     name: "Banker",
     perks: [
       "Buildings cost 50% less",
@@ -69,6 +87,9 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   },
   [Commander.Scientist]: {
     icon: "🧪",
+    color: "#39ff14",
+    dark: "#0b3d02",
+    text: "#eaffe0",
     name: "Scientist",
     perks: [
       "Nukes fly 2x faster",
@@ -80,6 +101,9 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   },
   [Commander.Tank]: {
     icon: "🛡️",
+    color: "#1d4ed8",
+    dark: "#0b1a4a",
+    text: "#dbeafe",
     name: "Tank",
     perks: [
       "Defense posts are 2x stronger",
@@ -92,6 +116,9 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
   },
   [Commander.Pirate]: {
     icon: "🏴‍☠️",
+    color: "#f5f5f5",
+    dark: "#0a0a0a",
+    text: "#ffffff",
     name: "Pirate",
     perks: [
       `Warships and submarines cost ${k(COMMANDERS.pirate.shipCost)}`,
@@ -225,29 +252,66 @@ export class ZilkaPanel extends LitElement implements Controller {
         ${zilkaSpawnBanRadius(this.game.width(), this.game.height())} tiles of
         them.
       </div>
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        ${COMMANDER_IDS.map((c) => {
-          const info = COMMANDER_INFO[c];
-          const on = current === c;
-          return html`<button
-            type="button"
-            class="rounded-lg border p-2 text-left text-xs transition ${on
-              ? "border-amber-300 bg-amber-500/25 ring-2 ring-amber-300"
-              : "border-slate-600 bg-slate-800/80 hover:border-amber-400"}"
-            @click=${() => this.pick(c)}
-          >
-            <div class="mb-1 text-base font-bold">
-              ${info.icon} ${info.name} ${on ? "✓" : ""}
-            </div>
-            <ul class="mb-1 list-disc pl-4 text-slate-200">
-              ${info.perks.map((p) => html`<li>${p}</li>`)}
-            </ul>
-            <div class="text-amber-200"><b>Ultimate:</b> ${info.ultimate}</div>
-            <div class="mt-0.5 text-slate-400">Unlock: ${info.unlock}</div>
-          </button>`;
-        })}
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        ${COMMANDER_IDS.map((c) => this.renderBanner(c, current === c))}
       </div>
     </div>`;
+  }
+
+  /** One commander as a hanging war banner in its colour (art: ChatGPT,
+   *  idea: Zilka 12-16). A CSS banner stands in if the picture is missing. */
+  private renderBanner(c: Commander, on: boolean) {
+    const info = COMMANDER_INFO[c];
+    const glow = c === Commander.Pirate ? "#e5e7eb" : info.color;
+    return html`<button
+      type="button"
+      class="group relative flex flex-col items-center text-left transition duration-200 ${on
+        ? "-translate-y-1.5"
+        : "opacity-85 hover:-translate-y-1 hover:opacity-100"}"
+      style="filter: ${on
+        ? `drop-shadow(0 0 10px ${glow}) drop-shadow(0 0 3px ${glow})`
+        : "drop-shadow(0 4px 6px rgba(0,0,0,0.6))"}"
+      @click=${() => this.pick(c)}
+    >
+      <div class="relative h-44 w-full">
+        <div
+          class="zilka-banner-fallback absolute inset-x-[12%] inset-y-0 hidden items-center justify-center text-4xl"
+          style="clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); background: linear-gradient(180deg, ${info.color} 0%, ${info.dark} 100%)"
+        >
+          ${info.icon}
+        </div>
+        <img
+          src=${commanderBanner(c)}
+          alt=${info.name}
+          class="absolute inset-0 h-full w-full object-contain"
+          @error=${(e: Event) => {
+            const img = e.target as HTMLImageElement;
+            img.style.display = "none";
+            const fb = img.previousElementSibling as HTMLElement | null;
+            if (fb) fb.style.display = "flex";
+          }}
+        />
+      </div>
+      <div
+        class="-mt-1 rounded px-2 py-0.5 text-sm font-extrabold uppercase tracking-wider"
+        style="color: ${info.text}; background: ${info.dark}; border: 1px solid ${glow}"
+      >
+        ${info.name}${on ? " ✓" : ""}
+      </div>
+      <div
+        class="mt-1 w-full rounded-md border bg-slate-900/90 p-1.5 text-[11px] leading-snug text-slate-200"
+        style="border-color: ${on ? glow : "rgba(100,116,139,0.6)"}"
+      >
+        <ul class="list-disc pl-3.5">
+          ${info.perks.map((p) => html`<li>${p}</li>`)}
+        </ul>
+        <div class="mt-1" style="color: ${glow}">
+          <b>Ultimate:</b>
+          <span class="text-amber-100">${info.ultimate}</span>
+        </div>
+        <div class="mt-0.5 text-slate-400">Unlock: ${info.unlock}</div>
+      </div>
+    </button>`;
   }
 
   private renderSites(sites: ZilkaSite[], me: PlayerView | null) {
