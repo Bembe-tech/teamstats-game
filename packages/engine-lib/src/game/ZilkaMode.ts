@@ -1,18 +1,22 @@
 // TeamStats.Pro "Commanders & Buffs" (GameConfig.zilkaMode). Created by Zilka.
 //
-// 1. BUFF SITES (neutral buildings, capture the flag). From minute 5 they
-//    appear on random land. A side captures a site by holding the site's
-//    tile for ZILKA.captureHoldSec without a break; the holder keeps the buff
-//    while it owns that tile. A site nobody captured within captureWindowSec
-//    is gone; every site moves away siteLifeSec after it appeared and a new
-//    one shows up somewhere else respawnSec later. Sites are not units, so
-//    nukes cannot destroy them.
+// 1. BUFF SITES (neutral buildings, capture the flag). The first wave is on
+//    the map from the start of the spawn phase (gray, not active yet) so
+//    players can spawn near them, but nobody may spawn closer than
+//    ZILKA.spawnBanRadius. firstSiteSec after the spawn phase a site turns
+//    active for siteLifeSec. A side captures it by holding the site's tile
+//    for captureHoldSec; the holder keeps the buff while it owns that tile.
+//    CONTESTED: while two sides that are not friends own land inside the
+//    site's zone (ZILKA.siteRadius), nobody gets the buff and capturing
+//    pauses. When an active site ends, the next one of its kind appears at
+//    once somewhere else (gray) and turns active respawnSec later. Sites are
+//    not units, so nukes cannot destroy them.
 //      - Oil Refinery: x3 gold generation (the passive income).
-//      - Mercenary Barracks: +0.5% troop regeneration (of the troop cap per
+//      - Mercenary Barracks: +0.25% troop regeneration (of the troop cap per
 //        second) and +100k max troops.
 //    From minute 20 THE STATE appears on the border of the two largest
 //    players (every 20 minutes). Whoever captures it gets $10M at once and
-//    for 5 minutes +250k max troops, x2 attack speed, x2 nuke speed and x2
+//    for 5 minutes +250k max troops, +50% attack speed, x2 nuke speed and x2
 //    vision in Fog of War.
 //
 // 2. COMMANDERS, picked in the spawn phase, for the whole game. Each has an
@@ -23,8 +27,16 @@
 // ZilkaView, so the client computes the same prices and caps.
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
-import type { ZilkaSiteKind, ZilkaSite, ZilkaView } from "@openfront/engine-api/game/TspViews";
-export type { ZilkaSiteKind, ZilkaSite, ZilkaView } from "@openfront/engine-api/game/TspViews";
+import type {
+  ZilkaSiteKind,
+  ZilkaSite,
+  ZilkaView,
+} from "@openfront/engine-api/game/TspViews";
+export type {
+  ZilkaSiteKind,
+  ZilkaSite,
+  ZilkaView,
+} from "@openfront/engine-api/game/TspViews";
 
 export const enum Commander {
   None = 0,
@@ -45,15 +57,17 @@ export const COMMANDER_IDS = [
 
 export const ZILKA = {
   // --- Buff sites ---
-  /** First buff sites appear this many seconds after the spawn phase. */
+  /** The first wave (shown from the spawn phase) turns active this many seconds after the spawn phase. */
   firstSiteSec: 5 * 60,
-  /** A site moves away this long after it appeared. */
+  /** A site is active this long, then moves away. */
   siteLifeSec: 3 * 60,
-  /** A site nobody captured in this time is gone. */
-  captureWindowSec: 60,
+  /** Zone of a site in tiles: two enemies with land inside = contested. */
+  siteRadius: 8,
+  /** Nobody may spawn with any tile closer than this to a site. */
+  spawnBanRadius: 30,
   /** Holding the site tile this long (no break) captures it. */
   captureHoldSec: 10,
-  /** A new site appears this long after the old one is gone. */
+  /** The next site appears (gray) right away and turns active this long after the old one ended. */
   respawnSec: 5 * 60,
   /** Sites of one kind: one per this many players, 1 to maxPerKind. */
   playersPerSite: 6,
@@ -62,8 +76,8 @@ export const ZILKA = {
   minSiteDistance: 40,
   /** Oil Refinery: multiplier of the passive gold income. */
   refineryGoldMult: 3,
-  /** Mercenary Barracks: extra growth per second, in 1/10000 of the troop cap (0.5%). */
-  barracksRegenBp: 50,
+  /** Mercenary Barracks: extra growth per second, in 1/10000 of the troop cap (0.25%, was 0.5% before 12-16). */
+  barracksRegenBp: 25,
   // Troop numbers are internal units: the game shows troops / 10, so
   // 1_000_000 here is "+100k" on screen (like a city: 250_000 = 25k shown).
   barracksMaxTroops: 1_000_000,
@@ -77,7 +91,8 @@ export const ZILKA = {
   stateGold: 10_000_000,
   stateMaxTroops: 2_500_000,
   stateDurationSec: 5 * 60,
-  stateAttackSpeedMult: 2,
+  /** +50% attack speed (was x2; Zilka 12-16 "x2 -> x0.5"). */
+  stateAttackSpeedMult: 1.5,
   stateNukeSpeedMult: 2,
   stateVisionMult: 2,
   // --- Commanders ---
@@ -86,9 +101,9 @@ export const ZILKA = {
 
 export const COMMANDERS = {
   warlord: {
-    /** Troop cap per city level x1.6: 40k instead of 25k shown in game
-     *  (was x2 = 50k; too strong in the first tests, Bane 12-15). */
-    cityTroopsMult: 1.6,
+    /** Troop cap per city level x1.4: 35k instead of 25k shown in game
+     *  (Zilka 12-16; was x2 = 50k, then x1.6 = 40k). */
+    cityTroopsMult: 1.4,
     /** +0.25% of the cap per second (was 0.5%). */
     regenBp: 25,
     /** +10% attack speed. */
@@ -113,7 +128,8 @@ export const COMMANDERS = {
   },
   scientist: {
     nukeSpeedMult: 2,
-    /** Buffed 12-15 (was the weakest): -40% nukes (was -25%), +25% blast (was +10%), -50% silos. */
+    /** Buffed 12-15 (was the weakest): -40% nukes (was -25%), +25% blast (was +10%), -50% silos.
+     *  The blast bonus counts for atom bombs, hydrogen bombs and MIRV warheads. */
     nukeCostPercent: 60,
     nukeSizePercent: 125,
     siloCostPercent: 50,
@@ -125,33 +141,30 @@ export const COMMANDERS = {
   tank: {
     /** Defense posts twice as strong. */
     defensePostMult: 2,
-    /** Buffed 12-15: +10k shown in game per defense post (was +5k). */
+    /** +10k shown in game per defense post (Zilka's 5k + 5k buff). */
     defensePostTroops: 100_000,
-    /** Defense posts cost 50% less and cover 50% more ground. */
+    /** Defense posts cost 50% less and cover twice the ground (Zilka 12-16, was +50%). */
     defensePostCostPercent: 50,
-    defensePostRangePercent: 150,
-    /** 6 defense posts unlock the ultimate (was 10). */
-    ultDefensePosts: 6,
-    /** Attacks against the tank are half as fast while the ultimate lasts. */
-    shieldSec: 60,
-    /** 100k shown in game. */
-    shieldTroops: 1_000_000,
+    defensePostRangePercent: 200,
+    /** Defense posts join the rail network like cities (a factory in range). */
+    defensePostRail: true,
+    /** Passive ultimate from 10 defense posts: attacks against the tank are x2 slower. */
+    ultDefensePosts: 10,
+    ultAttackSlowPercent: 50,
   },
   pirate: {
-    shipCost: 100_000,
+    /** Warships and submarines cost this (Zilka 12-16, was 100k). */
+    shipCost: 150_000,
     portCostPercent: 50,
     /** +50% gold from captured trade ships. */
     piracyGoldPercent: 150,
-    /** Warship veterancy level that unlocks the built-in SAM. */
-    ultWarshipLevel: 3,
+    /** A level 5 port unlocks the built-in warship SAM (was warship level 3 before 12-16). */
+    ultPortLevel: 5,
     samRange: 70,
     /** Ticks between two shots of one warship (like a level 1 SAM). */
     samCooldownTicks: 90,
   },
 };
-
-
-
 
 export function emptyZilkaView(): ZilkaView {
   return {
@@ -238,7 +251,14 @@ export function zilkaAttackSpeedPercent(
     }
     if (attacker.stateOn) pct *= ZILKA.stateAttackSpeedMult;
   }
-  if (defender !== null && defender.shieldOn) pct /= 2;
+  // Tank passive ultimate (10 defense posts): attacks against it x2 slower
+  if (
+    defender !== null &&
+    defender.commander === Commander.Tank &&
+    defender.ultUnlocked
+  ) {
+    pct = (pct * COMMANDERS.tank.ultAttackSlowPercent) / 100;
+  }
   return pct;
 }
 
@@ -318,9 +338,35 @@ export function ultimateCooldownLeft(
   return Math.ceil((z.ultReadyTick - tick) / 10);
 }
 
-/** The Pirate's ultimate is passive (no button). */
+/** The Pirate's and the Tank's ultimates are passive (no button). */
 export function ultimateIsPassive(c: Commander): boolean {
-  return c === Commander.Pirate;
+  return c === Commander.Pirate || c === Commander.Tank;
+}
+
+/** No-spawn radius around buff sites (smaller on small maps). */
+export function zilkaSpawnBanRadius(
+  mapWidth: number,
+  mapHeight: number,
+): number {
+  return Math.max(
+    ZILKA.siteRadius + 2,
+    Math.min(
+      ZILKA.spawnBanRadius,
+      Math.floor(Math.min(mapWidth, mapHeight) / 8),
+    ),
+  );
+}
+
+/** Inside the zone of a site? (euclidean, tile coordinates) */
+export function inSiteRadius(
+  site: { x: number; y: number },
+  x: number,
+  y: number,
+  radius: number,
+): boolean {
+  const dx = site.x - x;
+  const dy = site.y - y;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
 /** The Scientist's ultimate needs a target player. */

@@ -25,6 +25,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { inThroneZone } from "../game/ThroneZone";
+import { zilkaSpawnBlocked } from "../game/ZilkaRules";
 import { PlayerExecution } from "./PlayerExecution";
 import { TribeExecution } from "./TribeExecution";
 import { getSpawnTiles } from "./Util";
@@ -213,8 +214,23 @@ export class SpawnExecution implements Execution {
         return;
       }
 
-      if (!this.inThroneZone(center, tiles)) {
+      const nearSite = zilkaSpawnBlocked(
+        this.mg,
+        this.playerInfo.playerType,
+        tiles,
+      );
+      if (!nearSite && !this.inThroneZone(center, tiles)) {
         return { center, tiles };
+      }
+      // Commanders & Buffs: not too close to a buff site. A player's pick is
+      // refused (they pick again), a nation falls back to a random spot.
+      if (nearSite && this.fromIntent) {
+        this.mg.displayMessage(
+          "events_display.zilka_no_spawn",
+          MessageType.ATTACK_FAILED,
+          this.playerInfo.id,
+        );
+        return;
       }
       // King of the Hill 2: nobody starts on the throne. A player's pick is
       // refused (they pick again), a nation falls back to a random spot.
@@ -275,6 +291,9 @@ export class SpawnExecution implements Execution {
         continue;
       }
       if (this.inThroneZone(center, tiles)) continue;
+      if (zilkaSpawnBlocked(this.mg, this.playerInfo.playerType, tiles)) {
+        continue;
+      }
 
       return { center, tiles };
     }

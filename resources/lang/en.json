@@ -1397,7 +1397,8 @@
     "unit_destroyed": "Your {unit} was destroyed",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
-    "zilka_state_captured": "You captured THE STATE! 5 minutes of 2x attacks, 2x nukes, 2x vision and +250k troops"
+    "zilka_no_spawn": "🛢️ Too close to a buff site, pick a spot further away",
+    "zilka_state_captured": "You captured THE STATE! 5 minutes of +50% attack speed, 2x nukes, 2x vision and +250k troops"
   },
   "featured_stream": {
     "expand": "Expand",

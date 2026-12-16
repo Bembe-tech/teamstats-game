@@ -1,11 +1,15 @@
 // TeamStats.Pro "Commanders & Buffs" (created by Zilka): rule hooks used by
 // the executions (attacks, nukes, conquest, piracy). Numbers in ZilkaMode.ts.
 import { Game, Player } from "./Game";
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   COMMANDERS,
   Commander,
+  ZilkaSite,
   ZilkaView,
+  inSiteRadius,
+  zilkaSpawnBanRadius,
   zilkaAttackSpeedPercent,
   zilkaNukeSizePercent,
   zilkaNukeSpeedMult,
@@ -36,7 +40,7 @@ export function zilkaAttackAdjust(
   return { costMult, lossMult };
 }
 
-/** Tank ultimate: troops that only defend (counted as defender troops). */
+/** Old Tank ultimate (timed shield troops); 0 since the 12-16 passive ultimate. */
 export function zilkaShieldTroops(p: Player): number {
   const z = p.zilka?.() ?? null;
   return z !== null && z.shieldOn ? z.lockedTroops : 0;
@@ -84,4 +88,36 @@ export function zilkaFrozen(p: Player): boolean {
 export function zilkaDefensePostRange(defender: Player, range: number): number {
   if (defender.zilka?.()?.commander !== Commander.Tank) return range;
   return Math.round((range * COMMANDERS.tank.defensePostRangePercent) / 100);
+}
+
+// ------------------------------------------------------------ spawn ban
+// The buff sites of each running game (set by ZilkaExecution). Both the
+// server and every client run the same engine, so this stays deterministic.
+const SITES = new WeakMap<Game, readonly ZilkaSite[]>();
+
+export function setZilkaSpawnSites(mg: Game, sites: readonly ZilkaSite[]) {
+  SITES.set(mg, sites);
+}
+
+/**
+ * Commanders & Buffs: nobody spawns with a tile closer than
+ * ZILKA.spawnBanRadius to a buff site (tribes may, they are just land).
+ */
+export function zilkaSpawnBlocked(
+  mg: Game,
+  type: PlayerType,
+  tiles: readonly TileRef[],
+): boolean {
+  if (!mg.config().zilkaMode() || type === PlayerType.Bot) return false;
+  const sites = SITES.get(mg);
+  if (sites === undefined || sites.length === 0) return false;
+  const r = zilkaSpawnBanRadius(mg.width(), mg.height());
+  for (const t of tiles) {
+    const x = mg.x(t);
+    const y = mg.y(t);
+    for (const s of sites) {
+      if (s.kind !== "state" && inSiteRadius(s, x, y, r)) return true;
+    }
+  }
+  return false;
 }

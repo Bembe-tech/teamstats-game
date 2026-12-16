@@ -31,10 +31,16 @@ export interface ZilkaSite {
   /** Seconds of holding needed. */
   need: number;
   spawnTick: number;
-  /** Gone at this tick if nobody captured it by then. */
-  captureByTick: number;
-  /** Moves away at this tick. */
+  /** Capturable now. Before that the site is shown gray (where the next buff will be). */
+  active: boolean;
+  /** Becomes active at this tick (0 = firstSiteSec after the spawn phase ends). */
+  activeTick: number;
+  /** Moves away at this tick (0 while not active yet). */
   expireTick: number;
+  /** Two sides that are not friends own land in the zone: nobody gets the buff. */
+  contested: boolean;
+  /** Zone radius in tiles (contest check). */
+  radius: number;
 }
 
 /** Per player state, mirrored to the client. Replaced, never mutated. */
@@ -54,10 +60,10 @@ export interface ZilkaView {
   /** Scientist ultimate on this player: frozen (until frozenUntil). */
   frozen: boolean;
   frozenUntil: number;
-  /** Tank ultimate: attacks against this player are slower (until shieldUntil). */
+  /** Old Tank ultimate (timed shield). Unused since 12-16: the Tank's ultimate is passive. */
   shieldOn: boolean;
   shieldUntil: number;
-  /** Tank ultimate: troops that cannot be sent away (attacks, boats, donations). */
+  /** Old Tank ultimate: troops that could not be sent away. Unused since 12-16. */
   lockedTroops: number;
   /** Banker ultimate: interest still to pay and until when. */
   interestLeft: number;

@@ -5,7 +5,11 @@ import { tspSnapshotUnsupported } from "./TspSnapshot";
 // commander timers (ultimate unlocks, cooldowns, freeze, shield, interest),
 // the Pirate's warship SAM and the nations' commanders. Rules: game/ZilkaMode.ts.
 import { Execution, Game, Player, Unit } from "../game/Game";
-import { MessageType, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import {
+  MessageType,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   COMMANDERS,
@@ -21,6 +25,8 @@ import {
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { simpleHash } from "@openfront/engine-lib/Util";
 import { SAMMissileExecution } from "./SAMMissileExecution";
+import { TrainStationExecution } from "./TrainStationExecution";
+import { setZilkaSpawnSites } from "../game/ZilkaRules";
 
 const TICKS_PER_SEC = 10;
 const NUKE_TYPES = [
@@ -31,8 +37,9 @@ const NUKE_TYPES = [
 
 interface Slot {
   kind: ZilkaSiteKind;
-  nextSpawnTick: number;
   site: ZilkaSite | null;
+  /** No free spot last time: try again at this tick. */
+  retryTick: number;
 }
 
 /** Replace a player's view with changes (never mutate: the update diff compares references). */
@@ -78,9 +85,7 @@ export function ultimateUnlocked(p: Player, c: Commander): boolean {
           .length >= COMMANDERS.tank.ultDefensePosts
       );
     case Commander.Pirate:
-      return p
-        .units(UnitType.Warship)
-        .some((u) => u.veterancy() >= COMMANDERS.pirate.ultWarshipLevel);
+      return maxLevel(UnitType.Port) >= COMMANDERS.pirate.ultPortLevel;
     default:
       return false;
   }
@@ -134,14 +139,6 @@ export function useUltimate(
       patchZilka(p, { ultReadyTick: ready });
       return true;
     }
-    case Commander.Tank:
-      patchZilka(p, {
-        ultReadyTick: ready,
-        shieldOn: true,
-        shieldUntil: now + COMMANDERS.tank.shieldSec * TICKS_PER_SEC,
-        lockedTroops: COMMANDERS.tank.shieldTroops,
-      });
-      return true;
     default:
       return false;
   }
@@ -155,29 +152,37 @@ export class ZilkaExecution implements Execution {
   private active = true;
   private mg!: Game;
   private started = false;
+  private published = false;
   private startTick = 0;
   private random: PseudoRandom | null = null;
   private slots: Slot[] = [];
   private nextStateTick = 0;
   private nextSiteId = 1;
   private sites: ZilkaSite[] = [];
+  /** Land tiles of each site's zone (contest check), by site id. */
+  private zones = new Map<number, TileRef[]>();
   /** Pirate warship SAM: unit id -> tick it can shoot again. */
   private samReady = new Map<number, number>();
 
   init(mg: Game): void {
     this.mg = mg;
-    if (!mg.config().zilkaMode()) this.active = false;
+    if (!mg.config().zilkaMode()) {
+      this.active = false;
+      return;
+    }
+    this.firstWave(mg.ticks());
   }
 
   tick(ticks: number): void {
     const mg = this.mg;
     if (mg.inSpawnPhase()) {
-      // Show the commander picker state from the start
-      for (const p of mg.players()) {
+      // Show the commander picker and the first wave of sites from the start
+      for (const p of mg.allPlayers()) {
         if (p.type() !== PlayerType.Bot && p.zilka() === null) {
           p.setZilka(emptyZilkaView());
         }
       }
+      if (!this.published) this.publish();
       return;
     }
     if (!this.started) this.start(ticks);
@@ -187,18 +192,42 @@ export class ZilkaExecution implements Execution {
     if ((ticks - this.startTick) % TICKS_PER_SEC !== 0) return;
     this.updateSites(ticks);
     this.updatePlayers(ticks);
+    this.railDefensePosts();
+  }
+
+  /**
+   * The first wave, chosen before anyone spawns so players can see where the
+   * buffs will be (gray until firstSiteSec after the spawn phase).
+   */
+  private firstWave(ticks: number): void {
+    const mg = this.mg;
+    const players = mg.allPlayers().filter((p) => p.type() !== PlayerType.Bot);
+    this.random = new PseudoRandom(
+      simpleHash(players.map((p) => p.id()).join(",")) + mg.map().width(),
+    );
+    const perKind = Math.max(
+      1,
+      Math.min(
+        ZILKA.maxPerKind,
+        Math.round(Math.max(1, players.length) / ZILKA.playersPerSite),
+      ),
+    );
+    for (const kind of ["refinery", "barracks"] as const) {
+      for (let i = 0; i < perKind; i++) {
+        const tile = this.pickSiteTile();
+        const site =
+          tile === null ? null : this.newSite(kind, tile, ticks, 0, false);
+        this.slots.push({ kind, site, retryTick: 0 });
+      }
+    }
+    this.sites = this.slots.flatMap((s) => (s.site === null ? [] : [s.site]));
+    setZilkaSpawnSites(mg, this.sites);
   }
 
   private start(ticks: number): void {
     const mg = this.mg;
     this.started = true;
     this.startTick = ticks;
-    const players = mg
-      .players()
-      .filter((p) => p.type() !== PlayerType.Bot && p.isAlive());
-    this.random = new PseudoRandom(
-      simpleHash(players.map((p) => p.id()).join(",")) + mg.map().width(),
-    );
     // Nations get a random commander, humans keep what they picked
     for (const p of mg.players()) {
       if (p.type() === PlayerType.Bot) continue;
@@ -207,50 +236,83 @@ export class ZilkaExecution implements Execution {
         p.type() === PlayerType.Nation &&
         p.zilka()!.commander === Commander.None
       ) {
-        const c = COMMANDER_IDS[this.random.nextInt(0, COMMANDER_IDS.length)];
+        const c = COMMANDER_IDS[this.random!.nextInt(0, COMMANDER_IDS.length)];
         patchZilka(p, { commander: c });
       }
     }
-    const perKind = Math.max(
-      1,
-      Math.min(
-        ZILKA.maxPerKind,
-        Math.round(players.length / ZILKA.playersPerSite),
-      ),
-    );
-    const first = ticks + ZILKA.firstSiteSec * TICKS_PER_SEC;
-    for (const kind of ["refinery", "barracks"] as const) {
-      for (let i = 0; i < perKind; i++) {
-        this.slots.push({ kind, nextSpawnTick: first, site: null });
+    // The first wave turns active firstSiteSec from now
+    const at = ticks + ZILKA.firstSiteSec * TICKS_PER_SEC;
+    for (const slot of this.slots) {
+      if (slot.site !== null && slot.site.activeTick === 0) {
+        slot.site = { ...slot.site, activeTick: at };
       }
     }
     this.nextStateTick = ticks + ZILKA.stateFirstSec * TICKS_PER_SEC;
+    this.publish();
+  }
+
+  private publish(): void {
+    const sites: ZilkaSite[] = [];
+    for (const slot of this.slots)
+      if (slot.site !== null) sites.push(slot.site);
+    const state = this.sites.find((s) => s.kind === "state");
+    if (state !== undefined) sites.push(state);
+    this.setSites(sites);
+  }
+
+  private setSites(sites: ZilkaSite[]): void {
+    this.sites = sites;
+    this.published = true;
+    setZilkaSpawnSites(this.mg, sites);
+    // All players, also those who have not spawned yet (they pick a spot)
+    for (const p of this.mg.allPlayers()) {
+      if (p.type() !== PlayerType.Bot) p.setZilkaSites(sites);
+    }
   }
 
   // ---------------------------------------------------------------- sites
 
+  /** A gray site at a new spot that turns active respawnSec from now. */
+  private nextSite(kind: ZilkaSiteKind, ticks: number): ZilkaSite | null {
+    const tile = this.pickSiteTile();
+    if (tile === null) return null;
+    return this.newSite(
+      kind,
+      tile,
+      ticks,
+      ticks + ZILKA.respawnSec * TICKS_PER_SEC,
+      false,
+    );
+  }
+
   private updateSites(ticks: number): void {
     let changed = false;
     for (const slot of this.slots) {
-      if (slot.site === null) {
-        if (ticks < slot.nextSpawnTick) continue;
-        const tile = this.pickSiteTile();
-        if (tile === null) {
-          slot.nextSpawnTick = ticks + 30 * TICKS_PER_SEC;
-          continue;
-        }
-        slot.site = this.newSite(slot.kind, tile, ticks);
-        changed = true;
-        continue;
-      }
       const before = slot.site;
-      const after = this.stepSite(before, ticks);
-      if (after !== before) {
-        changed = true;
-        slot.site = after;
-        if (after === null) {
-          slot.nextSpawnTick = ticks + ZILKA.respawnSec * TICKS_PER_SEC;
+      let after: ZilkaSite | null = before;
+      if (before === null) {
+        if (ticks < slot.retryTick) continue;
+        after = this.nextSite(slot.kind, ticks);
+        if (after === null) slot.retryTick = ticks + 30 * TICKS_PER_SEC;
+      } else if (!before.active) {
+        if (before.activeTick > 0 && ticks >= before.activeTick) {
+          after = {
+            ...before,
+            active: true,
+            expireTick: ticks + ZILKA.siteLifeSec * TICKS_PER_SEC,
+          };
         }
+      } else if (ticks >= before.expireTick) {
+        // Ended: the next one shows up elsewhere right away (gray)
+        this.zones.delete(before.id);
+        after = this.nextSite(slot.kind, ticks);
+        if (after === null) slot.retryTick = ticks + 30 * TICKS_PER_SEC;
+      } else {
+        after = this.stepSite(before, ticks);
+      }
+      if (after !== before) {
+        slot.site = after;
+        changed = true;
       }
     }
     // The State
@@ -259,12 +321,20 @@ export class ZilkaExecution implements Execution {
     if (stateSite === null && ticks >= this.nextStateTick) {
       const tile = this.pickStateTile();
       if (tile !== null) {
-        stateSite = this.newSite("state", tile, ticks);
+        stateSite = this.newSite(
+          "state",
+          tile,
+          ticks,
+          ticks,
+          true,
+          ticks + ZILKA.stateWindowSec * TICKS_PER_SEC,
+        );
         changed = true;
       }
       this.nextStateTick = ticks + ZILKA.stateEverySec * TICKS_PER_SEC;
     } else if (stateSite !== null) {
-      const after = this.stepSite(stateSite, ticks);
+      const after =
+        ticks >= stateSite.expireTick ? null : this.stepSite(stateSite, ticks);
       if (after !== stateSite) {
         changed = true;
         stateSite = after;
@@ -275,20 +345,20 @@ export class ZilkaExecution implements Execution {
     for (const slot of this.slots)
       if (slot.site !== null) sites.push(slot.site);
     if (stateSite !== null) sites.push(stateSite);
-    this.sites = sites;
-    for (const p of this.mg.players()) {
-      if (p.type() !== PlayerType.Bot) p.setZilkaSites(sites);
-    }
+    this.setSites(sites);
   }
 
   private newSite(
     kind: ZilkaSiteKind,
     tile: TileRef,
     ticks: number,
+    activeTick: number,
+    active: boolean,
+    expireTick = 0,
   ): ZilkaSite {
     const map = this.mg.map();
     const isState = kind === "state";
-    return {
+    const site: ZilkaSite = {
       id: this.nextSiteId++,
       kind,
       tile,
@@ -299,56 +369,98 @@ export class ZilkaExecution implements Execution {
       progress: 0,
       need: isState ? ZILKA.stateCaptureHoldSec : ZILKA.captureHoldSec,
       spawnTick: ticks,
-      captureByTick:
-        ticks +
-        (isState ? ZILKA.stateWindowSec : ZILKA.captureWindowSec) *
-          TICKS_PER_SEC,
-      expireTick: isState
-        ? ticks + ZILKA.stateWindowSec * TICKS_PER_SEC
-        : ticks + ZILKA.siteLifeSec * TICKS_PER_SEC,
+      active,
+      activeTick,
+      expireTick,
+      contested: false,
+      radius: isState ? 0 : ZILKA.siteRadius,
     };
+    if (!isState) {
+      // Land tiles of the zone, for the contest check
+      const r = ZILKA.siteRadius;
+      const zone: TileRef[] = [];
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const x = site.x + dx;
+          const y = site.y + dy;
+          if (!map.isValidCoord(x, y)) continue;
+          const t = map.ref(x, y);
+          if (map.isLand(t)) zone.push(t);
+        }
+      }
+      this.zones.set(site.id, zone);
+    }
+    return site;
   }
 
-  /** One second of a site. Returns the same object when nothing changed, null when it is gone. */
-  private stepSite(site: ZilkaSite, ticks: number): ZilkaSite | null {
-    const everCaptured = site.holder !== 0 || site.captureByTick === 0;
-    if (ticks >= site.expireTick) return null;
-    if (!everCaptured && ticks >= site.captureByTick) return null;
+  /** A player (not a tribe) by smallID, else null. */
+  private side(id: number): Player | null {
+    if (id === 0) return null;
+    const p = this.mg.playerBySmallID(id);
+    return p.isPlayer() && p.type() !== PlayerType.Bot ? (p as Player) : null;
+  }
 
+  /**
+   * Contested: the side on the site's tile and another side that is not its
+   * friend (team mate or ally) both own land in the zone.
+   */
+  private isContested(site: ZilkaSite, centerOwner: Player | null): boolean {
+    if (centerOwner === null) return false;
+    const zone = this.zones.get(site.id);
+    if (zone === undefined) return false;
+    const map = this.mg.map();
+    const me = centerOwner.smallID();
+    const checked = new Set<number>();
+    for (const t of zone) {
+      const o = map.ownerID(t);
+      if (o === 0 || o === me || checked.has(o)) continue;
+      checked.add(o);
+      const other = this.side(o);
+      if (other !== null && !centerOwner.isFriendly(other)) return true;
+    }
+    return false;
+  }
+
+  /** One second of an active site. Returns the same object when nothing changed, null when it is gone. */
+  private stepSite(site: ZilkaSite, ticks: number): ZilkaSite | null {
     const owner = this.mg.owner(site.tile);
     const ownerId =
       owner.isPlayer() && owner.type() !== PlayerType.Bot ? owner.smallID() : 0;
-    let { holder, capturer, progress, captureByTick } = site;
-    if (holder !== 0 && ownerId === holder) return site;
-    if (holder !== 0) holder = 0; // lost the flag
-    if (ownerId === 0) {
-      capturer = 0;
-      progress = 0;
-    } else if (capturer === ownerId) {
-      progress++;
-    } else {
-      capturer = ownerId;
-      progress = 1;
-    }
-    if (ownerId !== 0 && progress >= site.need) {
-      holder = ownerId;
-      capturer = 0;
-      progress = 0;
-      captureByTick = 0; // captured once: lives until expireTick
-      if (site.kind === "state") {
-        this.grantState(owner as Player, ticks);
-        return null;
+    const centerOwner = ownerId === 0 ? null : (owner as Player);
+    const contested =
+      site.kind === "state" ? false : this.isContested(site, centerOwner);
+    let { holder, capturer, progress } = site;
+    if (holder !== 0 && ownerId !== holder) holder = 0; // lost the flag
+    if (holder === 0) {
+      if (ownerId === 0) {
+        capturer = 0;
+        progress = 0;
+      } else if (capturer !== ownerId) {
+        capturer = ownerId;
+        progress = contested ? 0 : 1;
+      } else if (!contested) {
+        progress++; // contested: capturing pauses
+      }
+      if (ownerId !== 0 && !contested && progress >= site.need) {
+        holder = ownerId;
+        capturer = 0;
+        progress = 0;
+        if (site.kind === "state") {
+          this.grantState(owner as Player, ticks);
+          return null;
+        }
       }
     }
     if (
       holder === site.holder &&
       capturer === site.capturer &&
       progress === site.progress &&
-      captureByTick === site.captureByTick
+      contested === site.contested
     ) {
       return site;
     }
-    return { ...site, holder, capturer, progress, captureByTick };
+    return { ...site, holder, capturer, progress, contested };
   }
 
   private grantState(p: Player, ticks: number): void {
@@ -386,6 +498,25 @@ export class ZilkaExecution implements Execution {
   }
 
   /**
+   * Tank: its finished defense posts join the rail network like cities when
+   * a factory is in range.
+   */
+  private railDefensePosts(): void {
+    const mg = this.mg;
+    if (!COMMANDERS.tank.defensePostRail) return;
+    if (mg.config().isUnitDisabled(UnitType.Factory)) return;
+    const range = mg.config().trainStationMaxRange();
+    for (const p of mg.players()) {
+      if (p.zilka()?.commander !== Commander.Tank || !p.isAlive()) continue;
+      for (const dp of p.units(UnitType.DefensePost)) {
+        if (dp.isUnderConstruction() || dp.hasTrainStation()) continue;
+        if (!mg.hasUnitNearby(dp.tile(), range, UnitType.Factory)) continue;
+        mg.addExecution(new TrainStationExecution(dp));
+      }
+    }
+  }
+
+  /**
    * A random land tile, best on a border between two players (contested),
    * then on free or tribe land, else anywhere.
    */
@@ -399,7 +530,14 @@ export class ZilkaExecution implements Execution {
     let any: TileRef | null = null;
     const nb: TileRef[] = [];
     for (let i = 0; i < 400; i++) {
-      const t = map.ref(rand.nextInt(0, w), rand.nextInt(0, h));
+      const edge = Math.min(
+        ZILKA.siteRadius + 2,
+        Math.floor(Math.min(w, h) / 4),
+      );
+      const t = map.ref(
+        rand.nextInt(edge, w - edge),
+        rand.nextInt(edge, h - edge),
+      );
       if (!map.isLand(t) || map.isImpassable(t)) continue;
       if (!this.farFromSites(t)) continue;
       const owner = map.ownerID(t);
@@ -479,7 +617,7 @@ export class ZilkaExecution implements Execution {
     const refinery = new Set<number>();
     const barracks = new Set<number>();
     for (const s of this.sites) {
-      if (s.holder === 0) continue;
+      if (s.holder === 0 || !s.active || s.contested) continue;
       if (s.kind === "refinery") refinery.add(s.holder);
       if (s.kind === "barracks") barracks.add(s.holder);
     }

@@ -790,7 +790,11 @@ export class RailNetworkImpl implements RailNetwork {
     const neighbors = this.game.nearbyUnits(
       station.tile(),
       this.game.config().trainStationMaxRange(),
-      [UnitType.City, UnitType.Factory, UnitType.Port],
+      // TeamStats.Pro Commanders & Buffs: the Tank's defense posts are
+      // stations too (only those with a station are linked, see below)
+      this.game.config().zilkaMode?.()
+        ? [UnitType.City, UnitType.Factory, UnitType.Port, UnitType.DefensePost]
+        : [UnitType.City, UnitType.Factory, UnitType.Port],
     );
 
     const editedClusters = new Set<Cluster>();

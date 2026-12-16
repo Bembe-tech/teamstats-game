@@ -15,6 +15,7 @@ import {
   ultimateCooldownLeft,
   ultimateIsPassive,
   ultimateNeedsTarget,
+  zilkaSpawnBanRadius,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { Controller } from "../../Controller";
 import { GoToPositionEvent } from "../../TransformHandler";
@@ -72,7 +73,7 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     perks: [
       "Nukes fly 2x faster",
       `Nukes cost ${100 - COMMANDERS.scientist.nukeCostPercent}% less, silos ${100 - COMMANDERS.scientist.siloCostPercent}% less`,
-      `Nukes ${COMMANDERS.scientist.nukeSizePercent - 100}% bigger`,
+      `Atom bomb, hydrogen bomb and MIRV blasts ${COMMANDERS.scientist.nukeSizePercent - 100}% bigger`,
     ],
     ultimate: `Pick a player: for ${COMMANDERS.scientist.freezeSec} s they can't grow or receive troops and earn no gold`,
     unlock: `a level ${COMMANDERS.scientist.ultSiloLevel} missile silo`,
@@ -82,10 +83,11 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     name: "Tank",
     perks: [
       "Defense posts are 2x stronger",
-      `Defense posts cost ${100 - COMMANDERS.tank.defensePostCostPercent}% less and cover ${COMMANDERS.tank.defensePostRangePercent - 100}% more ground`,
+      `Defense posts cost ${100 - COMMANDERS.tank.defensePostCostPercent}% less and cover ${COMMANDERS.tank.defensePostRangePercent / 100}x the ground`,
       `+${kt(COMMANDERS.tank.defensePostTroops)} max troops per defense post`,
+      "Defense posts join the railway (a factory in range)",
     ],
-    ultimate: `For ${COMMANDERS.tank.shieldSec} s attacks on you are half as fast and ${kt(COMMANDERS.tank.shieldTroops)} extra troops defend you`,
+    ultimate: `Passive, no cooldown: attacks against you are ${100 / COMMANDERS.tank.ultAttackSlowPercent}x slower`,
     unlock: `${COMMANDERS.tank.ultDefensePosts} defense posts`,
   },
   [Commander.Pirate]: {
@@ -98,7 +100,7 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
     ],
     ultimate:
       "Passive, no cooldown: your warships get a built-in SAM and shoot down enemy nukes",
-    unlock: `a warship at level ${COMMANDERS.pirate.ultWarshipLevel}`,
+    unlock: `a level ${COMMANDERS.pirate.ultPortLevel} port`,
   },
 };
 
@@ -109,19 +111,44 @@ export const SITE_INFO: Record<
   refinery: {
     icon: "🛢️",
     name: "Oil Refinery",
-    buff: "3x gold income",
+    buff: `${ZILKA.refineryGoldMult}x gold income`,
   },
   barracks: {
     icon: "🏕️",
     name: "Mercenary Barracks",
-    buff: "+0.5% growth, +100k max troops",
+    buff: `+${ZILKA.barracksRegenBp / 100}% troop growth, +${kt(ZILKA.barracksMaxTroops)} max troops`,
   },
   state: {
     icon: "🏛️",
     name: "THE STATE",
-    buff: "$10M, 5 min: 2x attacks, 2x nukes, 2x vision, +250k troops",
+    buff: `$${k(ZILKA.stateGold)} at once, then ${ZILKA.stateDurationSec / 60} min: +${Math.round((ZILKA.stateAttackSpeedMult - 1) * 100)}% attack speed, ${ZILKA.stateNukeSpeedMult}x nuke speed, ${ZILKA.stateVisionMult}x vision, +${kt(ZILKA.stateMaxTroops)} max troops`,
   },
 };
+
+/** How a site works, for hover tooltips (map icons and the site list). */
+export function siteHelp(site: ZilkaSite, now: number): string {
+  const info = SITE_INFO[site.kind];
+  const lines = [`${info.icon} ${info.name}: ${info.buff}`];
+  if (site.kind === "state") {
+    lines.push(
+      `Hold its tile for ${site.need} s to capture it. Gone in ${secs(site.expireTick - now)}.`,
+    );
+    return lines.join("\n");
+  }
+  if (!site.active) {
+    lines.push(
+      site.activeTick > 0
+        ? `Not active yet: becomes active in ${secs(site.activeTick - now)}.`
+        : `Not active yet: becomes active ${ZILKA.firstSiteSec / 60} min after the spawn phase.`,
+    );
+  } else {
+    lines.push(`Active, moves away in ${secs(site.expireTick - now)}.`);
+  }
+  lines.push(
+    `Hold its tile for ${site.need} s to capture it. If an enemy also owns land within ${site.radius} tiles, it is contested and nobody gets the buff.`,
+  );
+  return lines.join("\n");
+}
 
 function secs(ticks: number): string {
   const s = Math.max(0, Math.ceil(ticks / 10));
@@ -191,6 +218,13 @@ export class ZilkaPanel extends LitElement implements Controller {
           until the spawn phase ends
         </div>
       </div>
+      <div class="mb-2 text-xs text-slate-300">
+        🛢️🏕️ The gray icons on the map are the first buff sites (hover them).
+        They turn active ${ZILKA.firstSiteSec / 60} min after the spawn phase.
+        You can't spawn within
+        ${zilkaSpawnBanRadius(this.game.width(), this.game.height())} tiles of
+        them.
+      </div>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         ${COMMANDER_IDS.map((c) => {
           const info = COMMANDER_INFO[c];
@@ -231,24 +265,35 @@ export class ZilkaPanel extends LitElement implements Controller {
         const mine = me !== null && s.holder === me.smallID();
         const capturing = s.capturer !== 0 && s.progress > 0;
         const timer =
-          s.holder === 0 && s.captureByTick > 0
-            ? `gone in ${secs(s.captureByTick - now)}`
-            : `moves in ${secs(s.expireTick - now)}`;
+          s.kind === "state"
+            ? `gone in ${secs(s.expireTick - now)}`
+            : !s.active
+              ? s.activeTick > 0
+                ? `active in ${secs(s.activeTick - now)}`
+                : "soon"
+              : `ends in ${secs(s.expireTick - now)}`;
         return html`<div
           class="flex cursor-pointer items-center gap-1 text-xs hover:text-amber-200 ${mine
             ? "text-green-300"
-            : ""}"
-          title="${info.buff} (click to look)"
+            : !s.active && s.kind !== "state"
+              ? "text-slate-400"
+              : ""}"
+          title="${siteHelp(s, now)}
+(click to look)"
           @click=${() => this.goTo(s)}
         >
           <span>${info.icon}</span>
           <span class="truncate">
             ${info.name}:
-            ${holderName !== null
-              ? html`<b>${mine ? "yours" : holderName}</b>`
-              : capturing
-                ? html`capturing ${s.progress}/${s.need}s`
-                : "free"}
+            ${!s.active && s.kind !== "state"
+              ? "waiting"
+              : s.contested
+                ? html`<b class="text-red-300">⚔️ contested</b>`
+                : holderName !== null
+                  ? html`<b>${mine ? "yours" : holderName}</b>`
+                  : capturing
+                    ? html`capturing ${s.progress}/${s.need}s`
+                    : "free"}
           </span>
           <span class="ml-auto whitespace-nowrap text-slate-400">${timer}</span>
         </div>`;
@@ -314,10 +359,10 @@ export class ZilkaPanel extends LitElement implements Controller {
 
     const buffs: string[] = [];
     if (z?.refinery) buffs.push("🛢️ Oil Refinery: 3x gold income");
-    if (z?.barracks) buffs.push("🏕️ Barracks: +0.5% growth, +100k troops");
+    if (z?.barracks) buffs.push(`🏕️ Barracks: ${SITE_INFO.barracks.buff}`);
     if (z?.stateOn)
       buffs.push(
-        `🏛️ THE STATE ${secs(z.stateUntil - now)}: 2x attack, nukes, vision`,
+        `🏛️ THE STATE ${secs(z.stateUntil - now)}: +${Math.round((ZILKA.stateAttackSpeedMult - 1) * 100)}% attack speed, ${ZILKA.stateNukeSpeedMult}x nukes, ${ZILKA.stateVisionMult}x vision`,
       );
     if (z?.shieldOn) buffs.push(`🛡️ Shield ${secs(z.shieldUntil - now)}`);
     if (z && z.interestLeft > 0 && z.interestUntil > now)
@@ -354,13 +399,15 @@ export class ZilkaPanel extends LitElement implements Controller {
             </div>
             ${passive
               ? html`<div
-                  class="mt-1 rounded px-2 py-1 text-center text-xs ${z?.pirateSam
+                  class="mt-1 rounded px-2 py-1 text-center text-xs ${z?.ultUnlocked
                     ? "bg-green-700/70"
                     : "bg-slate-700/70"}"
                 >
-                  ${z?.pirateSam
-                    ? "✅ Warship SAMs active"
-                    : `🔒 Needs ${info.unlock}`}
+                  ${!z?.ultUnlocked
+                    ? `🔒 Needs ${info.unlock}`
+                    : c === Commander.Tank
+                      ? "✅ Attacks on you are 2x slower"
+                      : "✅ Warship SAMs active"}
                 </div>`
               : html`${needsTarget && z?.ultUnlocked
                     ? html`<select
@@ -405,8 +452,7 @@ export class ZilkaPanel extends LitElement implements Controller {
       ${this.renderSites(sites, me)}
       ${sites.length === 0
         ? html`<div class="mt-1 text-[11px] text-slate-400">
-            Buff buildings appear from minute ${ZILKA.firstSiteSec / 60}, THE
-            STATE from minute ${ZILKA.stateFirstSec / 60}.
+            THE STATE appears from minute ${ZILKA.stateFirstSec / 60}.
           </div>`
         : nothing}
     </div>`;

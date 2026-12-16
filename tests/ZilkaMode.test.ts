@@ -1,10 +1,12 @@
 // TeamStats.Pro "Commanders & Buffs" (zilkaMode, created by Zilka): buff
 // sites (capture the flag), The State, commanders and their ultimates.
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
+import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
 import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
 import {
   ZilkaExecution,
   patchZilka,
+  ultimateUnlocked,
   useUltimate,
 } from "@openfront/engine/execution/ZilkaExecution";
 import {
@@ -12,11 +14,23 @@ import {
   pickCommander,
 } from "@openfront/engine/execution/ZilkaIntentExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
-import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { COMMANDERS, Commander, ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import {
+  COMMANDERS,
+  Commander,
+  ZILKA,
+  zilkaAttackSpeedPercent,
+} from "@openfront/engine-lib/game/ZilkaMode";
 import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
 import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
-import { decodeClientMessage, encodeClientMessage } from "@openfront/shared/ZbinWire";
+import {
+  decodeClientMessage,
+  encodeClientMessage,
+} from "@openfront/shared/ZbinWire";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
@@ -86,7 +100,7 @@ describe("Commanders & Buffs (Zilka)", () => {
     const cityA = game.unitInfo(UnitType.City).cost(game, a);
     const cityB = game.unitInfo(UnitType.City).cost(game, b);
     expect(cityA * 2n).toBe(cityB);
-    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(100_000n);
+    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(150_000n);
     // both pay half for a port (Banker: building, Pirate: port)
     expect(game.unitInfo(UnitType.Port).cost(game, b)).toBe(
       game.unitInfo(UnitType.Port).cost(game, a),
@@ -119,17 +133,26 @@ describe("Commanders & Buffs (Zilka)", () => {
     );
   });
 
-  test("buff sites appear after 5 minutes and the tile owner captures them", async () => {
+  test("buff sites: shown gray from the spawn phase, active after 5 minutes, then the next one appears gray", async () => {
     const { game, a } = await makeGame(true);
-    expect(a.zilkaSites() ?? []).toHaveLength(0);
-    executeTicks(game, ZILKA.firstSiteSec * 10 + 10);
-    const sites = a.zilkaSites()!;
-    expect(sites.length).toBeGreaterThanOrEqual(2);
-    expect(sites.some((s) => s.kind === "refinery")).toBe(true);
-    expect(sites.some((s) => s.kind === "barracks")).toBe(true);
-    // give player a the refinery tile and wait for the capture
-    const ref = sites.find((s) => s.kind === "refinery")!;
+    // the first wave is there from the start, not active yet
+    const first = a.zilkaSites()!;
+    expect(first.length).toBeGreaterThanOrEqual(2);
+    expect(first.some((s) => s.kind === "refinery")).toBe(true);
+    expect(first.some((s) => s.kind === "barracks")).toBe(true);
+    expect(first.every((s) => !s.active && s.activeTick > 0)).toBe(true);
+    // not capturable while gray
     const base = game.config().goldAdditionRate(a);
+    const ref0 = first.find((s) => s.kind === "refinery")!;
+    a.conquer(ref0.tile);
+    executeTicks(game, (ZILKA.captureHoldSec + 2) * 10);
+    expect(a.zilka()!.refinery).toBe(false);
+
+    executeTicks(game, ZILKA.firstSiteSec * 10);
+    const sites = a.zilkaSites()!;
+    const ref = sites.find((s) => s.id === ref0.id)!;
+    expect(ref.active).toBe(true);
+    expect(ref.expireTick).toBeGreaterThan(game.ticks());
     a.conquer(ref.tile);
     executeTicks(game, (ZILKA.captureHoldSec + 2) * 10);
     const now = a.zilkaSites()!.find((s) => s.id === ref.id)!;
@@ -138,21 +161,63 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(game.config().goldAdditionRate(a)).toBe(
       base * BigInt(ZILKA.refineryGoldMult),
     );
-    // it moves away after its life time
+    // after its active time it moves: the next refinery is gray elsewhere
     executeTicks(game, ZILKA.siteLifeSec * 10);
-    expect(a.zilkaSites()!.some((s) => s.id === ref.id)).toBe(false);
+    const after = a.zilkaSites()!;
+    expect(after.some((s) => s.id === ref.id)).toBe(false);
+    const next = after.filter((s) => s.kind === "refinery");
+    expect(next.length).toBe(first.filter((s) => s.kind === "refinery").length);
+    expect(next.some((s) => !s.active && s.activeTick > game.ticks())).toBe(
+      true,
+    );
     expect(a.zilka()!.refinery).toBe(false);
   });
 
-  test("an uncaptured site is gone after the capture window", async () => {
-    const { game, a } = await makeGame(true);
+  test("contested: an enemy with land in the zone stops the buff", async () => {
+    const { game, a, b } = await makeGame(true);
     executeTicks(game, ZILKA.firstSiteSec * 10 + 10);
-    const free = a.zilkaSites()!.filter((s) => game.ownerID(s.tile) === 0);
-    executeTicks(game, (ZILKA.captureWindowSec + 2) * 10);
-    for (const s of free) {
-      if (game.ownerID(s.tile) !== 0) continue;
-      expect(a.zilkaSites()!.some((x) => x.id === s.id)).toBe(false);
+    const ref = a.zilkaSites()!.find((s) => s.kind === "barracks")!;
+    expect(ref.active).toBe(true);
+    a.conquer(ref.tile);
+    executeTicks(game, (ZILKA.captureHoldSec + 2) * 10);
+    expect(a.zilka()!.barracks).toBe(true);
+    // b takes a tile at the edge of the zone
+    const edge = game.ref(ref.x + ref.radius - 1, ref.y);
+    if (game.isLand(edge)) {
+      b.conquer(edge);
+      executeTicks(game, 12);
+      const now = a.zilkaSites()!.find((s) => s.id === ref.id)!;
+      expect(now.contested).toBe(true);
+      expect(a.zilka()!.barracks).toBe(false);
+      // b leaves: the buff is back
+      b.relinquish(edge);
+      executeTicks(game, 12);
+      expect(a.zilka()!.barracks).toBe(true);
     }
+  });
+
+  test("nobody may spawn right next to a buff site", async () => {
+    const game = await setup(
+      "plains",
+      { zilkaMode: true },
+      [],
+      undefined,
+      undefined,
+      false,
+    );
+    const ia = new PlayerInfo("a", PlayerType.Human, null, "a");
+    game.addPlayer(ia);
+    game.addExecution(new ZilkaExecution());
+    executeTicks(game, 2);
+    const site = game
+      .player("a")
+      .zilkaSites()!
+      .find((s) => s.kind !== "state")!;
+    game.addExecution(
+      new SpawnExecution(gameID, ia, game.ref(site.x + 2, site.y), true),
+    );
+    executeTicks(game, 2);
+    expect(game.player("a").hasSpawned()).toBe(false);
   });
 
   test("Tank: cheaper defense posts, Scientist: cheaper silos", async () => {
@@ -207,15 +272,44 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(b.gold()).toBe(g2 + 1000n);
   });
 
-  test("Tank ultimate: shield with defending troops", async () => {
-    const { game, a } = await makeGame(true, { a: Commander.Tank });
+  test("Tank ultimate: passive, attacks against it x2 slower", async () => {
+    const { game, a, b } = await makeGame(true, { a: Commander.Tank });
+    const z = { ...a.zilka()! };
+    expect(zilkaAttackSpeedPercent(b.zilka(), z)).toBe(100);
     patchZilka(a, { ultUnlocked: true });
-    expect(useUltimate(game, a, null)).toBe(true);
-    expect(a.zilka()!.shieldOn).toBe(true);
-    expect(a.zilka()!.lockedTroops).toBe(COMMANDERS.tank.shieldTroops);
-    executeTicks(game, COMMANDERS.tank.shieldSec * 10 + 2);
-    expect(a.zilka()!.shieldOn).toBe(false);
-    expect(a.zilka()!.lockedTroops).toBe(0);
+    expect(useUltimate(game, a, null)).toBe(false); // no button
+    expect(zilkaAttackSpeedPercent(b.zilka(), a.zilka())).toBe(50);
+  });
+
+  test("Tank: defense posts join the railway when a factory is in range", async () => {
+    const { game, a, b } = await makeGame(true, {
+      a: Commander.Tank,
+      b: Commander.Banker,
+    });
+    for (const p of [a, b]) {
+      p.addGold(50_000_000n);
+      const t = p.spawnTile()!;
+      const x = game.x(t);
+      const y = game.y(t);
+      const f = p.buildUnit(UnitType.Factory, game.ref(x + 1, y), {});
+      game.addExecution(new FactoryExecution(f));
+      p.buildUnit(UnitType.DefensePost, game.ref(x - 1, y), {});
+    }
+    executeTicks(game, 25);
+    expect(a.units(UnitType.DefensePost)[0].hasTrainStation()).toBe(true);
+    expect(b.units(UnitType.DefensePost)[0].hasTrainStation()).toBe(false);
+  });
+
+  test("Pirate: a level 5 port unlocks the warship SAMs", async () => {
+    const { game, a } = await makeGame(true, { a: Commander.Pirate });
+    expect(ultimateUnlocked(a, Commander.Pirate)).toBe(false);
+    a.addGold(10_000_000n);
+    const port = a.buildUnit(UnitType.Port, a.spawnTile()!, {});
+    for (let i = 1; i < COMMANDERS.pirate.ultPortLevel; i++)
+      port.increaseLevel();
+    expect(ultimateUnlocked(a, Commander.Pirate)).toBe(true);
+    executeTicks(game, 12);
+    expect(a.zilka()!.pirateSam).toBe(true);
   });
 
   test("intents and config ride the wire", () => {

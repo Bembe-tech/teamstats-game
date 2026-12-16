@@ -48,6 +48,11 @@ import {
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { GameView } from "../view";
+import {
+  COMMANDERS,
+  Commander,
+  zilkaNukeSizePercent,
+} from "@openfront/engine-lib/game/ZilkaMode";
 
 /** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
@@ -1065,12 +1070,27 @@ export class BuildPreviewController implements Controller {
         return this.game.config().samRange(level);
       }
       case UnitType.AtomBomb:
-      case UnitType.HydrogenBomb:
-        return this.game.config().nukeMagnitudes(u.type).outer;
+      case UnitType.HydrogenBomb: {
+        // Commanders & Buffs: the Scientist's nukes are bigger
+        const outer = this.game.config().nukeMagnitudes(u.type).outer;
+        if (!this.game.config().zilkaMode?.()) return outer;
+        const pct = zilkaNukeSizePercent(
+          this.game.myPlayer()?.zilka?.() ?? null,
+        );
+        return Math.round((outer * pct) / 100);
+      }
       case UnitType.Factory:
         return this.game.config().trainStationMaxRange();
-      case UnitType.DefensePost:
-        return this.game.config().defensePostRange();
+      case UnitType.DefensePost: {
+        // Commanders & Buffs: the Tank's defense posts cover twice the ground
+        const range = this.game.config().defensePostRange();
+        const z = this.game.config().zilkaMode?.()
+          ? (this.game.myPlayer()?.zilka?.() ?? null)
+          : null;
+        return z?.commander === Commander.Tank
+          ? Math.round((range * COMMANDERS.tank.defensePostRangePercent) / 100)
+          : range;
+      }
       default:
         return 0;
     }
