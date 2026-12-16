@@ -193,6 +193,7 @@ export class ZilkaPanel extends LitElement implements Controller {
   public eventBus: EventBus;
 
   private open = true;
+  private pickerHidden = false;
   private target: string | null = null;
 
   createRenderRoot() {
@@ -240,6 +241,21 @@ export class ZilkaPanel extends LitElement implements Controller {
 
   private renderPicker(me: PlayerView | null) {
     const current = me?.zilka()?.commander ?? Commander.None;
+    const info = current !== Commander.None ? COMMANDER_INFO[current] : null;
+    // Zilka 12-16: the window can be folded away to see the map
+    if (this.pickerHidden) {
+      return html`<button
+        type="button"
+        class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] rounded-lg border border-amber-400/60 bg-slate-900/90 px-4 py-2 text-sm font-bold text-amber-300 shadow-2xl backdrop-blur hover:bg-slate-800"
+        @click=${() => {
+          this.pickerHidden = false;
+          this.requestUpdate();
+        }}
+      >
+        ${info ? html`${info.icon} ${info.name}` : html`🎖️ Pick your commander`}
+        <span class="ml-1 text-white/60">▴ show</span>
+      </button>`;
+    }
     return html`<div
       class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(980px,96vw)] rounded-xl border border-amber-400/60 bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
     >
@@ -247,9 +263,22 @@ export class ZilkaPanel extends LitElement implements Controller {
         <div class="text-lg font-bold text-amber-300">
           🎖️ Pick your commander
         </div>
-        <div class="text-xs text-slate-300">
-          Commanders &amp; Buffs · created by <b>Zilka</b> · you can change it
-          until the spawn phase ends
+        <div class="flex items-center gap-3">
+          <div class="text-xs text-slate-300">
+            Commanders &amp; Buffs · created by <b>Zilka</b> · you can change it
+            until the spawn phase ends
+          </div>
+          <button
+            type="button"
+            title="Hide this window to see the map"
+            class="shrink-0 rounded-md border border-white/20 bg-white/10 px-2 py-1 text-xs font-bold text-white hover:bg-white/20"
+            @click=${() => {
+              this.pickerHidden = true;
+              this.requestUpdate();
+            }}
+          >
+            ▾ Hide
+          </button>
         </div>
       </div>
       <div class="mb-2 text-xs text-slate-300">

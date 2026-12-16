@@ -32,7 +32,7 @@ import type {
   NukeTelegraphData,
   UnitState,
 } from "./render/types";
-import type { GameView } from "./view";
+import type { GameView, PlayerView } from "./view";
 
 const CELL = 4; // vision grid cell size in tiles
 // Game updates between two vision recomputes (10 updates = 1 s).
@@ -184,13 +184,28 @@ export class FogOfWar {
     return this.vis[cy * this.cw + cx] === 1;
   }
 
+  private anyFriendAlive(gameView: GameView, me: PlayerView): boolean {
+    if (me.isAlive()) return true;
+    for (const p of gameView.playerViews()) {
+      if (p !== me && p.isAlive() && me.isFriendly(p)) return true;
+    }
+    return false;
+  }
+
   private shouldFog(gameView: GameView): boolean {
     if (!gameView.config().fogOfWar?.()) return false;
     const me = gameView.myPlayer();
     // Commanders & Buffs (by Zilka): the fog stays for spectators and dead
     // players (no full map to pass on to the living), until the game is over.
-    // Dead players still see what their team / allies see.
-    if (gameView.config().zilkaMode?.() && !gameView.gameOver()) return true;
+    // Dead players still see what their team / allies see; once the whole
+    // team (and every ally) is dead there is nobody to tell, so they get the
+    // full map like a spectator (Zilka 12-16).
+    if (gameView.config().zilkaMode?.() && !gameView.gameOver()) {
+      if (me === null || gameView.inSpawnPhase() || !me.hasSpawned()) {
+        return true;
+      }
+      return this.anyFriendAlive(gameView, me);
+    }
     if (me === null) return false;
     // In the spawn phase the player has no land yet: still fogged (spawns hidden)
     return gameView.inSpawnPhase() || me.isAlive();

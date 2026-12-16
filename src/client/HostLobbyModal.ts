@@ -1626,6 +1626,14 @@ export class HostLobbyModal extends BaseModal {
           <aside class="ts-side">
             ${this.renderSideSummary()}
             <div class="ts-start">
+              <!-- TeamStats.Pro: the host can watch instead of playing -->
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span
+                  class="text-[10px] font-bold uppercase tracking-widest text-white/50"
+                  >You</span
+                >
+                ${this.renderSpectateToggle()}
+              </div>
               ${this.renderStartIn()}
               <o-button
                 variant=${secondsRemaining !== null ? "warning" : "primary"}

@@ -12,20 +12,32 @@ function view(opts: {
   spectator?: boolean;
   dead?: boolean;
   over?: boolean;
+  // a teammate: alive, dead, or none
+  mate?: "alive" | "dead";
 }) {
+  const mate = {
+    smallID: () => 2,
+    isAlive: () => opts.mate === "alive",
+  };
   const me = {
     smallID: () => ME,
     isAlive: () => !opts.dead,
-    isFriendly: () => false,
+    hasSpawned: () => true,
+    isFriendly: (p: unknown) => p === mate,
     incomingAttacks: () => [],
   };
-  const enemy = { smallID: () => ENEMY };
+  const enemy = { smallID: () => ENEMY, isAlive: () => true };
   return {
     config: () => ({ fogOfWar: () => true, zilkaMode: () => opts.zilka }),
     inSpawnPhase: () => false,
     gameOver: () => opts.over === true,
     myPlayer: () => (opts.spectator ? null : me),
-    playerViews: () => (opts.spectator ? [enemy] : [me, enemy]),
+    playerViews: () =>
+      opts.spectator
+        ? [enemy]
+        : opts.mate
+          ? [me, mate, enemy]
+          : [me, enemy],
     player: () => enemy,
   } as never;
 }
@@ -65,8 +77,11 @@ function enemyLand(): Uint16Array {
 }
 
 describe("Fog of War in Commanders & Buffs", () => {
-  test("spectators and dead players stay fogged in the mode", () => {
-    for (const v of [{ spectator: true }, { dead: true }]) {
+  test("spectators and dead players with a living teammate stay fogged in the mode", () => {
+    for (const v of [
+      { spectator: true },
+      { dead: true, mate: "alive" as const },
+    ]) {
       const fog = new FogOfWar(W, H);
       fog.filter(view({ zilka: true, ...v }), frame(enemyLand()));
       expect(fog.active()).toBe(true);
@@ -79,6 +94,9 @@ describe("Fog of War in Commanders & Buffs", () => {
       { zilka: false, spectator: true },
       { zilka: false, dead: true },
       { zilka: true, dead: true, over: true },
+      // the whole team is dead: full map like a spectator (Zilka 12-16)
+      { zilka: true, dead: true, mate: "dead" as const },
+      { zilka: true, dead: true },
     ]) {
       const fog = new FogOfWar(W, H);
       fog.filter(view(v), frame(enemyLand()));
