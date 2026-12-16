@@ -1,5 +1,5 @@
 {
-  "categories": ["oceania", "fictional", "new"],
+  "categories": ["oceania", "fictional"],
   "id": "Zealandia",
   "map": {
     "height": 1888,
@@ -16,7 +16,6 @@
     "num_land_tiles": 251133,
     "width": 1024
   },
-  "multiplayer_frequency": 4,
   "name": "Zealandia",
   "nations": [
     {

@@ -1,3 +1,20 @@
+import { BOT_COUNT_WARNING, MAX_NATIONS, MAX_TRIBES } from "@openfront/engine-api/Schemas";
+import {
+  Difficulty,
+  Duos,
+  type GameMapId,
+  GameMapType,
+  GameMode,
+  HumansVsNations,
+  Quads,
+  Trios,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { MAX_BOTS, TeamCountConfig } from "@openfront/engine-api/Schemas";
+import {
+  DOOMSDAY_CLOCK_SPEEDS,
+  DoomsdayClockSpeed,
+} from "@openfront/engine-lib/game/DoomsdayClock";
 import {
   LitElement,
   SVGTemplateResult,
@@ -8,30 +25,15 @@ import {
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
-  DOOMSDAY_CLOCK_SPEEDS,
-  DoomsdayClockSpeed,
-} from "../../core/game/DoomsdayClock";
-import {
-  Difficulty,
-  Duos,
-  GameMapType,
-  GameMode,
-  HumansVsNations,
-  Quads,
-  Trios,
-  UnitType,
-} from "../../core/game/Game";
-import {
-  BOT_COUNT_WARNING,
-  MAX_NATIONS,
-  MAX_TRIBES,
-  TeamCountConfig,
-} from "../../core/Schemas";
+  IMPROVED_TEAMS,
+  IMPROVED_TEAMS_MAPS,
+} from "@openfront/engine-lib/game/ImprovedTeamsRules";
 import { translateText } from "../Utils";
 import "./Difficulties";
 import "./DifficultyInfo";
 import "./FluentSlider";
 import "./map/MapPicker";
+import type { MapPicker } from "./map/MapPicker";
 
 const ACTIVE_CARD =
   "ts-card ts-on bg-malibu-blue/20 border-malibu-blue/50 shadow-[var(--shadow-malibu-blue)]";
@@ -197,11 +199,13 @@ export interface ToggleOptionConfig {
 
 export interface GameConfigSettingsData {
   map: {
-    selected: GameMapType;
+    selected: GameMapId;
     useRandom: boolean;
     randomMapDivider?: boolean;
     showMedals?: boolean;
     mapWins?: Map<GameMapType, Set<Difficulty>>;
+    // The map picker's Custom tab; no tab without it.
+    customTab?: TemplateResult;
   };
   difficulty: {
     selected: Difficulty;
@@ -214,7 +218,7 @@ export interface GameConfigSettingsData {
     selected: TeamCountConfig;
   };
   options: {
-    titleKey: string;
+    titleKey?: string;
     bots: {
       value: number;
       labelKey: string;
@@ -240,6 +244,13 @@ export interface GameConfigSettingsData {
     titleKey: string;
     disabledUnits: UnitType[];
   };
+  // TeamStats.Pro Improved Teams: own maps, bots per team, fixed pirates,
+  // teams and difficulty (Config forces them)
+  improvedTeams?: {
+    botsPerTeam: number;
+    /** Pirates on the selected map (its manifest nations), 0 = unknown. */
+    pirates: number;
+  };
 }
 
 @customElement("game-config-settings")
@@ -257,7 +268,11 @@ export class GameConfigSettings extends LitElement {
   private shows(part: "map" | "mode" | "options" | "units"): boolean {
     return this.section === "all" || this.section === part;
   }
+  // Read-only settings (a publicly listed lobby). The Advanced toggle stays
+  // usable so the settings can still be viewed.
+  @property({ type: Boolean }) locked = false;
   @state() private mapSearchQuery = "";
+  @state() private advancedExpanded = false;
 
   createRenderRoot() {
     return this;
@@ -273,6 +288,35 @@ export class GameConfigSettings extends LitElement {
     );
   }
 
+  private toggleAdvanced = () => {
+    this.advancedExpanded = !this.advancedExpanded;
+  };
+
+  private renderAdvancedToggle(): TemplateResult {
+    const expanded = this.advancedExpanded;
+    return html`<button
+      type="button"
+      aria-expanded=${expanded}
+      data-advanced-settings-toggle
+      @click=${this.toggleAdvanced}
+      class="w-full flex items-center gap-3 px-4 py-3 rounded-xl border text-sm font-bold text-white uppercase tracking-wider transition-all duration-200 active:scale-[0.99] ${
+        expanded ? "bg-malibu-blue/20 border-malibu-blue/50" : INACTIVE_CARD
+      }"
+    >
+      <svg
+        class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+          expanded ? "rotate-90" : ""
+        }"
+        viewBox="0 0 12 12"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M4 2l5 4-5 4z" />
+      </svg>
+      ${translateText("game_settings.advanced_settings")}
+    </button>`;
+  }
+
   private handleMapSearchInput = (event: Event) => {
     const input = event.target as HTMLInputElement;
     this.mapSearchQuery = input.value;
@@ -281,6 +325,15 @@ export class GameConfigSettings extends LitElement {
   private clearMapSearch = () => {
     this.mapSearchQuery = "";
   };
+
+  /**
+   * Shows the map picker's Custom tab, for a custom map picked elsewhere (the
+   * scenario browser): search results would hide it.
+   */
+  showCustomMap(): void {
+    this.mapSearchQuery = "";
+    this.querySelector<MapPicker>("map-picker")?.showCustomTab();
+  }
 
   private handleSelectMap = (map: GameMapType) => {
     this.emit("map-selected", { map });
@@ -317,6 +370,11 @@ export class GameConfigSettings extends LitElement {
   private handleBotsChanged = (event: Event) => {
     const customEvent = event as CustomEvent<{ value: number }>;
     this.emit("bots-changed", customEvent.detail);
+  };
+
+  private handleTeamBotsChanged = (event: Event) => {
+    const customEvent = event as CustomEvent<{ value: number }>;
+    this.emit("improved-teams-bots-changed", customEvent.detail);
   };
 
   private handleNationsChanged = (event: Event) => {
@@ -370,23 +428,25 @@ export class GameConfigSettings extends LitElement {
         <span class="${CARD_LABEL_CLASS} ${stateTextClass(toggle.checked)}">
           ${translateText(toggle.labelKey)}
         </span>
-        ${toggle.checked
-          ? html`
-              <select
-                class="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-white text-xs"
-                @click=${(e: Event) => e.stopPropagation()}
-                @change=${this.handleDoomsdayClockSpeedChange}
-              >
-                ${DOOMSDAY_CLOCK_SPEEDS.map(
-                  (speed) => html`
-                    <option value=${speed} ?selected=${selected === speed}>
-                      ${translateText(`doomsday_clock_speed.${speed}`)}
-                    </option>
-                  `,
-                )}
-              </select>
-            `
-          : nothing}
+        ${
+          toggle.checked
+            ? html`
+                <select
+                  class="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-white text-xs"
+                  @click=${(e: Event) => e.stopPropagation()}
+                  @change=${this.handleDoomsdayClockSpeedChange}
+                >
+                  ${DOOMSDAY_CLOCK_SPEEDS.map(
+                    (speed) => html`
+                      <option value=${speed} ?selected=${selected === speed}>
+                        ${translateText(`doomsday_clock_speed.${speed}`)}
+                      </option>
+                    `,
+                  )}
+                </select>
+              `
+            : nothing
+        }
       </div>
     `;
   }
@@ -428,19 +488,21 @@ export class GameConfigSettings extends LitElement {
           clip-rule="evenodd"
         />
       </svg>
-      ${this.mapSearchQuery
-        ? html`<button
-            type="button"
-            @click=${this.clearMapSearch}
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-full text-white/40 hover:text-white hover:bg-white/10 transition-all"
-          >
-            <svg class="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"
-              />
-            </svg>
-          </button>`
-        : null}
+      ${
+        this.mapSearchQuery
+          ? html`<button
+              type="button"
+              @click=${this.clearMapSearch}
+              class="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-full text-white/40 hover:text-white hover:bg-white/10 transition-all"
+            >
+              <svg class="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"
+                />
+              </svg>
+            </button>`
+          : null
+      }
     </div>`;
   }
 
@@ -451,9 +513,11 @@ export class GameConfigSettings extends LitElement {
   ): TemplateResult {
     const bots = settings.options.bots.value;
     const nations = settings.options.nations;
-    const showNations = nations !== undefined && !nations.hidden;
+    const it = settings.improvedTeams;
+    const showNations = nations !== undefined && !nations.hidden && !it;
     const nationCount = showNations ? nations.value : 0;
-    const unstable = bots > BOT_COUNT_WARNING || nationCount > BOT_COUNT_WARNING;
+    const unstable =
+      bots > BOT_COUNT_WARNING || nationCount > BOT_COUNT_WARNING;
     return html`
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div
@@ -492,6 +556,7 @@ export class GameConfigSettings extends LitElement {
               ></fluent-slider>
             </div>`
           : nothing}
+        ${it ? this.renderImprovedTeamsNations(it) : nothing}
       </div>
       ${unstable
         ? html`<div
@@ -507,12 +572,77 @@ export class GameConfigSettings extends LitElement {
     `;
   }
 
+  // Improved Teams: smart bots per team (slider) and the map's pirates (fixed)
+  private renderImprovedTeamsNations(
+    it: NonNullable<GameConfigSettingsData["improvedTeams"]>,
+  ): TemplateResult {
+    return html`<div
+        class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${it.botsPerTeam >
+        0
+          ? ACTIVE_CARD
+          : INACTIVE_CARD}"
+      >
+        <fluent-slider
+          min="0"
+          max=${IMPROVED_TEAMS.maxBotsPerTeam}
+          step="1"
+          .value=${it.botsPerTeam}
+          labelKey="host_modal.improved_teams_bots_per_team"
+          disabledKey="common.disabled"
+          @value-changed=${this.handleTeamBotsChanged}
+        ></fluent-slider>
+      </div>
+      <div
+        class="col-span-2 rounded-xl p-4 flex flex-col justify-center gap-1 border bg-white/5 border-white/10"
+        title=${translateText("host_modal.improved_teams_pirates_hint")}
+      >
+        <span class="${CARD_LABEL_CLASS} text-white">
+          🏴‍☠️
+          ${it.pirates > 0
+            ? translateText("host_modal.improved_teams_pirates", {
+                num: it.pirates,
+              })
+            : translateText("host_modal.improved_teams_pirates_title")}
+        </span>
+        <span class="text-xs text-white/60">
+          ${translateText("host_modal.improved_teams_pirates_hint")}
+        </span>
+      </div>`;
+  }
+
+  // Improved Teams: teams and difficulty are fixed by the mode
+  private renderImprovedTeamsRules(): TemplateResult {
+    return renderSection(
+      MODE_ICON,
+      "text-purple-400",
+      "bg-purple-500/20",
+      "host_modal.improved_teams_rules",
+      html`<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        ${[
+          "host_modal.improved_teams_rules_teams",
+          "host_modal.improved_teams_rules_bots",
+        ].map(
+          (key) =>
+            html`<div
+              class="rounded-xl p-4 border bg-white/5 border-white/10 text-sm text-white/80"
+            >
+              🔒 ${translateText(key)}
+            </div>`,
+        )}
+      </div>`,
+    );
+  }
+
   render() {
     if (!this.settings) return nothing;
     const settings = this.settings;
+    const it = settings.improvedTeams;
 
     return html`
-      <div class=${this.sectionGapClass}>
+      <div
+        class="${this.sectionGapClass} ${this.locked ? "opacity-60" : ""}"
+        ?inert=${this.locked}
+      >
         ${!this.shows("map")
           ? nothing
           : renderSection(
@@ -528,10 +658,18 @@ export class GameConfigSettings extends LitElement {
                 .mapWins=${settings.map.mapWins ?? new Map()}
                 .onSelectMap=${this.handleSelectMap}
                 .onSelectRandom=${this.handleSelectRandom}
-                .searchQuery=${this.mapSearchQuery}
+                .customTab=${it ? undefined : settings.map.customTab}
+                .searchQuery=${it ? "" : this.mapSearchQuery}
+                .onlyMaps=${it ? IMPROVED_TEAMS_MAPS : null}
+                .onlyMapsTitle=${translateText(
+                  "host_modal.improved_teams_maps",
+                )}
+                .onlyMapsHint=${translateText(
+                  "host_modal.improved_teams_maps_hint",
+                )}
               ></map-picker>`,
               undefined,
-              this.renderMapSearchInput(),
+              it ? undefined : this.renderMapSearchInput(),
             )}
         ${!this.shows("mode")
           ? nothing
@@ -542,7 +680,8 @@ export class GameConfigSettings extends LitElement {
               "host_modal.tribes_and_nations",
               this.renderTribesAndNations(settings),
             )}
-        ${!this.shows("mode")
+        ${it && this.shows("mode") ? this.renderImprovedTeamsRules() : nothing}
+        ${!this.shows("mode") || it
           ? nothing
           : renderSection(
               DIFFICULTY_ICON,
@@ -590,7 +729,7 @@ export class GameConfigSettings extends LitElement {
                 </div>
               `,
             )}
-        ${!this.shows("mode")
+        ${!this.shows("mode") || it
           ? nothing
           : renderSection(
               MODE_ICON,
@@ -619,7 +758,9 @@ export class GameConfigSettings extends LitElement {
                 </div>
               `,
             )}
-        ${settings.gameMode.selected === GameMode.FFA || !this.shows("mode")
+        ${settings.gameMode.selected === GameMode.FFA ||
+        !this.shows("mode") ||
+        it
           ? nothing
           : html`
               <section class="space-y-6">
@@ -658,7 +799,7 @@ export class GameConfigSettings extends LitElement {
               OPTIONS_ICON,
               "text-orange-400",
               "bg-orange-500/20",
-              settings.options.titleKey,
+              settings.options.titleKey ?? "game_settings.options",
               html`
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   ${settings.options.toggles.map((toggle) =>

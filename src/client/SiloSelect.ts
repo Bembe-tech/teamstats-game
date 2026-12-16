@@ -9,7 +9,7 @@
 // On purpose nothing is chosen when a nuke is picked: a plain click still fires
 // from the nearest ready silo, so fast reactions stay one click. The wheel
 // cycles nearest -> 1 -> 2 -> ... -> nearest.
-import { UnitType } from "../core/game/Game";
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import type { UIState } from "./UIState";
 import { translateText } from "./Utils";
 import type { GameView, UnitView } from "./view";

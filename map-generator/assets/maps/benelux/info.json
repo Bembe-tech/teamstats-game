@@ -3,11 +3,8 @@
   "id": "Benelux",
   "name": "Benelux",
   "translation_key": "map.benelux",
-  "categories": ["europe", "countries", "new"],
-  "location": {
-    "lat": 51,
-    "lon": 5
-  },
+  "categories": ["europe", "countries"],
+  "location": { "lat": 51, "lon": 5 },
   "author": "Niels_600",
   "nations": [
     {
@@ -51,6 +48,5 @@
       "flag": "Flanders"
     }
   ],
-  "themes": ["europe"],
-  "multiplayer_frequency": 4
+  "themes": ["europe"]
 }

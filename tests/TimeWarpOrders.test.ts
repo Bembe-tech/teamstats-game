@@ -1,7 +1,8 @@
 // TeamStats.Pro "OpenFront 4D": delayed orders fire on the planned tick.
-import { Executor } from "../src/core/execution/ExecutionManager";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
-import { ORDER_MAX_PENDING } from "../src/core/game/TimeWarp";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { ORDER_MAX_PENDING } from "@openfront/engine-lib/game/TimeWarp";
 import { setup } from "./util/Setup";
 
 let game: Game;

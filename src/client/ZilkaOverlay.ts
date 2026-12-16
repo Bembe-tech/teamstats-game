@@ -3,7 +3,7 @@
 // a ring in the holder's colour, a capture arc while someone is taking it and
 // a pulsing halo while it is free. Also tells the fog how far the player sees
 // (THE STATE doubles the vision). Purely visual.
-import { ZilkaSite } from "../core/game/ZilkaMode";
+import { ZilkaSite } from "@openfront/engine-lib/game/ZilkaMode";
 import { FogOfWar } from "./FogOfWar";
 import { SITE_INFO } from "./hud/layers/ZilkaPanel";
 import type { GameView, PlayerView } from "./view";

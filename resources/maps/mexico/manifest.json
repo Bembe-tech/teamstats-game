@@ -1,5 +1,5 @@
 {
-  "categories": ["north_america", "countries", "new"],
+  "categories": ["north_america", "countries"],
   "id": "Mexico",
   "map": {
     "height": 2100,
@@ -16,7 +16,6 @@
     "num_land_tiles": 394880,
     "width": 1460
   },
-  "multiplayer_frequency": 4,
   "name": "Mexico",
   "nations": [
     {

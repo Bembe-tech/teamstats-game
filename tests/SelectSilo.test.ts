@@ -1,19 +1,9 @@
-import { ConstructionExecution } from "../src/core/execution/ConstructionExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  Unit,
-  UnitType,
-} from "../src/core/game/Game";
-import {
-  BuildUnitIntentSchema,
-  ClientIntentMessageSchema,
-  GameConfigSchema,
-  GameID,
-} from "../src/core/Schemas";
+import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { Game, Player, Unit } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { BuildUnitIntentSchema, GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
+import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
 import { setup } from "./util/Setup";
 import { constructionExecution, executeTicks } from "./util/utils";
 
@@ -54,7 +44,7 @@ function launch(
   type = UnitType.AtomBomb,
 ) {
   game.addExecution(
-    new ConstructionExecution(p, type, game.ref(80, 80), true, 1, siloId),
+    new ConstructionExecution(p, type, game.ref(80, 80), true, 1, false, siloId),
   );
   executeTicks(game, 3);
 }

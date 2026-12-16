@@ -1,19 +1,13 @@
 import { vi } from "vitest";
-import { AirDropExecution } from "../src/core/execution/AirDropExecution";
-import { CargoPlaneExecution } from "../src/core/execution/CargoPlaneExecution";
-import { ConstructionExecution } from "../src/core/execution/ConstructionExecution";
-import { NukeExecution } from "../src/core/execution/NukeExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  Unit,
-  UnitType,
-} from "../src/core/game/Game";
-import { GameID } from "../src/core/Schemas";
-import { NukeType } from "../src/core/StatsSchemas";
+import { AirDropExecution } from "@openfront/engine/execution/AirDropExecution";
+import { CargoPlaneExecution } from "@openfront/engine/execution/CargoPlaneExecution";
+import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
+import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { Game, Player, Unit } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { GameID } from "@openfront/engine-api/Schemas";
+import { NukeType } from "@openfront/engine-api/StatsSchemas";
 import { setup } from "./util/Setup";
 import { constructionExecution, executeTicks } from "./util/utils";
 

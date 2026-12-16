@@ -1,21 +1,13 @@
+import { Nation } from "@openfront/engine-api/game/GameTypes";
 // TeamStats.Pro Improved Teams: always 2 teams, each on its own side of the
 // map (GameImpl.teamSpawnArea, SpawnExecution), and the smart team bots build
 // their first port and factory early (NationStructureBehavior).
-import { NationStructureBehavior } from "../src/core/execution/nation/NationStructureBehavior";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import {
-  ColoredTeams,
-  Difficulty,
-  Game,
-  GameMode,
-  GameType,
-  Nation,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { PseudoRandom } from "../src/core/PseudoRandom";
-import { GameConfig } from "../src/core/Schemas";
+import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { Game } from "@openfront/engine/game/Game";
+import { ColoredTeams, Difficulty, GameMode, GameType, PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { GameConfig } from "@openfront/engine-api/Schemas";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

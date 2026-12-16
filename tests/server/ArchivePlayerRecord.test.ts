@@ -1,6 +1,6 @@
+import { GameType } from "@openfront/engine-api/game/GameTypes";
+import { PartialGameRecord } from "@openfront/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GameType } from "../../src/core/game/Game";
-import { PartialGameRecord } from "../../src/core/Schemas";
 import {
   cid,
   makeClient,
@@ -36,12 +36,12 @@ describe("archived game records", () => {
 
   const archived = () => archive.mock.calls[0][0];
 
-  it("preserves simulation inputs (teamIndex, friends, isLobbyCreator) so replays stay in sync", async () => {
+  it("preserves simulation inputs (teamIndex, isLobbyCreator) and omits friends so replays stay in sync without exposing friendships", async () => {
     // Matchmade 2v2: the server stamps teamIndex on the game start info and
     // every client pins teams from it. The archived record is replayed
-    // through the same team assignment, so these fields must survive
-    // archiving — dropping them makes replays re-derive different teams and
-    // desync from the recorded hashes.
+    // through the same team assignment, so teamIndex and isLobbyCreator must
+    // survive archiving, while friends is omitted to keep public game records
+    // free of third-party friendship links.
     const ALICE = cid("alice");
     const BOB = cid("bob");
     const game = makeGame({
@@ -87,17 +87,60 @@ describe("archived game records", () => {
       clanTag: "AA",
       persistentID: "alice-pid",
       teamIndex: 0,
-      friends: [BOB],
       isLobbyCreator: true,
     });
+    expect(a.friends).toBeUndefined();
     expect(b).toMatchObject({
       clientID: BOB,
       teamIndex: 1,
       isLobbyCreator: false,
     });
-    // No friends in the game is recorded as the field being absent.
     expect(b.friends).toBeUndefined();
     expect(archived().info.winner).toEqual(["player", ALICE]);
+  });
+
+  it("records clan wars players under their team's clan, not the tag they joined with", async () => {
+    // The API rates clan wars by the clan tags in the record, so they come
+    // from the assignment: alice joined with another clan's tag, bob with
+    // none.
+    const ALICE = cid("alice");
+    const BOB = cid("bob");
+    const game = makeGame({
+      config: { gameType: GameType.Public },
+      matchmakingTeams: [["alice-pub"], ["bob-pub"]],
+      matchmakingClanTags: ["ALLY", "BETA"],
+      deps: { archive },
+    });
+    const alice = makeClient({
+      clientID: ALICE,
+      persistentID: "alice-pid",
+      username: "alice",
+      clanTag: "OTHER",
+      publicId: "alice-pub",
+      ip: "1.1.1.1",
+    });
+    const bob = makeClient({
+      clientID: BOB,
+      persistentID: "bob-pid",
+      username: "bob",
+      publicId: "bob-pub",
+      ip: "2.2.2.2",
+    });
+    game.joinClient(alice);
+    game.joinClient(bob);
+    startGame(game);
+
+    for (const c of [alice, bob]) {
+      await mockWsOf(c).emit({
+        type: "winner",
+        winner: ["player", ALICE],
+        allPlayersStats: {},
+      });
+    }
+
+    const [a, b] = archived().info.players;
+    expect(a).toMatchObject({ clientID: ALICE, clanTag: "ALLY", teamIndex: 0 });
+    expect(b).toMatchObject({ clientID: BOB, clanTag: "BETA", teamIndex: 1 });
   });
 
   it("records a player the winner vote has no stats for without a warn line", async () => {

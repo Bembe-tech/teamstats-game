@@ -8,9 +8,19 @@ WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     GAME_ENV=prod \
     NUM_WORKERS=1 \
-    INSTANCE_LETTER=a
+    INSTANCE_LETTER=a \
+    HUSKY=0
+# OpenFront v0.37 needs npm 12 (package.json engines)
+RUN npm install --global --ignore-scripts npm@12.1.0
 
-COPY package.json package-lock.json ./
+# The workspace manifests come along so npm ci can link
+# node_modules/@openfront/* to packages/*.
+COPY package.json package-lock.json .npmrc ./
+COPY packages/engine/package.json ./packages/engine/
+COPY packages/engine-api/package.json ./packages/engine-api/
+COPY packages/engine-lib/package.json ./packages/engine-lib/
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/zbin/package.json ./packages/zbin/
 RUN npm ci --ignore-scripts
 
 COPY . .

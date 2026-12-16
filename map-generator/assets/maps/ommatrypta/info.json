@@ -3,7 +3,7 @@
   "id": "Ommatrypta",
   "name": "Ommatrypta",
   "translation_key": "map.ommatrypta",
-  "categories": ["arcade", "new"],
+  "categories": ["arcade"],
   "author": "Patrick Plays Badly",
   "description": "Eyes!! So many eyes!?!",
   "special_team_count": 13,
@@ -111,6 +111,7 @@
       "name": "Balling"
     }
   ],
+
   "layers": [
     {
       "id": "eyeland",
@@ -125,6 +126,5 @@
       "nukeable": false
     }
   ],
-  "themes": ["scary", "fantasy"],
-  "multiplayer_frequency": 4
+  "themes": ["scary", "fantasy"]
 }

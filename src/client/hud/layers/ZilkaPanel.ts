@@ -4,8 +4,8 @@
 // sites on the map with their timers. Rules: core/game/ZilkaMode.ts.
 import { LitElement, html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
-import { EventBus } from "../../../core/EventBus";
-import { PlayerType } from "../../../core/game/Game";
+import { EventBus } from "@openfront/shared/EventBus";
+import { PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   COMMANDERS,
   COMMANDER_IDS,
@@ -15,14 +15,14 @@ import {
   ultimateCooldownLeft,
   ultimateIsPassive,
   ultimateNeedsTarget,
-} from "../../../core/game/ZilkaMode";
+} from "@openfront/engine-lib/game/ZilkaMode";
 import { Controller } from "../../Controller";
 import { GoToPositionEvent } from "../../TransformHandler";
 import {
   SendZilkaCommanderEvent,
   SendZilkaUltimateEvent,
 } from "../../Transport";
-import { renderNumber } from "../../Utils";
+import { renderNumber } from "@openfront/engine-lib/Format";
 import { GameView, PlayerView } from "../../view";
 
 export interface CommanderInfo {

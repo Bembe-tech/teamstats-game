@@ -1,9 +1,10 @@
 // TeamStats.Pro "OpenFront 4D": the Time Echo gives back recently lost land,
 // freezes attacks on the player for a moment, and has uses, a cooldown and a
 // gold cost (rules in src/core/game/TimeWarp.ts).
-import { AttackExecution } from "../src/core/execution/AttackExecution";
-import { TimeEchoExecution } from "../src/core/execution/TimeEchoExecution";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
+import { TimeEchoExecution } from "@openfront/engine/execution/TimeEchoExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   ChronoLog,
   ECHO_COOLDOWN_TICKS,
@@ -11,7 +12,7 @@ import {
   ECHO_SHIELD_TICKS,
   ECHO_WINDOW_TICKS,
   echoCost,
-} from "../src/core/game/TimeWarp";
+} from "@openfront/engine-lib/game/TimeWarp";
 import { setup } from "./util/Setup";
 
 let game: Game;

@@ -6,7 +6,7 @@
 // moved smoothly between ticks, with a ground shadow, a fading contrail, the
 // landing line of troop planes, fighter gunfire and a puff where a plane is
 // shot down. Purely visual: nothing here feeds the simulation.
-import { UnitType } from "../core/game/Game";
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { FogOfWar } from "./FogOfWar";
 import {
   airplanePath,

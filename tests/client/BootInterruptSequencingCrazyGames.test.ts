@@ -41,6 +41,7 @@ vi.mock("../../src/client/SteamSDK", () => ({
   steamSDK: { isOnSteam: () => false, getUser: vi.fn(async () => null) },
 }));
 
+import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import {
   lapseShownAfterDispatch,
   nextBootInterrupt,
@@ -49,7 +50,6 @@ import {
 } from "../../src/client/BootInterrupts";
 import { LAPSE_NOTICE_KEY } from "../../src/client/PlayerName";
 import { UsernameInput } from "../../src/client/UsernameInput";
-import type { UserMeResponse } from "../../src/core/ApiSchemas";
 
 // Lapsed, still inside the grace window, and holding unclaimed rewards — the
 // pair that collides.
@@ -102,6 +102,9 @@ describe("boot sequencing on CrazyGames", () => {
       storeClaimPrompt: () => {},
       updateSteamGrant: () => {},
       markNoticeSeen: () => {},
+      markMessageSeen: () => {},
+      markPromotionsPromptSeen: () => {},
+      setHidePromotions: () => {},
       now: () => Date.now(),
     };
     const player = userMe.player;
@@ -119,6 +122,14 @@ describe("boot sequencing on CrazyGames", () => {
       rewardCount: (player.rewards ?? []).length,
       claimPromptDue: true,
       claimStringsReady: true,
+      reportThanksDue: false,
+      reportThanksStringsReady: true,
+      promotionsPromptDue: false,
+      promotionsPromptStringsReady: true,
+      giftEndingDue: false,
+      giftEndingStringsReady: true,
+      renewalPushedDue: false,
+      renewalPushedStringsReady: true,
     });
     await runBootInterrupt(
       interrupt,

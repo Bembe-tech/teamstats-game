@@ -336,7 +336,7 @@
       "name": "Alegranza"
     }
   ],
-  "categories": ["africa", "new"],
+  "categories": ["africa"],
   "id": "CanaryIslands",
   "map": {
     "height": 1400,
@@ -353,7 +353,6 @@
     "num_land_tiles": 146323,
     "width": 2000
   },
-  "multiplayer_frequency": 4,
   "name": "Canary Islands",
   "nations": [
     {

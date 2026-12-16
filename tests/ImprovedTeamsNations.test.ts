@@ -1,6 +1,6 @@
 // TeamStats.Pro Improved Teams: map nations = pirates, the Nations setting = smart team bots.
-import { createNationsForGame } from "../src/core/game/NationCreation";
-import { PseudoRandom } from "../src/core/PseudoRandom";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 test("nation creation improved teams", () => {
   const manifest = [
     { name: "P1", coordinates: [1, 1] as [number, number] },

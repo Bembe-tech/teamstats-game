@@ -7,23 +7,20 @@
 // (The attacker starts with about twice the defender's troops.)
 import path from "path";
 import { fileURLToPath } from "url";
-import { Config } from "../../../src/core/configuration/Config";
-import { AttackExecution } from "../../../src/core/execution/AttackExecution";
-import { TimeEchoExecution } from "../../../src/core/execution/TimeEchoExecution";
-import { TimeGhostExecution } from "../../../src/core/execution/TimeGhostExecution";
-import { TimeLoopExecution } from "../../../src/core/execution/TimeLoopExecution";
-import {
-  Execution,
-  Game,
-  PlayerInfo,
-  PlayerType,
-} from "../../../src/core/game/Game";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
+import { TimeEchoExecution } from "@openfront/engine/execution/TimeEchoExecution";
+import { TimeGhostExecution } from "@openfront/engine/execution/TimeGhostExecution";
+import { TimeLoopExecution } from "@openfront/engine/execution/TimeLoopExecution";
+import { Execution, Game } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import { setup } from "../../util/Setup";
 
 type Answer = "none" | "echo" | "ghost" | "loop";
 
 async function duel(answer: Answer, seed: number) {
-  // The real rules (Config), not the test config
+  // The real rules (EngineConfig), not the test config
   const game: Game = await setup(
     "big_plains",
     { timeWarp: true },
@@ -32,7 +29,7 @@ async function duel(answer: Answer, seed: number) {
       new PlayerInfo("def", PlayerType.Human, null, "def"),
     ],
     path.join(path.dirname(fileURLToPath(import.meta.url)), "../../util"),
-    Config,
+    EngineConfig,
   );
   const att = game.player("att");
   const def = game.player("def");

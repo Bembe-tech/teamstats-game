@@ -5,7 +5,7 @@ import type {
   LogLevel,
   TransportItem,
 } from "@grafana/faro-web-sdk";
-import { GameEnv } from "../core/configuration/Config";
+import { GameEnv } from "@openfront/shared/configuration/Env";
 import { ClientEnv } from "./ClientEnv";
 import { clientPlatform } from "./ClientPlatform";
 
@@ -36,17 +36,17 @@ import { clientPlatform } from "./ClientPlatform";
 // warnings. Prod has enough players that 1% is plenty of signal; everywhere
 // else every session reports, so a staging or dev deployment shows
 // everything at once.
-export function sessionSamplingRate(env: GameEnv): number {
+function sessionSamplingRate(env: GameEnv): number {
   return env === GameEnv.Prod ? 0.01 : 1;
 }
 
 // Fraction of sessions that send their errors: exceptions and console.error.
 // About one prod session in ten hits one, so at 100% nearly every error
-// would be its own billed session; at 10% a common error still shows up
-// hundreds of times a day. Both rates cut the same hash (isSessionSampled),
+// would be its own billed session; at 5% a common error still shows up
+// over a hundred times a day. Both rates cut the same hash (isSessionSampled),
 // so the 1% sessions are among these and send their errors too.
-export function errorSamplingRate(env: GameEnv): number {
-  return env === GameEnv.Prod ? 0.1 : 1;
+function errorSamplingRate(env: GameEnv): number {
+  return env === GameEnv.Prod ? 0.05 : 1;
 }
 
 /**
@@ -161,6 +161,15 @@ export function initTelemetry(): Promise<Faro | null> {
 // event volume, none of it actionable since nothing is actually blocked.
 const DROPPED_EVENTS = new Set(["securitypolicyviolation"]);
 
+// Sent from this fraction of prod sessions, whatever their sampling: the ad
+// partner is sent our ad reports. Ad frames turn up in thousands of games a
+// day, so one session in twenty is enough to see each format's rate.
+const EVENT_RATES = new Map([["ad_frame_in_game", 0.05]]);
+// These skip isRepeated, so each gets a page-wide cap of its own against an
+// ad script stuck re-adding what we remove.
+const MAX_EVENTS_PER_NAME = 20;
+const eventsSent = new Map<string, number>();
+
 /**
  * Forwards console[method] calls made from our bundle to Faro as log lines
  * at `level`, with the stack of an Error argument when there is one.
@@ -210,6 +219,20 @@ function filterSignal(
     if (item.type === "event") {
       const name = (item.payload as { name?: unknown } | null)?.name;
       if (typeof name === "string" && DROPPED_EVENTS.has(name)) return null;
+      const eventRate =
+        typeof name === "string" ? EVENT_RATES.get(name) : undefined;
+      if (typeof name === "string" && eventRate !== undefined) {
+        const rate = Math.max(eventRate, samplingRate);
+        const sessionId = item.meta.session?.id;
+        if (rate < 1) {
+          if (sessionId === undefined) return null;
+          if (!isSessionSampled(sessionId, rate)) return null;
+        }
+        const count = eventsSent.get(name) ?? 0;
+        if (count >= MAX_EVENTS_PER_NAME) return null;
+        eventsSent.set(name, count + 1);
+        return slimBrowserMeta(scrubUrls(item));
+      }
     }
     if (item.type === "exception" && isThirdPartyException(item)) return null;
     const sessionId = item.meta.session?.id;
@@ -294,7 +317,7 @@ function slimBrowserMeta(item: TransportItem): TransportItem {
  * has initialized. So every URL that leaves the page is cut to origin +
  * path: no query, no hash.
  */
-export function stripUrl(url: string): string {
+function stripUrl(url: string): string {
   return url.split(/[?#]/, 1)[0];
 }
 
@@ -320,6 +343,7 @@ export function resetTelemetry(): void {
   faroPromise = null;
   sent.clear();
   sentTotal = 0;
+  eventsSent.clear();
 }
 
 /**
@@ -360,6 +384,17 @@ export function reportMeasurement(
   void initTelemetry().then((faro) => {
     if (faro === null) return;
     faro.api.pushMeasurement({ type, values }, { context });
+  });
+}
+
+/** A named Faro event; see EVENT_RATES for the ones sampled at their own rate. */
+export function reportEvent(
+  name: string,
+  attributes: Record<string, string>,
+): void {
+  void initTelemetry().then((faro) => {
+    if (faro === null) return;
+    faro.api.pushEvent(name, attributes);
   });
 }
 

@@ -3,13 +3,10 @@
   "id": "London",
   "name": "London",
   "translation_key": "map.london",
-  "location": {
-    "lat": 51.3,
-    "lon": 0
-  },
+  "location": { "lat": 51.3, "lon": 0 },
   "author": "Tristar",
   "description": "A map of the Greater London area. Founded by the Romans in AD 43 as a settlement named Londinium, London is the capital city of England and the United Kingdom, and its largest metropolis. It is also the country's economic, transportation, and cultural center with a history spanning nearly 2,000 years.",
-  "categories": ["europe", "new"],
+  "categories": ["europe"],
   "nations": [
     {
       "coordinates": [1396, 1285],
@@ -324,6 +321,5 @@
       "flag": "Greater London"
     }
   ],
-  "themes": ["europe"],
-  "multiplayer_frequency": 4
+  "themes": ["europe"]
 }

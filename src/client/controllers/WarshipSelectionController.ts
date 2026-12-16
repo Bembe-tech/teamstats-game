@@ -1,7 +1,6 @@
-import { Cell } from "src/core/game/Game";
-import { EventBus } from "../../core/EventBus";
-import { UnitType } from "../../core/game/Game";
-import { TileRef } from "../../core/game/GameMap";
+import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { Cell, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { EventBus } from "@openfront/shared/EventBus";
 import { Controller } from "../Controller";
 import {
   CloseViewEvent,
@@ -183,7 +182,7 @@ export class WarshipSelectionController implements Controller {
       clickRef = this.game.ref(cell.x, cell.y);
     }
     const isWater = this.game.isWater(clickRef);
-    const airports = this.game.config().airports();
+    const airports = this.game.config().airports?.();
     if (!isWater) {
       // Airports and Planes: selected fighters may be sent over land too.
       // Selecting still needs a water click, so a land click with nothing
@@ -233,7 +232,12 @@ export class WarshipSelectionController implements Controller {
     if (!this.game.isValidCoord(cell.x, cell.y)) return;
 
     const clickRef = this.game.ref(cell.x, cell.y);
-    if (this.game.inSpawnPhase()) {
+    // The onboarding tutorial teaches one tap: on land it spawns, attacks
+    // or sends a boat directly, without the radial menu.
+    if (
+      this.game.inSpawnPhase() ||
+      this.game.config().gameConfig().tutorial === true
+    ) {
       if (!this.game.isWater(clickRef)) {
         this.eventBus.emit(new MouseUpEvent(event.x, event.y));
       }
@@ -245,7 +249,7 @@ export class WarshipSelectionController implements Controller {
       hasSelection &&
       moveTargetAllowed(
         this.game.isWater(clickRef),
-        this.game.config().airports(),
+        this.game.config().airports?.(),
       )
     ) {
       this.onMouseUp(new MouseUpEvent(event.x, event.y), clickRef);

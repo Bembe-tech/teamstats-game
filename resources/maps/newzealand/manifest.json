@@ -316,7 +316,7 @@
       "name": "Invercargill"
     }
   ],
-  "categories": ["oceania", "new"],
+  "categories": ["oceania"],
   "id": "NewZealand",
   "map": {
     "height": 3448,
@@ -333,7 +333,6 @@
     "num_land_tiles": 189565,
     "width": 944
   },
-  "multiplayer_frequency": 4,
   "name": "New Zealand",
   "nations": [
     {

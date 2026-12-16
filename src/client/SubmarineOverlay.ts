@@ -5,16 +5,28 @@
 // - enemy submarines within sonar range of one of your team's submarines, or
 //   for 10 s after they launched an atom bomb (red ping ring); everyone
 //   else's stay invisible.
-// Your own submarines show a faint sonar ring, selected ones a white ring.
+// They are pixel-art sprites in the warship family (SubmarineSprite.ts): one
+// sprite pixel = one tile, light band in the owner's territory colour (or the
+// owner's submarine skin, else their warship skin, like the GL warship
+// effect), dark band in their border colour, drawn upright like warships.
+// Under water (friendly view) they are a bit see-through. Your own submarines show a faint sonar
+// ring, selected ones a white ring.
 // A small button (bottom left, only while you have a submarine) turns
 // "sink trade" on and off for all your submarines. Purely visual apart from
 // that button's intent.
-import { EventBus } from "../core/EventBus";
-import { UnitType } from "../core/game/Game";
-import { SUBMARINE, submarineRevealed } from "../core/game/ImprovedTeams";
+import { findEffectForSlot, type Effect } from "@openfront/shared/CosmeticSchemas";
+import { EventBus } from "@openfront/shared/EventBus";
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { SUBMARINE, submarineRevealed } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { iconColor } from "./components/TspEffectCanvas";
+import { getCachedCosmetics } from "./Cosmetics";
 import { UnitSelectionEvent } from "./InputHandler";
+import { SUBMARINE_SPRITE } from "./SubmarineSprite";
 import { SendSubmarineModeIntentEvent } from "./Transport";
 import type { GameView, PlayerView, UnitView } from "./view";
+
+const SUB_W = SUBMARINE_SPRITE[0].length;
+const SUB_H = SUBMARINE_SPRITE.length;
 
 interface Track {
   x: number;
@@ -120,7 +132,10 @@ export class SubmarineOverlay {
       if (sx < -200 || sy < -200 || sx > c.width + 200 || sy > c.height + 200) {
         continue;
       }
-      const color = unit.owner().territoryColor().toHex();
+      const owner = unit.owner();
+      const color = owner.territoryColor().toHex();
+      const border = owner.borderColor().toHex();
+      const skin = this.skin(owner);
       const mine = me !== null && unit.owner() === me;
       ctx.save();
       // sonar ring of my own submarines
@@ -152,8 +167,8 @@ export class SubmarineOverlay {
         ctx.arc(sx, sy, Math.max(12 * dpr, 6 * s), 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.globalAlpha = friendly ? 0.78 : 0.95;
-      this.drawHull(ctx, sx, sy, t.heading, Math.max(14 * dpr, 7 * s), color);
+      ctx.globalAlpha = friendly ? 0.7 : 0.95;
+      this.drawSprite(ctx, sx, sy, Math.max(1, s), color, border, skin, now);
       // health bar when hurt (only for those who can see it)
       const hp = unit.health();
       if (hp > 0 && hp < SUBMARINE.maxHealth) {
@@ -203,47 +218,61 @@ export class SubmarineOverlay {
     return t;
   }
 
-  /** A submarine seen from above: long rounded hull, conning tower, a bit of wake. */
-  private drawHull(
+  /** The owner's submarine skin, else their warship skin (null: none). */
+  private skin(owner: PlayerView): Effect | null {
+    const effects = owner.cosmetics?.effects;
+    if (!effects) return null;
+    const catalog = getCachedCosmetics();
+    for (const slot of ["submarine", "warship"]) {
+      const sel = effects[slot];
+      if (!sel) continue;
+      const e = findEffectForSlot(catalog, slot, sel.name);
+      if (e) return e;
+    }
+    return null;
+  }
+
+  /** The sprite centred on (x, y), one sprite pixel per tile, upright. */
+  private drawSprite(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
-    heading: number,
-    len: number,
+    px: number,
     color: string,
+    border: string,
+    skin: Effect | null,
+    nowMs: number,
   ): void {
-    const w = len * 0.28;
-    ctx.translate(x, y);
-    ctx.rotate(heading);
-    // wake behind
-    ctx.fillStyle = "rgba(200,235,255,.35)";
-    ctx.beginPath();
-    ctx.moveTo(-len * 0.5, 0);
-    ctx.lineTo(-len * 0.95, -w * 0.7);
-    ctx.lineTo(-len * 0.95, w * 0.7);
-    ctx.closePath();
-    ctx.fill();
-    // hull
-    ctx.beginPath();
-    ctx.moveTo(len * 0.5, 0);
-    ctx.quadraticCurveTo(len * 0.45, -w / 2, len * 0.2, -w / 2);
-    ctx.lineTo(-len * 0.35, -w / 2);
-    ctx.quadraticCurveTo(-len * 0.5, -w / 2, -len * 0.5, 0);
-    ctx.quadraticCurveTo(-len * 0.5, w / 2, -len * 0.35, w / 2);
-    ctx.lineTo(len * 0.2, w / 2);
-    ctx.quadraticCurveTo(len * 0.45, w / 2, len * 0.5, 0);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = Math.max(1, len / 14);
-    ctx.strokeStyle = "rgba(0,0,0,.85)";
-    ctx.stroke();
-    // conning tower
-    ctx.beginPath();
-    ctx.ellipse(len * 0.05, 0, len * 0.12, w * 0.32, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,.55)";
-    ctx.fill();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const ox = Math.round(x - (SUB_W * px) / 2);
+    const oy = Math.round(y - (SUB_H * px) / 2);
+    const t = nowMs / 1000;
+    const size = Math.ceil(px);
+    for (let r = 0; r < SUB_H; r++) {
+      const row = SUBMARINE_SPRITE[r];
+      for (let c = 0; c < SUB_W; c++) {
+        const band = row[c];
+        if (band === ".") continue;
+        if (band === "D") {
+          ctx.fillStyle = border;
+        } else if (skin !== null) {
+          // like the GL warship effect: the light band takes the skin
+          const [cr, cg, cb] = iconColor(
+            skin,
+            (c / (SUB_W - 1) + r / (SUB_H - 1)) / 2,
+            t,
+          );
+          ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+        } else {
+          ctx.fillStyle = color;
+        }
+        ctx.fillRect(
+          Math.round(ox + c * px),
+          Math.round(oy + r * px),
+          size,
+          size,
+        );
+      }
+    }
   }
 
   private syncButton(me: PlayerView | null): void {

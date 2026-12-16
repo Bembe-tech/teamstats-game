@@ -1,29 +1,21 @@
+import { Nation } from "@openfront/engine-api/game/GameTypes";
 // TeamStats.Pro Improved Teams pirates (game/ImprovedTeams.ts PIRATES,
 // execution/nation/PirateBehavior.ts): the map's nations become pirates on
 // their own team, with a port, two warships and a growing treasury.
-import { AttackExecution } from "../src/core/execution/AttackExecution";
-import { isStrongNation } from "../src/core/execution/nation/StrongNationBehavior";
-import { NationExecution } from "../src/core/execution/NationExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import { WarshipExecution } from "../src/core/execution/WarshipExecution";
-import {
-  Cell,
-  ColoredTeams,
-  Game,
-  GameMode,
-  Nation,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
+import { isStrongNation } from "@openfront/engine/execution/nation/StrongNationBehavior";
+import { NationExecution } from "@openfront/engine/execution/NationExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { Cell, ColoredTeams, GameMode, PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import {
   isPirate,
   isPirateEnemy,
   markPirateEnemy,
   PIRATES,
-} from "../src/core/game/ImprovedTeams";
-import { GameID } from "../src/core/Schemas";
+} from "@openfront/engine/game/ImprovedTeams";
+import { GameID } from "@openfront/engine-api/Schemas";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

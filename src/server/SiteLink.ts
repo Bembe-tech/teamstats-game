@@ -4,8 +4,8 @@
 // server-made clientID at join. At the end of a game Archive.ts turns the record into a short summary and
 // POSTs it to the front on this machine, which signs it and passes it on to the site.
 import { base64url } from "jose";
-import { decodePatternData } from "../core/PatternDecoder";
-import type { GameRecord } from "../core/Schemas";
+import { decodePatternData } from "@openfront/shared/PatternDecoder";
+import type { GameRecord } from "@openfront/shared/WireSchemas";
 import { logger } from "./Logger";
 
 const log = logger.child({ component: "SiteLink" });

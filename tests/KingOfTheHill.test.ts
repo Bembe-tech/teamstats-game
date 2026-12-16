@@ -4,8 +4,9 @@
 import {
   crownHolder,
   KingOfTheHillExecution,
-} from "../src/core/execution/KingOfTheHillExecution";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
+} from "@openfront/engine/execution/KingOfTheHillExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import { setup } from "./util/Setup";
 
 let game: Game;

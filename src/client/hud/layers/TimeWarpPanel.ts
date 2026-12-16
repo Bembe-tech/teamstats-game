@@ -4,7 +4,7 @@
 //   ⌛ Time Echo: uses left, cooldown, cost; 🛡️ while attacks are frozen
 import { LitElement, html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
-import { EventBus } from "../../../core/EventBus";
+import { EventBus } from "@openfront/shared/EventBus";
 import {
   ECHO_EARLIEST_TICK_AFTER_SPAWN,
   ECHO_MAX_USES,
@@ -22,7 +22,7 @@ import {
   ghostCost,
   loopBlock,
   loopCost,
-} from "../../../core/game/TimeWarp";
+} from "@openfront/engine-lib/game/TimeWarp";
 import { Controller } from "../../Controller";
 import { TimeWarp } from "../../TimeWarp";
 import {
@@ -30,7 +30,8 @@ import {
   SendTimeGhostIntentEvent,
   SendTimeLoopIntentEvent,
 } from "../../Transport";
-import { renderNumber, translateText } from "../../Utils";
+import { translateText } from "../../Utils";
+import { renderNumber } from "@openfront/engine-lib/Format";
 import { GameView } from "../../view";
 
 @customElement("time-warp-panel")

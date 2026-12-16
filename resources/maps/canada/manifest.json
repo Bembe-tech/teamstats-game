@@ -1,5 +1,5 @@
 {
-  "categories": ["north_america", "countries", "new"],
+  "categories": ["north_america", "countries"],
   "custom_tribes": [
     {
       "coordinates": [2538, 2415],
@@ -258,7 +258,6 @@
     "num_land_tiles": 569034,
     "width": 1714
   },
-  "multiplayer_frequency": 4,
   "name": "Canada",
   "nations": [
     {

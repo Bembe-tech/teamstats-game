@@ -2,8 +2,8 @@
 // the radial menu. The menus are module-level tables shared by every game of
 // the page, so this swaps the entries in for a game with the mode on and puts
 // the normal ones back for any other game.
-import { assetUrl } from "../core/AssetUrls";
-import { UnitType } from "../core/game/Game";
+import { assetUrl } from "@openfront/shared/AssetUrls";
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { flattenedBuildTable } from "./hud/layers/BuildMenu";
 import { boatMenuElement } from "./hud/layers/RadialMenuElements";
 

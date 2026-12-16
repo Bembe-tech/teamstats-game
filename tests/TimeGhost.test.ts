@@ -1,12 +1,13 @@
 // TeamStats.Pro "OpenFront 4D": ghosts of the past rise on recently lost
 // land and attack the player who took it.
-import { TimeGhostExecution } from "../src/core/execution/TimeGhostExecution";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
+import { TimeGhostExecution } from "@openfront/engine/execution/TimeGhostExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   GHOST_COOLDOWN_TICKS,
   GHOST_TROOP_PERCENT,
   GHOST_WINDOW_TICKS,
-} from "../src/core/game/TimeWarp";
+} from "@openfront/engine-lib/game/TimeWarp";
 import { setup } from "./util/Setup";
 
 let game: Game;

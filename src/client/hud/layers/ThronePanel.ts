@@ -4,18 +4,18 @@
 // send / withdraw buttons. Rules: core/game/Throne.ts.
 import { LitElement, html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
-import { EventBus } from "../../../core/EventBus";
-import { GameMode, PlayerType } from "../../../core/game/Game";
+import { EventBus } from "@openfront/shared/EventBus";
+import { GameMode, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   ThroneStatus,
   throneGoldPerSecond,
   throneHolderDrain,
   thronePlace,
   throneZoneTiles,
-} from "../../../core/game/Throne";
+} from "@openfront/engine-lib/game/Throne";
 import { Controller } from "../../Controller";
 import { SendThroneIntentEvent } from "../../Transport";
-import { renderNumber, renderTroops } from "../../Utils";
+import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
 import { GameView, PlayerView } from "../../view";
 
 interface SideRow {

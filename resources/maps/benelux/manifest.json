@@ -1,5 +1,5 @@
 {
-  "categories": ["europe", "countries", "new"],
+  "categories": ["europe", "countries"],
   "id": "Benelux",
   "map": {
     "height": 1444,
@@ -16,7 +16,6 @@
     "num_land_tiles": 192650,
     "width": 802
   },
-  "multiplayer_frequency": 4,
   "name": "Benelux",
   "nations": [
     {

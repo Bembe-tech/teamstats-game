@@ -1,8 +1,9 @@
 // TeamStats.Pro "OpenFront 4D": the Time Loop puts the player's land back
 // the way it was LOOP_WINDOW_TICKS ago, once a game.
-import { TimeLoopExecution } from "../src/core/execution/TimeLoopExecution";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
-import { LOOP_WINDOW_TICKS } from "../src/core/game/TimeWarp";
+import { TimeLoopExecution } from "@openfront/engine/execution/TimeLoopExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { LOOP_WINDOW_TICKS } from "@openfront/engine-lib/game/TimeWarp";
 import { setup } from "./util/Setup";
 
 let game: Game;

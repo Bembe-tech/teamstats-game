@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IntentSchema } from "../../src/core/Schemas";
+import { IntentSchema } from "@openfront/engine-api/Schemas";
 import {
   cid,
   makeClient,

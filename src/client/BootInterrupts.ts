@@ -13,17 +13,27 @@
 // on the answer, which makes the ordering testable without a DOM and leaves one
 // place to add the fifth contender.
 
-import { isTemporaryUsername, type UserMeResponse } from "../core/ApiSchemas";
+import {
+  isTemporaryUsername,
+  paidSubscriptionOf,
+  renewalPushedBy,
+  type RenewalPushedBy,
+  type UserMeResponse,
+} from "@openfront/shared/ApiSchemas";
 import type { DesktopUpdateState } from "./DesktopShell";
 import { lapseNoticeDue } from "./PlayerName";
+import { PROMOTIONS_PROMPT_KEYS } from "./Promotions";
 import {
   steamGrantEndedShown,
+  steamGrantEndingShown,
   steamGrantWelcomed,
+  type PaidFacts,
   type SteamGrantRecord,
   type SteamGrantStore,
 } from "./SteamGrantNotices";
 import {
   STEAM_LICENCE_INTRO_NOTICE,
+  STEAM_PLUS_WELCOME_NOTICE,
   steamNoticeCopy,
   steamNoticeShown,
   type SteamNotice,
@@ -34,10 +44,14 @@ export type BootInterrupt =
   | "username-temporary"
   | "steam-notice"
   | "grant-welcome"
+  | "renewal-pushed"
   | "username-claim"
   | "lapse-notice"
   | "grant-ended"
-  | "rewards";
+  | "gift-ending"
+  | "promotions-prompt"
+  | "rewards"
+  | "report-thanks";
 
 export interface BootInterruptInputs {
   /**
@@ -59,6 +73,14 @@ export interface BootInterruptInputs {
   grantWelcomeDue: boolean;
   /** steamGrantEndedDue(...) — a Steam month that ran out unannounced. */
   grantEndedDue: boolean;
+  /** giftEndingDue(...) — a dated grant ends within three days. */
+  giftEndingDue: boolean;
+  /** giftEndingStringsReady(...), as grantStringsReady. */
+  giftEndingStringsReady: boolean;
+  /** renewalPushedDueThisLaunch(...) — a free month moved the next payment. */
+  renewalPushedDue: boolean;
+  /** renewalPushedStringsReady(...), as grantStringsReady. */
+  renewalPushedStringsReady: boolean;
   /**
    * steamGrantStringsReady(...) — same precondition as claimStringsReady, for
    * the two grant notices. Failing it lets the next interrupt take the boot.
@@ -68,7 +90,11 @@ export interface BootInterruptInputs {
   steamNotice: SteamNotice | null;
   /** steamNoticeStringsReady(...), as grantStringsReady. */
   steamNoticeStringsReady: boolean;
-  /** How many unclaimed rewards the account is holding. */
+  /**
+   * How many of the account's unclaimed rewards can be claimed now
+   * (isRewardClaimable): held ones don't count, since on their own they'd
+   * open the popup every boot with nothing to do.
+   */
   rewardCount: number;
   /** claimPromptDue(...) — the decay rule below. */
   claimPromptDue: boolean;
@@ -79,6 +105,20 @@ export interface BootInterruptInputs {
    * interrupt take the boot instead of losing it.
    */
   claimStringsReady: boolean;
+  /**
+   * `report_thanks` is in /users/@me `pendingMessages`: someone this player
+   * reported has been banned, and the server has a thank-you waiting.
+   */
+  reportThanksDue: boolean;
+  /** reportThanksStringsReady(...), as grantStringsReady. */
+  reportThanksStringsReady: boolean;
+  /**
+   * promotionsPromptDue(...) (Promotions.ts) — a Steam device that has not
+   * yet been asked whether to turn store promotions off.
+   */
+  promotionsPromptDue: boolean;
+  /** promotionsPromptStringsReady(...), as grantStringsReady. */
+  promotionsPromptStringsReady: boolean;
 }
 
 /**
@@ -163,7 +203,7 @@ function updatePending(update: DesktopUpdateState | null): boolean {
  * 2. The comparison happens AFTER the dispatch, which is what gives
  *    <username-input> the chance to announce.
  * 3. Still due afterwards means nothing was written, so nothing was said.
- *    announceLapse bails without writing on CrazyGames and when the
+ *    announceLapse bails without writing on a portal and when the
  *    translation files have not landed, and a notice that never opened must
  *    not make the sequencer stand aside for it.
  */
@@ -228,6 +268,8 @@ function entitled(status: string | undefined): boolean {
  *    use a perk of a thing they have not yet been told they own; a player who
  *    does not know the month is a one-off reads every later prompt as a
  *    subscription they never agreed to. It fires once per grant.
+ *    `renewal-pushed` is its counterpart for a payer whose free month moved
+ *    the next payment instead, so it ranks beside it.
  * 4. `username-claim` — entitled, no name at all. The perk is running down
  *    unused and nothing else in the client will ever mention it, which is the
  *    whole reason this prompt exists.
@@ -241,6 +283,7 @@ function entitled(status: string | undefined): boolean {
  *    at risk, but every day it goes unsaid is a day the player believes they
  *    are about to be charged. Marks itself shown when the lapse notice covers
  *    it, so a former grant holder with a reserved name hears it once.
+ *    `gift-ending` follows it: a running grant ends within three days.
  * 7. `rewards` — money already in the account. Nothing is at risk and it
  *    survives to the next load unchanged, so it always yields.
  *
@@ -266,6 +309,9 @@ export function nextBootInterrupt(
   if (inputs.grantWelcomeDue && inputs.grantStringsReady)
     return "grant-welcome";
 
+  if (inputs.renewalPushedDue && inputs.renewalPushedStringsReady)
+    return "renewal-pushed";
+
   // `username === null` is the whole population: a day-0 buyer is entitled
   // from the moment the grant lands and has never opened the account modal,
   // which is the only place a name can be claimed. Note this is the DISPLAY
@@ -283,7 +329,21 @@ export function nextBootInterrupt(
 
   if (inputs.grantEndedDue && inputs.grantStringsReady) return "grant-ended";
 
+  if (inputs.giftEndingDue && inputs.giftEndingStringsReady)
+    return "gift-ending";
+
+  // Above rewards, which re-fires every boot while anything is claimable and
+  // so would otherwise starve a once-per-device question. Below everything
+  // else: nothing is at risk, and an unasked prompt keeps for the next launch.
+  if (inputs.promotionsPromptDue && inputs.promotionsPromptStringsReady)
+    return "promotions-prompt";
+
   if (inputs.rewardCount > 0) return "rewards";
+
+  // Last: a thank-you has nothing riding on it and keeps on the server until a
+  // boot has room for it.
+  if (inputs.reportThanksDue && inputs.reportThanksStringsReady)
+    return "report-thanks";
 
   return null;
 }
@@ -433,8 +493,24 @@ export const BOOT_INTERRUPT_KEYS = {
   claimConfirm: "account_modal.username_claim_prompt_confirm",
   grantWelcomeBody: "steam_grant.welcome_body",
   grantWelcomeHeading: "steam_grant.welcome_heading",
+  grantStackedBody: "steam_grant.stacked_body",
+  grantStackedBodyNoAmount: "steam_grant.stacked_body_no_amount",
+  grantStackedRenews: "steam_grant.stacked_renews",
+  giftEndingHeading: "steam_grant.ending_heading",
+  giftEndingSteamPaid: "steam_grant.ending_steam_paid",
+  giftEndingSteamUnpaid: "steam_grant.ending_steam_unpaid",
+  giftEndingOtherPaid: "steam_grant.ending_other_paid",
+  giftEndingOtherUnpaid: "steam_grant.ending_other_unpaid",
+  renewalPushedHeading: "renewal_pushed.heading",
+  renewalPushedBase: "renewal_pushed.body_base",
+  renewalPushedDlc: "renewal_pushed.body_dlc",
+  renewalPushedGift: "renewal_pushed.body_gift",
+  renewalPushedNextPayment: "renewal_pushed.next_payment",
+  renewalPushedRunsUntil: "renewal_pushed.runs_until",
   grantEndedBody: "steam_grant.ended_body",
   grantEndedHeading: "steam_grant.ended_heading",
+  reportThanksBody: "report_thanks.body",
+  reportThanksHeading: "report_thanks.heading",
 } as const;
 
 /** Where the username form lives. */
@@ -479,15 +555,148 @@ export function claimPromptStringsReady(
 export function steamGrantStringsReady(
   translate: (key: string, params: Record<string, string>) => string,
 ): boolean {
-  // The bodies take {tier} and {date}; formatting them without those fails
+  // The bodies take these params; formatting them without those fails
   // and logs an ICU error on every boot. Only key !== result matters here.
-  const params = { tier: "", date: "" };
+  const params = { tier: "", date: "", paidTier: "", amount: "" };
   return (
     [
       BOOT_INTERRUPT_KEYS.grantWelcomeBody,
       BOOT_INTERRUPT_KEYS.grantWelcomeHeading,
       BOOT_INTERRUPT_KEYS.grantEndedBody,
       BOOT_INTERRUPT_KEYS.grantEndedHeading,
+      BOOT_INTERRUPT_KEYS.grantStackedBody,
+      BOOT_INTERRUPT_KEYS.grantStackedBodyNoAmount,
+      BOOT_INTERRUPT_KEYS.grantStackedRenews,
+    ] as string[]
+  ).every((key) => translate(key, params) !== key);
+}
+
+// /users/@me is re-read several times per launch (session recovery, a portal
+// sign-in) and the seen POST is fire and forget, so a re-read can still carry
+// the message the player just closed. One thank-you per launch, as with the
+// Steam notices (SteamNotices.ts); a launch that never showed it still owes
+// it, because nothing was marked seen. Kept per account, since a portal
+// sign-in can switch accounts without a reload.
+const reportThanksShownThisLaunch = new Set<string>();
+
+/** Is the report thank-you owed to this account on this boot? */
+export function reportThanksDueThisLaunch(
+  pendingMessages: string[],
+  publicId: string,
+): boolean {
+  return (
+    !reportThanksShownThisLaunch.has(publicId) &&
+    pendingMessages.includes("report_thanks")
+  );
+}
+
+export function resetReportThanksForTest(): void {
+  reportThanksShownThisLaunch.clear();
+}
+
+// The promotions prompt asks a question nothing rides on, so it waits for a
+// launch with nothing else to say. Without this, a launch whose first boot went
+// to another interrupt would offer it on the next /users/@me re-read (session
+// recovery, a portal sign-in): two dialogs in one launch, which the
+// one-per-boot rule exists to prevent. Per launch, not per account: the
+// setting it asks about is per device.
+let otherInterruptShownThisLaunch = false;
+
+/** promotionsPromptDue(...), held back once another interrupt had this launch. */
+export function promotionsPromptDueThisLaunch(due: boolean): boolean {
+  return due && !otherInterruptShownThisLaunch;
+}
+
+export function resetPromotionsPromptForTest(): void {
+  otherInterruptShownThisLaunch = false;
+}
+
+/**
+ * The same precondition for the report thank-you: it is marked seen on the
+ * server once shown, so a key echoed back would spend it unread.
+ */
+export function reportThanksStringsReady(
+  translate: (key: string) => string,
+): boolean {
+  return [
+    BOOT_INTERRUPT_KEYS.reportThanksBody,
+    BOOT_INTERRUPT_KEYS.reportThanksHeading,
+  ].every((key) => translate(key) !== key);
+}
+
+/** The same precondition for the ending-soon notice. */
+export function giftEndingStringsReady(
+  translate: (key: string, params: Record<string, string>) => string,
+): boolean {
+  const params = { tier: "", date: "", paidTier: "" };
+  return (
+    [
+      BOOT_INTERRUPT_KEYS.giftEndingHeading,
+      BOOT_INTERRUPT_KEYS.giftEndingSteamPaid,
+      BOOT_INTERRUPT_KEYS.giftEndingSteamUnpaid,
+      BOOT_INTERRUPT_KEYS.giftEndingOtherPaid,
+      BOOT_INTERRUPT_KEYS.giftEndingOtherUnpaid,
+    ] as string[]
+  ).every((key) => translate(key, params) !== key);
+}
+
+export interface RenewalPushed {
+  tier: string;
+  by: RenewalPushedBy;
+  nextPayment: Date;
+  /** False once it is set to cancel: the date is then its end, not a payment. */
+  renews: boolean;
+}
+
+export function renewalPushedOf(
+  userMe: UserMeResponse | false | null,
+): RenewalPushed | null {
+  if (userMe === null || userMe === false) return null;
+  const paid = paidSubscriptionOf(userMe.player);
+  const by = renewalPushedBy(paid);
+  if (paid === null || by === null || !paid.currentPeriodEnd) return null;
+  return {
+    tier: paid.tier,
+    by,
+    nextPayment: paid.currentPeriodEnd,
+    renews: !paid.cancelAtPeriodEnd,
+  };
+}
+
+// One showing per launch, for the reason reportThanksShownThisLaunch gives.
+const renewalPushedShownThisLaunch = new Set<string>();
+
+/**
+ * Is the renewal notice owed on this boot? Needs the pushed row as well as the
+ * message: without a date there is nothing true to say, so it waits.
+ */
+export function renewalPushedDueThisLaunch(
+  userMe: UserMeResponse | false | null,
+): boolean {
+  if (userMe === null || userMe === false) return false;
+  return (
+    !renewalPushedShownThisLaunch.has(userMe.player.publicId) &&
+    (userMe.pendingMessages ?? []).includes("renewal_pushed") &&
+    renewalPushedOf(userMe) !== null
+  );
+}
+
+export function resetRenewalPushedForTest(): void {
+  renewalPushedShownThisLaunch.clear();
+}
+
+export function renewalPushedStringsReady(
+  translate: (key: string, params: Record<string, string>) => string,
+): boolean {
+  const params = { tier: "", date: "" };
+  return (
+    [
+      BOOT_INTERRUPT_KEYS.renewalPushedHeading,
+      BOOT_INTERRUPT_KEYS.renewalPushedBase,
+      BOOT_INTERRUPT_KEYS.renewalPushedDlc,
+      BOOT_INTERRUPT_KEYS.renewalPushedGift,
+      BOOT_INTERRUPT_KEYS.renewalPushedNextPayment,
+      BOOT_INTERRUPT_KEYS.renewalPushedRunsUntil,
     ] as string[]
   ).every((key) => translate(key, params) !== key);
 }
@@ -503,11 +712,18 @@ export interface BootInterruptPorts {
   /** translateText. Echoes the key back until the language files land. */
   translate(key: string, params?: Record<string, string | number>): string;
   /** Opens a confirm dialog; resolves true when the player accepts. */
-  confirm(body: string, heading: string, confirmText: string): Promise<boolean>;
+  confirm(
+    body: string,
+    heading: string,
+    confirmText: string,
+    cancelText?: string,
+  ): Promise<boolean>;
   /** Opens a close-only dialog; resolves when dismissed. */
   alert(body: string, heading: string): Promise<void>;
   /** The display name of a subscription tier id (translateCosmetic). */
   tierName(tier: string): string;
+  /** A tier's daily plutonium from the loaded catalog, or null if unknown. */
+  dailyPlutonium?(tier: string): number | null;
   /** Sets window.location.hash. */
   navigate(hash: string): void;
   /** Opens the unclaimed-rewards popup. */
@@ -522,6 +738,12 @@ export interface BootInterruptPorts {
   updateSteamGrant(update: (store: SteamGrantStore) => SteamGrantStore): void;
   /** POST /users/@me/notices. Fire and forget. */
   markNoticeSeen(notice: string): void;
+  /** POST /users/@me/messages/seen. Fire and forget. */
+  markMessageSeen(kind: string): void;
+  /** UserSettings.markPromotionsPromptSeen. */
+  markPromotionsPromptSeen(): void;
+  /** UserSettings.setHideSaleBanners: turns store promotions off. */
+  setHidePromotions(hide: boolean): void;
   now(): number;
 }
 
@@ -530,6 +752,10 @@ export interface BootInterruptContext {
   grantStore: SteamGrantStore;
   publicId: string;
   steamNotice: SteamNotice | null;
+  /** paidFactsOf(...): a paid subscription beside the grant, if any. */
+  paid?: PaidFacts | null;
+  /** renewalPushedOf(...). */
+  renewalPushed?: RenewalPushed | null;
 }
 
 // The panel's own date format, so the dialog and the account panel agree on
@@ -565,6 +791,9 @@ export async function runBootInterrupt(
   // only while a dialog is actually open: every case reaches its dialog
   // synchronously, so there is no gap between this check and the flag.
   if (dialogOpen) return;
+  if (interrupt !== null && interrupt !== "promotions-prompt") {
+    otherInterruptShownThisLaunch = true;
+  }
   await runInterrupt(interrupt, context, {
     ...ports,
     confirm: (...args) => whileDialogOpen(() => ports.confirm(...args)),
@@ -597,6 +826,35 @@ function forShownGrant(
       ? mark(store, publicId)
       : store;
   };
+}
+
+function stackedWelcomeBody(
+  giftTierId: string,
+  tier: string,
+  date: string,
+  paid: PaidFacts,
+  ports: BootInterruptPorts,
+): string {
+  const paidTier = ports.tierName(paid.tier);
+  const amount = ports.dailyPlutonium?.(giftTierId) ?? null;
+  const first =
+    amount !== null && amount > 0
+      ? ports.translate(BOOT_INTERRUPT_KEYS.grantStackedBody, {
+          tier,
+          date,
+          paidTier,
+          amount,
+        })
+      : ports.translate(BOOT_INTERRUPT_KEYS.grantStackedBodyNoAmount, {
+          tier,
+          date,
+          paidTier,
+        });
+  if (!paid.renews || paid.nextPayment === null) return first;
+  return `${first} ${ports.translate(BOOT_INTERRUPT_KEYS.grantStackedRenews, {
+    paidTier,
+    date: formatGrantDate(paid.nextPayment),
+  })}`;
 }
 
 async function runInterrupt(
@@ -635,13 +893,22 @@ async function runInterrupt(
       const record = context.grantStore[context.publicId];
       if (record === undefined) return;
       const tier = ports.tierName(record.tier);
+      const date = formatGrantDate(record.periodEnd);
+      // The plain welcome says nothing is billed, which is untrue for a payer.
+      const paid = context.paid ?? null;
       await ports.alert(
-        ports.translate(BOOT_INTERRUPT_KEYS.grantWelcomeBody, {
-          tier,
-          date: formatGrantDate(record.periodEnd),
-        }),
+        paid === null
+          ? ports.translate(BOOT_INTERRUPT_KEYS.grantWelcomeBody, {
+              tier,
+              date,
+            })
+          : stackedWelcomeBody(record.tier, tier, date, paid, ports),
         ports.translate(BOOT_INTERRUPT_KEYS.grantWelcomeHeading),
       );
+      // The payer was never offered the standalone Steam Plus welcome; once
+      // their paid sub lapses it would explain this same month again.
+      if (paid !== null && record.steam)
+        ports.markNoticeSeen(STEAM_PLUS_WELCOME_NOTICE);
       ports.updateSteamGrant(
         forShownGrant(record, context.publicId, steamGrantWelcomed),
       );
@@ -658,6 +925,63 @@ async function runInterrupt(
       ports.updateSteamGrant(
         forShownGrant(record, context.publicId, steamGrantEndedShown),
       );
+      return;
+    }
+    case "gift-ending": {
+      const record = context.grantStore[context.publicId];
+      if (record === undefined) return;
+      // "Back on {paidTier}" only if the paid sub is still there afterwards.
+      const giftEnd = Date.parse(record.periodEnd);
+      const paid =
+        context.paid &&
+        (context.paid.renews ||
+          (context.paid.nextPayment?.getTime() ?? 0) > giftEnd)
+          ? context.paid
+          : null;
+      const params = {
+        tier: ports.tierName(record.tier),
+        date: formatGrantDate(record.periodEnd),
+        paidTier: paid === null ? "" : ports.tierName(paid.tier),
+      };
+      // Every key passed as a literal so the en.json sync test can see them.
+      const body = record.steam
+        ? paid === null
+          ? ports.translate("steam_grant.ending_steam_unpaid", params)
+          : ports.translate("steam_grant.ending_steam_paid", params)
+        : paid === null
+          ? ports.translate("steam_grant.ending_other_unpaid", params)
+          : ports.translate("steam_grant.ending_other_paid", params);
+      await ports.alert(
+        body,
+        ports.translate(BOOT_INTERRUPT_KEYS.giftEndingHeading),
+      );
+      ports.updateSteamGrant(
+        forShownGrant(record, context.publicId, steamGrantEndingShown),
+      );
+      return;
+    }
+    case "renewal-pushed": {
+      const pushed = context.renewalPushed ?? null;
+      if (pushed === null) return;
+      renewalPushedShownThisLaunch.add(context.publicId);
+      const params = {
+        tier: ports.tierName(pushed.tier),
+        date: formatGrantDate(pushed.nextPayment),
+      };
+      const reason =
+        pushed.by === "dlc"
+          ? ports.translate("renewal_pushed.body_dlc", params)
+          : pushed.by === "base"
+            ? ports.translate("renewal_pushed.body_base", params)
+            : ports.translate("renewal_pushed.body_gift", params);
+      const when = pushed.renews
+        ? ports.translate("renewal_pushed.next_payment", params)
+        : ports.translate("renewal_pushed.runs_until", params);
+      await ports.alert(
+        `${reason} ${when}`,
+        ports.translate(BOOT_INTERRUPT_KEYS.renewalPushedHeading),
+      );
+      ports.markMessageSeen("renewal_pushed");
       return;
     }
     case "steam-notice": {
@@ -686,8 +1010,31 @@ async function runInterrupt(
     }
     case "lapse-notice":
       return;
+    case "promotions-prompt": {
+      // Recorded once the player has answered, like the claim prompt: a quit,
+      // crash or update reload under the open dialog must not spend its only
+      // showing. Once per device whichever way they answer; declining (or
+      // closing) keeps promotions as they are.
+      const hide = await ports.confirm(
+        ports.translate(PROMOTIONS_PROMPT_KEYS.body),
+        ports.translate(PROMOTIONS_PROMPT_KEYS.heading),
+        ports.translate(PROMOTIONS_PROMPT_KEYS.confirm),
+        ports.translate(PROMOTIONS_PROMPT_KEYS.cancel),
+      );
+      ports.markPromotionsPromptSeen();
+      if (hide) ports.setHidePromotions(true);
+      return;
+    }
     case "rewards":
       ports.openRewards();
+      return;
+    case "report-thanks":
+      reportThanksShownThisLaunch.add(context.publicId);
+      await ports.alert(
+        ports.translate(BOOT_INTERRUPT_KEYS.reportThanksBody),
+        ports.translate(BOOT_INTERRUPT_KEYS.reportThanksHeading),
+      );
+      ports.markMessageSeen("report_thanks");
       return;
     case null:
       return;

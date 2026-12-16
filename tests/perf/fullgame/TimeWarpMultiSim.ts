@@ -18,30 +18,24 @@
  */
 import path from "path";
 import { fileURLToPath } from "url";
-import { Config } from "../../../src/core/configuration/Config";
-import { Executor } from "../../../src/core/execution/ExecutionManager";
-import {
-  Difficulty,
-  Game,
-  GameMapSize,
-  GameMapType,
-  GameMode,
-  GameType,
-  PlayerInfo,
-  PlayerType,
-} from "../../../src/core/game/Game";
-import { createGame } from "../../../src/core/game/GameImpl";
-import { GameUpdateType, HashUpdate } from "../../../src/core/game/GameUpdates";
-import { createNationsForGame } from "../../../src/core/game/NationCreation";
-import { echoBlock } from "../../../src/core/game/TimeWarp";
-import { GameRunner } from "../../../src/core/GameRunner";
-import { PseudoRandom } from "../../../src/core/PseudoRandom";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { Game } from "@openfront/engine/game/Game";
+import { Difficulty, GameMapSize, GameMode, GameType, PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { GameUpdateType, HashUpdate } from "@openfront/engine-api/game/GameUpdates";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { echoBlock } from "@openfront/engine-lib/game/TimeWarp";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   GameConfig,
   GameStartInfo,
   StampedIntent,
-} from "../../../src/core/Schemas";
-import { simpleHash } from "../../../src/core/Util";
+} from "@openfront/engine-api/Schemas";
+import { simpleHash } from "@openfront/engine-lib/Util";
 import { NodeGameMapLoader } from "./NodeGameMapLoader";
 
 const ROOT = path.resolve(
@@ -105,17 +99,15 @@ async function main() {
 
   const copies: Copy[] = [];
   for (let c = 0; c < CLIENTS; c++) {
-    const config = new Config(gameConfig, null, false);
+    const config = new EngineConfig(gameConfig, false);
     // A fresh module instance per copy: the loader caches maps, and every
     // copy needs its own map (each browser has its own)
     const { loadTerrainMap } = (await import(
-      `../../../src/core/game/TerrainMapLoader.ts?copy=${c}`
-    )) as typeof import("../../../src/core/game/TerrainMapLoader");
+    `../../../packages/engine-lib/src/game/TerrainMapLoader.ts?copy=${c}`
+  )) as typeof import("@openfront/engine-lib/game/TerrainMapLoader");
     const terrain = await loadTerrainMap(
-      gameConfig.gameMap,
-      gameConfig.gameMapSize,
-      new NodeGameMapLoader(path.join(ROOT, "resources/maps")),
-    );
+    await loadMapFiles(new NodeGameMapLoader(path.join(ROOT, "resources/maps")), gameConfig.gameMap, gameConfig.gameMapSize),
+  );
     const nations = createNationsForGame(
       gameStart,
       terrain.nations,

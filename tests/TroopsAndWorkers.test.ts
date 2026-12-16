@@ -1,15 +1,13 @@
 // TeamStats.Pro "Troops and Workers" (troopsAndWorkers): the old OpenFront
 // population split. Workers make the gold, troops fight, a slider sets the split.
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import { TroopRatioExecution } from "../src/core/execution/TroopRatioExecution";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
-import { WORKFORCE } from "../src/core/game/Workforce";
-import {
-  ClientIntentMessageSchema,
-  GameConfigSchema,
-  GameID,
-} from "../src/core/Schemas";
-import { decodeClientMessage, encodeClientMessage } from "../src/core/ZbinWire";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { TroopRatioExecution } from "@openfront/engine/execution/TroopRatioExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { WORKFORCE } from "@openfront/engine/game/Workforce";
+import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
+import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
+import { decodeClientMessage, encodeClientMessage } from "@openfront/shared/ZbinWire";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

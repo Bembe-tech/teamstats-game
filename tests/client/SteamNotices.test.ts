@@ -1,3 +1,4 @@
+import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   nextBootInterrupt,
@@ -17,7 +18,6 @@ import {
   steamNoticeStringsReady,
   type SteamNotice,
 } from "../../src/client/SteamNotices";
-import type { UserMeResponse } from "../../src/core/ApiSchemas";
 
 const ME = "player-public-id";
 const NOW = Date.parse("2026-10-09T12:00:00.000Z");
@@ -51,6 +51,7 @@ function steamGrant(end = GRANT_END): Sub {
     cancelAtPeriodEnd: false,
     currentPeriodEnd: new Date(end),
     provider: null,
+    grantSource: "steam",
   };
 }
 
@@ -107,7 +108,7 @@ describe("steamNoticeDue", () => {
   it("drops the grant line for a paid subscription", () => {
     const due = steamNoticeDue(
       me({
-        subscription: { ...steamGrant(), provider: "steam" },
+        subscription: { ...steamGrant(), provider: "steam", grantSource: null },
       }),
       true,
       NOW,
@@ -165,6 +166,23 @@ describe("steamNoticeDue for owners since launch", () => {
       notice: STEAM_PLUS_WELCOME_NOTICE,
       grantEnd: new Date(MONTH_END),
     });
+  });
+
+  // The grant welcome speaks to a payer instead, naming their paid tier.
+  it("leaves a paying subscriber's month to the grant welcome", () => {
+    const grant = steamGrant(MONTH_END);
+    const paidRow: Sub = {
+      ...grant,
+      tier: "vanguard",
+      provider: "stripe",
+      grantSource: null,
+    };
+    const userMe = me({ steamLicenceSince: at(AFTER), subscription: grant });
+    (userMe.player as { subscriptions?: Sub[] }).subscriptions = [
+      grant,
+      paidRow,
+    ];
+    expect(steamNoticeDue(userMe, true, AFTER)).toBeNull();
   });
 
   it("welcomes them once", () => {
@@ -371,6 +389,14 @@ describe("the steam-notice boot interrupt", () => {
       rewardCount: 0,
       claimPromptDue: true,
       claimStringsReady: true,
+      reportThanksDue: false,
+      reportThanksStringsReady: true,
+      promotionsPromptDue: false,
+      promotionsPromptStringsReady: true,
+      giftEndingDue: false,
+      giftEndingStringsReady: true,
+      renewalPushedDue: false,
+      renewalPushedStringsReady: true,
       ...overrides,
     };
   }
@@ -429,6 +455,9 @@ describe("the steam-notice boot interrupt", () => {
       storeClaimPrompt: () => {},
       updateSteamGrant: (update) => calls.grantStored.push(update(grantStore)),
       markNoticeSeen: (notice) => calls.seen.push(notice),
+      markMessageSeen: () => {},
+      markPromotionsPromptSeen: () => {},
+      setHidePromotions: () => {},
       now: () => NOW,
     };
     return { base, calls };
@@ -438,8 +467,11 @@ describe("the steam-notice boot interrupt", () => {
     [ME]: {
       periodEnd: GRANT_END,
       tier: "steam_plus",
+      steam: true,
       welcomed: false,
       endedShown: false,
+      endingShown: false,
+      besidePaid: false,
       seenAt: NOW,
     },
   };

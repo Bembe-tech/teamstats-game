@@ -1,3 +1,4 @@
+import { Nation } from "@openfront/engine-api/game/GameTypes";
 /**
  * TeamStats.Pro "Boss Mode" balance sim. Nations play both sides: one nation
  * is flagged as the lobby creator and becomes the boss (Red), the other
@@ -12,30 +13,22 @@
  */
 import path from "path";
 import { fileURLToPath } from "url";
-import { Config } from "../../../src/core/configuration/Config";
-import { AttackExecution } from "../../../src/core/execution/AttackExecution";
-import { BossExecution } from "../../../src/core/execution/BossExecution";
-import { Executor } from "../../../src/core/execution/ExecutionManager";
-import { BOSS_MODE, bossScore } from "../../../src/core/game/BossMode";
-import {
-  ColoredTeams,
-  Difficulty,
-  Execution,
-  GameMapSize,
-  GameMapType,
-  GameMode,
-  GameType,
-  Nation,
-  PlayerInfo,
-  PlayerType,
-} from "../../../src/core/game/Game";
-import { createGame } from "../../../src/core/game/GameImpl";
-import { GameUpdateType, WinUpdate } from "../../../src/core/game/GameUpdates";
-import { createNationsForGame } from "../../../src/core/game/NationCreation";
-import { GameRunner } from "../../../src/core/GameRunner";
-import { PseudoRandom } from "../../../src/core/PseudoRandom";
-import { GameConfig, GameStartInfo } from "../../../src/core/Schemas";
-import { simpleHash } from "../../../src/core/Util";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
+import { BossExecution } from "@openfront/engine/execution/BossExecution";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { BOSS_MODE, bossScore } from "@openfront/engine-lib/game/BossMode";
+import { Execution } from "@openfront/engine/game/Game";
+import { ColoredTeams, Difficulty, GameMapSize, GameMode, GameType, PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { GameUpdateType, WinUpdate } from "@openfront/engine-api/game/GameUpdates";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
+import { simpleHash } from "@openfront/engine-lib/Util";
 import { NodeGameMapLoader } from "./NodeGameMapLoader";
 
 const ROOT = path.resolve(
@@ -123,7 +116,7 @@ async function runOne(seed: string): Promise<Result> {
     config: gameConfig,
     players: [],
   } as never;
-  const config = new Config(gameConfig, null, false);
+  const config = new EngineConfig(gameConfig, false);
   // --land-win off: no 80% land win, only killing the boss (or the whole
   // team) ends the game, so the sim shows who wins the actual fight
   if (!LAND_WIN) {
@@ -134,12 +127,10 @@ async function runOne(seed: string): Promise<Result> {
   // A fresh module per game: the loader caches the map, and a game writes
   // tile owners into it
   const { loadTerrainMap } = (await import(
-    `../../../src/core/game/TerrainMapLoader.ts?game=${seed}`
-  )) as typeof import("../../../src/core/game/TerrainMapLoader");
+    `../../../packages/engine-lib/src/game/TerrainMapLoader.ts?game=${seed}`
+  )) as typeof import("@openfront/engine-lib/game/TerrainMapLoader");
   const terrain = await loadTerrainMap(
-    gameConfig.gameMap,
-    gameConfig.gameMapSize,
-    new NodeGameMapLoader(path.join(ROOT, "resources/maps")),
+    await loadMapFiles(new NodeGameMapLoader(path.join(ROOT, "resources/maps")), gameConfig.gameMap, gameConfig.gameMapSize),
   );
   const random = new PseudoRandom(simpleHash(seed));
   let nations = createNationsForGame(

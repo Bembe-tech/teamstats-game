@@ -2,7 +2,7 @@
 // around the throne zone, a crown at the throne tile in the reigning side's
 // color (grey when the throne is empty, pulsing while powered) and a progress
 // arc of the holder's reign. Purely visual.
-import { ThroneStatus, thronePlace } from "../core/game/Throne";
+import { ThroneStatus, thronePlace } from "@openfront/engine-lib/game/Throne";
 import type { GameView } from "./view";
 
 export class ThroneOverlay {

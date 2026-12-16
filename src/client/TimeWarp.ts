@@ -18,12 +18,12 @@
 //     that falls in the next 10 s at the current speed, capped by the troops
 //     the attack has left; troops lost per tile is measured, not guessed.
 
-import { UnitType } from "../core/game/Game";
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import {
   GHOST_MARK_TICKS,
   PARADOX_MARK_TICKS,
   PAST_VIEW_MAX_SECONDS,
-} from "../core/game/TimeWarp";
+} from "@openfront/engine-lib/game/TimeWarp";
 import { FogOfWar } from "./FogOfWar";
 import { OWNER_MASK } from "./render/gl/utils/TileCodec";
 import type { FrameData, UnitState } from "./render/types";

@@ -717,6 +717,40 @@ function proxy(req, res, t, onDone) {
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
+  // Move from the old Railway address to play.teamstats.pro (Bembe 2026-12-15). The browser keeps the game's
+  // settings, skin, effects and name per address, so a page opened on the old address hands them over in the
+  // link's #part (never sent to a server) to /tsp-move on the new one, which keeps what that browser already has
+  // there and opens the same page. API calls and game sockets on the old address keep working.
+  // PLAY_DOMAIN (default DOMAIN) is the new address; MOVE_OLD_HOST=off turns the move off.
+  const moveTo = String(process.env.PLAY_DOMAIN || process.env.DOMAIN || "").toLowerCase();
+  const reqHost = String(req.headers.host || "").split(":")[0].toLowerCase();
+  if (
+    process.env.MOVE_OLD_HOST !== "off" &&
+    moveTo.includes(".") &&
+    moveTo !== "localhost" &&
+    reqHost.endsWith(".up.railway.app") &&
+    req.method === "GET" &&
+    (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
+    /text\/html/.test(String(req.headers.accept || ""))
+  ) {
+    const target = JSON.stringify(`https://${moveTo}/tsp-move?to=` + encodeURIComponent(u.pathname + u.search));
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(`<!doctype html><meta charset="utf-8"><title>TeamStats.Pro</title><body style="background:#0b1018;color:#cfe;font:16px sans-serif;text-align:center;padding-top:20vh">Moving to play.teamstats.pro…<script>
+var d={},n=0;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i),v=localStorage.getItem(k);if(k&&v!==null&&v.length<60000&&n<400000){d[k]=v;n+=k.length+v.length;}}}catch(e){}
+var h="";try{h=btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");}catch(e){}
+location.replace(${target}+(h?"#"+h:"")+(location.hash&&!h?location.hash:""));
+</script></body>`);
+  }
+  if (u.pathname === "/tsp-move" && req.method === "GET") {
+    const to = String(u.searchParams.get("to") || "/");
+    const safeTo = /^\/(\?[^#]*)?$|^\/game\/[A-Za-z0-9]{4,16}(\?[^#]*)?$/.test(to) ? to : "/";
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(`<!doctype html><meta charset="utf-8"><title>TeamStats.Pro</title><body style="background:#0b1018"><script>
+try{var h=location.hash.slice(1);if(h){var d=JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g,"+").replace(/_/g,"/")))));
+for(var k in d)if(typeof d[k]==="string"&&localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}catch(e){}
+location.replace(${JSON.stringify(safeTo)});
+</script></body>`);
+  }
   if (
     ACCESS_KEY &&
     u.pathname === "/" &&
@@ -772,6 +806,7 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === "/login" && ticketsOn) {
     const next = safeNext(u.searchParams.get("next"));
     res.writeHead(302, {
+      "Set-Cookie": "tsp_auto=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
       // login=1: the site's /play sends guests without it straight back to the game (no login wall)
       Location: `${PLAY_SITE}/play?login=1${next !== "/" ? "&next=" + encodeURIComponent(next) : ""}`,
     });
@@ -779,7 +814,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (u.pathname === "/logout") {
     res.writeHead(302, {
-      "Set-Cookie": `${USER_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+      "Set-Cookie": [
+        `${USER_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+        "tsp_auto=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+      ],
       Location: "/",
     });
     return res.end();
@@ -1122,6 +1160,26 @@ const server = http.createServer(async (req, res) => {
           }
         : { Location: "/" },
     );
+    return res.end();
+  }
+  // Auto login (Bembe 2026-12-15): someone logged in on teamstats.pro brings its session cookie (Domain=teamstats.pro)
+  // here. Without a game login yet, fetch a ticket from the site once, no click needed. tsp_auto stops loops (10 min)
+  // and, after "Log out" here, keeps the game logged out (30 days) until "Log in" is clicked.
+  if (
+    ticketsOn &&
+    req.method === "GET" &&
+    (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
+    !u.searchParams.has("ticket") &&
+    !siteUser(req) &&
+    cookies(req).tsp_session &&
+    !cookies(req).tsp_auto
+  ) {
+    const next = u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
+    res.writeHead(302, {
+      "Set-Cookie": "tsp_auto=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600",
+      "Cache-Control": "no-store",
+      Location: `${PLAY_SITE}/play?login=1&auto=1${next}`,
+    });
     return res.end();
   }
   // Hosts from before the hint cookie existed: give it once

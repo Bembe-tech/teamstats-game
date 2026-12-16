@@ -1,5 +1,5 @@
 {
-  "categories": ["europe", "new"],
+  "categories": ["europe"],
   "custom_tribes": [
     "Bonne-Nouvelle",
     "Croulebarbe",
@@ -68,7 +68,6 @@
     "num_land_tiles": 416172,
     "width": 1218
   },
-  "multiplayer_frequency": 4,
   "name": "Paris",
   "nations": [
     {

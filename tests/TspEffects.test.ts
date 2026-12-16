@@ -1,8 +1,9 @@
 // TeamStats.Pro own cosmetic effects (src/core/TspEffects.ts): the catalog parses, every
 // effect is offered in its slot, and the server keeps only effects from our catalog.
 import { describe, expect, it } from "vitest";
-import { EFFECT_TYPES, findEffectForSlot } from "../src/core/CosmeticSchemas";
-import { PlayerCosmetics, TspIdentityIntentSchema } from "../src/core/Schemas";
+import { EFFECT_TYPES, findEffectForSlot } from "@openfront/shared/CosmeticSchemas";
+import { TspIdentityIntentSchema } from "@openfront/engine-api/Schemas";
+import { PlayerCosmetics } from "@openfront/shared/WireSchemas";
 import {
   resolveTspEffects,
   setTspEffects,
@@ -12,7 +13,7 @@ import {
   TSP_EFFECTS,
   TSP_THEMES,
   tspEffectsForSlot,
-} from "../src/core/TspEffects";
+} from "@openfront/shared/TspEffects";
 
 const allEffects = Object.values(TSP_EFFECTS).flatMap((byName) =>
   Object.values(byName ?? {}),

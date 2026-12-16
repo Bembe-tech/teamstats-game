@@ -5,11 +5,11 @@
 // so the socket stays open: a re-join would close it, and the host leaving closes the lobby.
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { ClientInfo } from "../../core/Schemas";
+import { ClientInfo } from "@openfront/shared/WireSchemas";
 import {
   MAX_CLAN_TAG_LENGTH,
   MAX_USERNAME_LENGTH,
-} from "../../core/validations/username";
+} from "../validations/username";
 import {
   drawPattern,
   setTspPatternChoice,

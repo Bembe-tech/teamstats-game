@@ -1,16 +1,10 @@
-import { Config } from "../src/core/configuration/Config";
-import {
-  Difficulty,
-  GameMapSize,
-  GameMapType,
-  GameMode,
-  GameType,
-  HumansVsNations,
-} from "../src/core/game/Game";
-import { createNationsForGame } from "../src/core/game/NationCreation";
-import { Nation as ManifestNation } from "../src/core/game/TerrainMapLoader";
-import { PseudoRandom } from "../src/core/PseudoRandom";
-import { GameConfig, GameStartInfo } from "../src/core/Schemas";
+import { Config } from "@openfront/engine-lib/configuration/Config";
+import { Difficulty, GameMapSize, GameMode, GameType, HumansVsNations } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { Nation as ManifestNation } from "@openfront/engine-api/game/MapFiles";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
 
 function config(extra: Partial<GameConfig>): GameConfig {
   return {
@@ -51,20 +45,12 @@ function nations(cfg: GameConfig, humans: number) {
 describe("Humans vs Strong Nations", () => {
   test("nation troop stats are like humans unless the bonus is on", () => {
     expect(
-      new Config(
-        config({ strongNations: true }),
-        null,
-        false,
-      ).nationStatDifficulty(),
+      new Config(config({ strongNations: true }), false).nationStatDifficulty(),
     ).toBe(Difficulty.Hard);
     expect(
-      new Config(
-        config({ strongNations: true, strongNationsBonus: true }),
-        null,
-        false,
-      ).nationStatDifficulty(),
+      new Config(config({ strongNations: true, strongNationsBonus: true }), false).nationStatDifficulty(),
     ).toBe(Difficulty.Impossible);
-    expect(new Config(config({}), null, false).nationStatDifficulty()).toBe(
+    expect(new Config(config({}), false).nationStatDifficulty()).toBe(
       Difficulty.Impossible,
     );
   });

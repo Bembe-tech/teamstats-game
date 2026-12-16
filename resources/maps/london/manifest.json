@@ -151,7 +151,7 @@
       "name": "Bloomsbury"
     }
   ],
-  "categories": ["europe", "new"],
+  "categories": ["europe"],
   "id": "London",
   "map": {
     "height": 1700,
@@ -168,7 +168,6 @@
     "num_land_tiles": 399467,
     "width": 1000
   },
-  "multiplayer_frequency": 4,
   "name": "London",
   "nations": [
     {

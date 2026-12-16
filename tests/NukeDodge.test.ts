@@ -1,16 +1,11 @@
 // TeamStats.Pro Improved Teams: warships and submarines sail out of a falling
 // nuke's blast (game/NukeDodge.ts).
-import { SubmarineExecution } from "../src/core/execution/SubmarineExecution";
-import { WarshipExecution } from "../src/core/execution/WarshipExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { TileRef } from "../src/core/game/GameMap";
-import { nukeThreat } from "../src/core/game/NukeDodge";
+import { SubmarineExecution } from "@openfront/engine/execution/SubmarineExecution";
+import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { nukeThreat } from "@openfront/engine/game/NukeDodge";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

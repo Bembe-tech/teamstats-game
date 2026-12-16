@@ -3,7 +3,7 @@
   "id": "Canada",
   "name": "Canada",
   "translation_key": "map.canada",
-  "categories": ["north_america", "countries", "new"],
+  "categories": ["north_america", "countries"],
   "location": {
     "lat": 60,
     "lon": -95
@@ -422,6 +422,5 @@
       "name": "Courtenay",
       "coordinates": [873, 1908]
     }
-  ],
-  "multiplayer_frequency": 4
+  ]
 }

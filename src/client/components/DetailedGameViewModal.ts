@@ -1,14 +1,14 @@
-import { html, nothing, TemplateResult } from "lit";
+import { GameMapType } from "@openfront/engine-api/game/GameTypes";
+import { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import { PublicGameInfo, PublicGames } from "@openfront/shared/WireSchemas";
+import { html, nothing, type PropertyValues, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
-import { UserMeResponse } from "../../core/ApiSchemas";
-import { GameMapType } from "../../core/game/Game";
-import { PublicGameInfo, PublicGames } from "../../core/Schemas";
 import { getDesktopSessionState } from "../Auth";
-import { crazyGamesSDK } from "../CrazyGamesSDK";
 import {
   getDesktopUpdateState,
   isDesktopShell,
+  isSteamShell,
   type DesktopSessionState,
   type DesktopUpdateState,
 } from "../DesktopShell";
@@ -16,10 +16,19 @@ import {
   reportMultiplayerRefusal,
   shouldBlockSocketSourcedAction,
 } from "../GameModeSelector";
-import { JoinLobbyModal } from "../JoinLobbyModal";
+import { gamePortal } from "../GamePortal";
+import type { JoinLobbyModal } from "../JoinLobbyModal";
+import { whenModalLoaded } from "../LazyModals";
 import { PublicLobbySocket } from "../LobbySocket";
 import { JoinLobbyEvent } from "../Main";
+import {
+  publishedScenarioName,
+  scenarioThumbnailUrl,
+} from "../scenario/ScenarioName";
+import { lastUserMeResponse } from "../UserMeBroadcast";
 import { UsernameInput } from "../UsernameInput";
+import { UserSettings } from "../UserSettings";
+import { prefersReducedMotion } from "../utilities/ReducedMotion";
 import {
   calculateServerTimeOffset,
   getGameModeLabel,
@@ -35,6 +44,7 @@ import {
   filterAndSortLobbies,
   flattenLobbies,
   hasFilterProfile,
+  loadDefaultFilterProfile,
   loadFilterProfiles,
   LOBBY_MODES,
   LOBBY_SOURCES,
@@ -43,6 +53,7 @@ import {
   LobbySourceFilter,
   NAMED_TEAM_CONFIGS,
   NUMERIC_TEAM_CONFIGS,
+  saveDefaultFilterProfile,
   saveFilterProfile,
 } from "./DetailedGameViewFilters";
 import {
@@ -64,7 +75,7 @@ const SCHEDULED_PANES = ["ffa", "team", "special"] as const;
  * the lobby counting down plus the queue behind it. Holding the slot count
  * fixed keeps the pane's height steady while a started lobby is replaced.
  */
-const PANE_SLOTS = 6;
+const PANE_SLOTS = 12;
 
 /** Tab key for the overview: every bucket at once, as three panes. */
 const ALL_TAB = "all";
@@ -73,7 +84,7 @@ const ALL_TAB = "all";
 const SLOT_CLASS = "h-40";
 
 /** How long a card takes to slide into a freed slot. */
-const SLIDE_MS = 220;
+const SLIDE_MS = 160;
 
 type BoundKey =
   | "minJoined"
@@ -116,6 +127,7 @@ export class DetailedGameViewModal extends BaseModal {
   @state() private showFilters = false;
   @state() private profiles: Record<string, LobbyFilters> = {};
   @state() private selectedProfile = "";
+  @state() private defaultProfile = "";
   @state() private profileName = "";
   @state() private desktopUpdateState: DesktopUpdateState | null = null;
   @state() private viewerTrusted: boolean = false;
@@ -159,8 +171,26 @@ export class DetailedGameViewModal extends BaseModal {
     };
   }
 
-  protected override onOpen(): void {
+  // The account whose default profile is currently applied. Profiles belong to
+  // the logged-in account, so a different account starts from its own default,
+  // while reopening the menu as the same account keeps the filters as they
+  // are. undefined until the first load.
+  private appliedForAccount: string | null | undefined = undefined;
+
+  private loadAccountProfiles(): void {
     this.profiles = loadFilterProfiles();
+    this.defaultProfile = loadDefaultFilterProfile(this.profiles);
+    const account = UserSettings.currentPlayerId();
+    if (this.appliedForAccount === account) return;
+    this.appliedForAccount = account;
+    this.filters = { ...DEFAULT_FILTERS };
+    this.selectedProfile = "";
+    this.profileName = "";
+    this.applyProfile(this.defaultProfile);
+  }
+
+  protected override onOpen(): void {
+    this.loadAccountProfiles();
     void this.lobbySocket.start();
     // Countdowns are derived from server timestamps, so a plain repaint keeps
     // them ticking between socket updates.
@@ -186,13 +216,16 @@ export class DetailedGameViewModal extends BaseModal {
       this.onDesktopUpdateState,
     );
     document.addEventListener("userMeResponse", this.onUserMe);
-    if (isDesktopShell()) {
-      // Seed BOTH from their current values -- this modal mounts well after
-      // the update bridge's synchronous replay has already been dispatched
-      // and lost, so without the seed its join() gate sees null (OPE-396).
-      this.desktopUpdateState = getDesktopUpdateState();
-      this.desktopSessionState = getDesktopSessionState();
-    }
+    // It loads on demand (see LazyModals), usually after Main's broadcast
+    // went out.
+    const last = lastUserMeResponse();
+    if (last !== null) this.applyUserMe(last.response);
+    // Seed BOTH from their current values -- this modal mounts well after
+    // the update bridge's synchronous replay has already been dispatched and
+    // lost, so without the seed its join() gate sees null (OPE-396). The
+    // session is the Steam sign-in, so only Steam seeds it.
+    if (isDesktopShell()) this.desktopUpdateState = getDesktopUpdateState();
+    if (isSteamShell()) this.desktopSessionState = getDesktopSessionState();
     document.addEventListener(
       "desktop-session-state",
       this.onDesktopSessionState,
@@ -218,17 +251,22 @@ export class DetailedGameViewModal extends BaseModal {
   };
 
   private onUserMe = (e: Event) => {
-    const me = (e as CustomEvent<UserMeResponse | false>).detail;
+    this.applyUserMe((e as CustomEvent<UserMeResponse | false>).detail);
+  };
+
+  private applyUserMe(me: UserMeResponse | false): void {
     this.viewerSignedIn = viewerIsSignedIn(me);
     this.viewerTrusted = viewerIsTrusted(me);
-    // A CrazyGames sign-in surfaces as a userMeResponse without a linked
+    // The account may have changed (login, logout, switch).
+    this.loadAccountProfiles();
+    // A portal sign-in surfaces as a userMeResponse without a linked
     // identity, so re-read the SDK profile alongside it.
-    if (crazyGamesSDK.isOnCrazyGames()) {
-      void crazyGamesSDK.getUserProfile().then((user) => {
+    if (gamePortal.isOnGamePortal()) {
+      void gamePortal.getUserProfile().then((user) => {
         if (user !== null) this.viewerSignedIn = true;
       });
     }
-  };
+  }
 
   private onDesktopSessionState = (e: Event) => {
     this.desktopSessionState = (e as CustomEvent<DesktopSessionState>).detail;
@@ -247,8 +285,8 @@ export class DetailedGameViewModal extends BaseModal {
     return Array.from(this.querySelectorAll<HTMLElement>("[data-lobby-slot]"));
   }
 
-  protected override willUpdate(): void {
-    super.willUpdate();
+  protected override willUpdate(changed: PropertyValues): void {
+    super.willUpdate(changed);
     this.slotTops = new Map(
       this.slotElements().map((el) => [
         el.dataset.lobbySlot ?? "",
@@ -258,7 +296,7 @@ export class DetailedGameViewModal extends BaseModal {
   }
 
   protected updated(): void {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     for (const el of this.slotElements()) {
       const previousTop = this.slotTops.get(el.dataset.lobbySlot ?? "");
       if (previousTop === undefined) continue;
@@ -287,9 +325,11 @@ export class DetailedGameViewModal extends BaseModal {
       rightContent: html`<o-button
         variant=${this.showFilters ? "primary" : "secondary"}
         size="sm"
-        title=${count > 0
-          ? translateText("detailed_view.filters_with_count", { count })
-          : translateText("detailed_view.filters")}
+        title=${
+          count > 0
+            ? translateText("detailed_view.filters_with_count", { count })
+            : translateText("detailed_view.filters")
+        }
         @click=${() => (this.showFilters = !this.showFilters)}
       ></o-button>`,
     });
@@ -307,32 +347,38 @@ export class DetailedGameViewModal extends BaseModal {
 
     return html`
       <div class="custom-scrollbar p-4 lg:p-6 flex flex-col gap-4">
-        ${this.showTrustRequired
-          ? trustRequiredDialog(
-              this.viewerSignedIn,
-              () => (this.showTrustRequired = false),
-            )
-          : nothing}
+        ${
+          this.showTrustRequired
+            ? trustRequiredDialog(
+                this.viewerSignedIn,
+                () => (this.showTrustRequired = false),
+              )
+            : nothing
+        }
         ${this.showFilters ? this.renderFilterPanel() : nothing}
-        ${shown.length === 0
-          ? html`<p class="py-12 text-center text-sm text-white/50">
-              ${translateText("detailed_view.no_lobbies")}
-            </p>`
-          : tab === ALL_TAB
-            ? html`
-                <!-- One pane per scheduled bucket, cards stacked within it. -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
-                  ${SCHEDULED_PANES.map((type) =>
-                    this.renderPane(
-                      translateText(`detailed_view.pane_${type}`),
-                      ofType(shown, type),
-                      ofType(all, type).length,
-                    ),
-                  )}
-                </div>
-                ${this.renderHostedPane(ofType(shown, "hosted"))}
-              `
-            : this.renderTypeTab(ofType(shown, tab), ofType(all, tab).length)}
+        ${
+          shown.length === 0
+            ? html`<p class="py-12 text-center text-sm text-white/50">
+                ${translateText("detailed_view.no_lobbies")}
+              </p>`
+            : tab === ALL_TAB
+              ? html`
+                  <!-- One pane per scheduled bucket, cards stacked within it. -->
+                  <div
+                    class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start"
+                  >
+                    ${SCHEDULED_PANES.map((type) =>
+                      this.renderPane(
+                        translateText(`detailed_view.pane_${type}`),
+                        ofType(shown, type),
+                        ofType(all, type).length,
+                      ),
+                    )}
+                  </div>
+                  ${this.renderHostedPane(ofType(shown, "hosted"))}
+                `
+              : this.renderTypeTab(ofType(shown, tab), ofType(all, tab).length)
+        }
       </div>
     `;
   }
@@ -381,13 +427,15 @@ export class DetailedGameViewModal extends BaseModal {
           ${this.paneHeading(name, lobbies.length)}
         </h3>
         <div class="flex flex-col gap-4">
-          ${lobbies.length === 0 && placeholders === 0
-            ? html`<p
-                class="py-6 text-center text-xs text-white/30 rounded-xl border border-dashed border-white/10"
-              >
-                ${translateText("detailed_view.pane_empty")}
-              </p>`
-            : nothing}
+          ${
+            lobbies.length === 0 && placeholders === 0
+              ? html`<p
+                  class="py-6 text-center text-xs text-white/30 rounded-xl border border-dashed border-white/10"
+                >
+                  ${translateText("detailed_view.pane_empty")}
+                </p>`
+              : nothing
+          }
           ${this.renderSlots(lobbies, placeholders)}
         </div>
       </section>
@@ -471,6 +519,26 @@ export class DetailedGameViewModal extends BaseModal {
       ),
       viewerTrusted: this.viewerTrusted,
       onClick: () => this.join(lobby),
+      scenario: lobby.scenario && {
+        name:
+          publishedScenarioName(lobby.scenario.id, () =>
+            this.requestUpdate(),
+          ) ?? translateText("scenario_picker.lobby_label"),
+        thumbnailUrl: scenarioThumbnailUrl(
+          lobby.scenario.id,
+          lobby.scenario.version,
+        ),
+      },
+      customMap: lobby.gameConfig?.customMap && {
+        name:
+          publishedScenarioName(lobby.gameConfig.customMap.id, () =>
+            this.requestUpdate(),
+          ) ?? translateText("custom_maps.lobby_label"),
+        thumbnailUrl: scenarioThumbnailUrl(
+          lobby.gameConfig.customMap.id,
+          lobby.gameConfig.customMap.version,
+        ),
+      },
     });
   }
 
@@ -693,13 +761,29 @@ export class DetailedGameViewModal extends BaseModal {
           <button
             @click=${() => this.deleteProfile()}
             ?disabled=${this.selectedProfile === ""}
-            class="${BUTTON_CLASS} ${this.selectedProfile === ""
-              ? "opacity-40 cursor-not-allowed"
-              : ""}"
+            class="${BUTTON_CLASS} ${
+              this.selectedProfile === "" ? "opacity-40 cursor-not-allowed" : ""
+            }"
           >
             ${translateText("detailed_view.delete_profile")}
           </button>
         </div>
+        <span class="${SECTION_LABEL} mt-3"
+          >${translateText("detailed_view.default_profile")}</span
+        >
+        ${styledSelect({
+          options: [
+            {
+              value: "",
+              label: translateText("detailed_view.no_default_profile"),
+            },
+            ...names.map((name) => ({ value: name, label: name })),
+          ],
+          value: this.defaultProfile,
+          onChange: (value) => this.setDefaultProfile(value),
+          ariaLabel: translateText("detailed_view.default_profile"),
+          className: "w-full sm:w-1/2",
+        })}
       </div>
     `;
   }
@@ -778,6 +862,12 @@ export class DetailedGameViewModal extends BaseModal {
     if (this.selectedProfile === "") return;
     this.profiles = deleteFilterProfile(this.selectedProfile);
     this.selectedProfile = "";
+    this.defaultProfile = loadDefaultFilterProfile(this.profiles);
+  }
+
+  private setDefaultProfile(name: string) {
+    saveDefaultFilterProfile(name);
+    this.defaultProfile = loadDefaultFilterProfile(this.profiles);
   }
 
   // Silent backstop, mirroring the homepage buttons: an invalid username can't
@@ -832,9 +922,11 @@ export class DetailedGameViewModal extends BaseModal {
     // Hosted lobbies are private games a subscriber listed publicly: joining
     // one goes through the join modal's tracking flow, not the public path.
     if (lobby.publicGameType === "hosted") {
-      (
-        document.querySelector("join-lobby-modal") as JoinLobbyModal | null
-      )?.open({ lobbyId: lobby.gameID });
+      whenModalLoaded("join-lobby-modal", () =>
+        (
+          document.querySelector("join-lobby-modal") as JoinLobbyModal | null
+        )?.open({ lobbyId: lobby.gameID }),
+      );
       return;
     }
 
@@ -847,6 +939,7 @@ export class DetailedGameViewModal extends BaseModal {
         } as JoinLobbyEvent,
         bubbles: true,
         composed: true,
+        cancelable: true,
       }),
     );
   }

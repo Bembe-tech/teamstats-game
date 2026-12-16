@@ -11,8 +11,8 @@
  * touch MapRenderer — they never import GPURenderer or Camera.
  */
 
-import type { Config } from "../../../core/configuration/Config";
-import type { MapLayer } from "../../../core/game/TerrainMapLoader";
+import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
+import type { Config } from "@openfront/engine-lib/configuration/Config";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -172,12 +172,24 @@ export class MapRenderer {
   ): void {
     this.renderer?.uploadLiveDelta(tileState, changedTiles);
   }
+  /** Drain all territory drip buckets immediately (used for offline exports and snapshot draws). */
+  flushTileDrip(): void {
+    this.renderer?.flushTileDrip();
+  }
+
+  /** Forward live trail delta (dirty rows or changed tiles) to the GPU renderer. */
   uploadLiveTrailDelta(
     trailState: Uint16Array,
     dirtyRowMin: number,
     dirtyRowMax: number,
+    changedTiles?: readonly number[],
   ): void {
-    this.renderer?.uploadLiveTrailDelta(trailState, dirtyRowMin, dirtyRowMax);
+    this.renderer?.uploadLiveTrailDelta(
+      trailState,
+      dirtyRowMin,
+      dirtyRowMax,
+      changedTiles,
+    );
   }
   /** Upload full tile + trail state without resetting bloom (for live play). */
   uploadTileAndTrailState(
@@ -317,6 +329,11 @@ export class MapRenderer {
     this.storedLayers = layers;
     this.storedLayerImages = images;
     this.renderer?.setMapLayers(layers, images);
+    // The images can arrive after nukes have hit (a replay seeks ahead
+    // while they load), and the new layer passes start undamaged.
+    for (const [id, mask] of this.layerDestroyedMasks) {
+      this.renderer?.setLayerDestroyedMask(id, mask);
+    }
   }
 
   /** Toggle visibility of a single map layer. */
@@ -347,7 +364,11 @@ export class MapRenderer {
 
   /** Bulk-update the destroyed mask for a nukeable layer. */
   setLayerDestroyedMask(layerId: string, mask: Uint8Array): void {
-    this.layerDestroyedMasks.set(layerId, new Uint8Array(mask));
+    // Copied into the mask kept for context restore, which a replay's
+    // seeks reuse rather than allocating a map-sized array each time.
+    const kept = this.layerDestroyedMasks.get(layerId);
+    if (kept?.length === mask.length) kept.set(mask);
+    else this.layerDestroyedMasks.set(layerId, new Uint8Array(mask));
     this.renderer?.setLayerDestroyedMask(layerId, mask);
   }
 

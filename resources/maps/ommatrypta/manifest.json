@@ -1,5 +1,5 @@
 {
-  "categories": ["arcade", "new"],
+  "categories": ["arcade"],
   "id": "Ommatrypta",
   "layers": [
     {
@@ -30,7 +30,6 @@
     "num_land_tiles": 164340,
     "width": 1096
   },
-  "multiplayer_frequency": 4,
   "name": "Ommatrypta",
   "nations": [
     {

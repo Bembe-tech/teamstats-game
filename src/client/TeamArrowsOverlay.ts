@@ -7,15 +7,17 @@
 // - donations of the last minute: green = troops, gold = gold, several gifts
 //   between the same pair add up, fading out as they get older, with little
 //   dots flowing from the giver to the receiver,
-// - troop boats of your team: a dashed line from the boat to where it lands.
 // Your team's (and allies') arrows are bright, the others are dimmer; attacks
-// on your team get a red glow. Donations and boats are only shown for your own
-// team and allies (spectators see everything). With Fog of War, arrows between
-// two enemies are hidden. Purely visual: nothing here feeds the simulation.
-import { PlayerType, UnitType } from "../core/game/Game";
-import { DonateEventUpdate, GameUpdateType } from "../core/game/GameUpdates";
+// on your team get a red glow. Donations are only shown for your own team and
+// allies (spectators see everything). With Fog of War, arrows between two
+// enemies are hidden. Purely visual: nothing here feeds the simulation.
+// Cost: the arrow list is rebuilt once per game tick (not per frame), at most
+// MAX_ARROWS are drawn, arrows off the screen are skipped, and an empty frame
+// after an empty frame draws nothing at all.
+import { PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { DonateEventUpdate, GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
 import { FogOfWar } from "./FogOfWar";
-import { renderNumber, renderTroops } from "./Utils";
+import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
 import type { GameView, PlayerView } from "./view";
 
 /** How long a donation stays on the map, in game seconds. */
@@ -23,6 +25,8 @@ const DONATION_SECONDS = 60;
 const TROOPS_COLOR = "#51cf66";
 const GOLD_COLOR = "#ffd23f";
 const INCOMING_GLOW = "rgba(255,70,70,0.55)";
+/** Most arrows drawn per frame (the biggest attacks, the newest gifts). */
+const MAX_ARROWS = 40;
 
 interface Donation {
   from: string;
@@ -37,6 +41,12 @@ interface Point {
   y: number;
 }
 
+interface AttackPair {
+  a: PlayerView;
+  b: PlayerView;
+  troops: number;
+}
+
 export class TeamArrowsOverlay {
   static current: TeamArrowsOverlay | null = null;
 
@@ -44,6 +54,13 @@ export class TeamArrowsOverlay {
   private ctx: CanvasRenderingContext2D | null = null;
   private donations: Donation[] = [];
   private lastTick = -1;
+  // Rebuilt once per tick (collect), read every frame
+  private attackPairs: AttackPair[] = [];
+  private donationPairs: Donation[] = [];
+  private drewLastFrame = true;
+  private viewW = 0;
+  private viewH = 0;
+  private drawn = 0;
   /** Set to false to hide the arrows. */
   enabled = true;
 
@@ -74,6 +91,44 @@ export class TeamArrowsOverlay {
     if (this.donations.length > 0 && this.donations[0].tick < keep) {
       this.donations = this.donations.filter((d) => d.tick >= keep);
     }
+    this.attackPairs = this.buildAttackPairs();
+    this.donationPairs = this.buildDonationPairs();
+  }
+
+  /** Several attacks of one player on the same target add up to one arrow. */
+  private buildAttackPairs(): AttackPair[] {
+    const pairs = new Map<string, AttackPair>();
+    for (const a of this.game.playerViews()) {
+      if (!a.isAlive() || a.type() === PlayerType.Bot) continue;
+      const attacks = a.outgoingAttacks();
+      if (attacks.length === 0) continue;
+      for (const at of attacks) {
+        if (!at.targetID || at.retreating) continue;
+        const b = this.game.playerBySmallID(at.targetID);
+        if (!b.isPlayer() || b.type() === PlayerType.Bot) continue;
+        const key = a.id() + ">" + b.id();
+        const q = pairs.get(key);
+        if (q) q.troops += at.troops;
+        else pairs.set(key, { a, b: b as PlayerView, troops: at.troops });
+      }
+    }
+    // the biggest attacks first, so the cap drops the small ones
+    return [...pairs.values()].sort((x, y) => y.troops - x.troops);
+  }
+
+  /** Gifts between the same pair add up; the newest first. */
+  private buildDonationPairs(): Donation[] {
+    if (this.donations.length === 0) return [];
+    const pairs = new Map<string, Donation>();
+    for (const d of this.donations) {
+      const key = d.from + ">" + d.to + (d.gold ? "g" : "t");
+      const q = pairs.get(key);
+      if (q) {
+        q.amount += d.amount;
+        q.tick = Math.max(q.tick, d.tick);
+      } else pairs.set(key, { ...d });
+    }
+    return [...pairs.values()].sort((x, y) => y.tick - x.tick);
   }
 
   private windowTicks(): number {
@@ -108,10 +163,17 @@ export class TeamArrowsOverlay {
       c.width = Math.round(cssW * dpr);
       c.height = Math.round(cssH * dpr);
     }
+    this.collect();
+    const nothing =
+      !this.enabled ||
+      this.game.inSpawnPhase() ||
+      (this.attackPairs.length === 0 && this.donationPairs.length === 0);
+    // the canvas is already empty: skip the clear and the drawing
+    if (nothing && !this.drewLastFrame) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
-    this.collect();
-    if (!this.enabled || this.game.inSpawnPhase()) return;
+    this.drewLastFrame = !nothing;
+    if (nothing) return;
 
     const s = scale * dpr;
     const toScreen = (x: number, y: number): Point => ({
@@ -130,10 +192,12 @@ export class TeamArrowsOverlay {
       return toScreen(n.x, n.y);
     };
 
+    this.viewW = c.width;
+    this.viewH = c.height;
+    this.drawn = 0;
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    this.drawBoats(ctx, toScreen, friendly, dpr);
     this.drawAttacks(ctx, center, friendly, visible, me, dpr);
     this.drawDonations(ctx, center, friendly, dpr);
     ctx.restore();
@@ -147,25 +211,9 @@ export class TeamArrowsOverlay {
     me: PlayerView | null,
     dpr: number,
   ): void {
-    // Several attacks of one player on the same target add up to one arrow.
-    const pairs = new Map<
-      string,
-      { a: PlayerView; b: PlayerView; troops: number }
-    >();
-    for (const a of this.game.playerViews()) {
-      if (!a.isAlive() || a.type() === PlayerType.Bot) continue;
-      for (const at of a.outgoingAttacks()) {
-        if (!at.targetID || at.retreating) continue;
-        const b = this.game.playerBySmallID(at.targetID);
-        if (!b.isPlayer() || b.type() === PlayerType.Bot) continue;
-        if (!visible(a, b)) continue;
-        const key = a.id() + ">" + b.id();
-        const q = pairs.get(key);
-        if (q) q.troops += at.troops;
-        else pairs.set(key, { a, b, troops: at.troops });
-      }
-    }
-    for (const { a, b, troops } of pairs.values()) {
+    for (const { a, b, troops } of this.attackPairs) {
+      if (this.drawn >= MAX_ARROWS) return;
+      if (!visible(a, b)) continue;
       const A = center(a);
       const B = center(b);
       if (A === null || B === null) continue;
@@ -195,19 +243,11 @@ export class TeamArrowsOverlay {
     friendly: (p: PlayerView) => boolean,
     dpr: number,
   ): void {
-    if (this.donations.length === 0) return;
+    if (this.donationPairs.length === 0) return;
     const now = this.game.ticks();
     const win = this.windowTicks();
-    const pairs = new Map<string, Donation>();
-    for (const d of this.donations) {
-      const key = d.from + ">" + d.to + (d.gold ? "g" : "t");
-      const q = pairs.get(key);
-      if (q) {
-        q.amount += d.amount;
-        q.tick = Math.max(q.tick, d.tick);
-      } else pairs.set(key, { ...d });
-    }
-    for (const d of pairs.values()) {
+    for (const d of this.donationPairs) {
+      if (this.drawn >= MAX_ARROWS) return;
       const a = this.player(d.from);
       const b = this.player(d.to);
       if (a === null || b === null) continue;
@@ -228,40 +268,6 @@ export class TeamArrowsOverlay {
         label: d.gold
           ? "+" + renderNumber(d.amount) + " 💰"
           : "+" + renderTroops(d.amount) + " 🪖",
-        dpr,
-      });
-    }
-  }
-
-  private drawBoats(
-    ctx: CanvasRenderingContext2D,
-    toScreen: (x: number, y: number) => Point,
-    friendly: (p: PlayerView) => boolean,
-    dpr: number,
-  ): void {
-    for (const u of this.game.units(UnitType.TransportShip)) {
-      if (!u.isActive()) continue;
-      const owner = u.owner();
-      if (!friendly(owner)) continue;
-      const target = u.targetTile();
-      if (target === undefined) continue;
-      const A = toScreen(this.game.x(u.tile()), this.game.y(u.tile()));
-      const B = toScreen(this.game.x(target), this.game.y(target));
-      const to = this.game.owner(target);
-      this.arrow(ctx, A, B, {
-        bend: 0,
-        color: owner.territoryColor().toHex(),
-        width: 1.6 * dpr,
-        alpha: 0.85,
-        glow: null,
-        dash: [6 * dpr, 5 * dpr],
-        flow: false,
-        label:
-          "⛵ " +
-          renderTroops(u.troops()) +
-          (to.isPlayer() && to.type() !== PlayerType.Bot
-            ? " → " + to.displayName()
-            : ""),
         dpr,
       });
     }
@@ -292,10 +298,21 @@ export class TeamArrowsOverlay {
       dpr: number;
     },
   ): void {
+    // off the screen (with a margin for the bend and the label): skip
+    const m0 = 80 * o.dpr;
+    if (
+      (A.x < -m0 && B.x < -m0) ||
+      (A.y < -m0 && B.y < -m0) ||
+      (A.x > this.viewW + m0 && B.x > this.viewW + m0) ||
+      (A.y > this.viewH + m0 && B.y > this.viewH + m0)
+    ) {
+      return;
+    }
     const dx = B.x - A.x;
     const dy = B.y - A.y;
     const L = Math.hypot(dx, dy);
     if (L < 14 * o.dpr) return;
+    this.drawn++;
     // leave the names readable: start and end a bit away from them
     const cut = Math.min(L * 0.12, 18 * o.dpr);
     const ax = A.x + (dx / L) * cut;

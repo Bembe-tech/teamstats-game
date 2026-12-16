@@ -1,6 +1,6 @@
 // Loads the TeamStats maps (public maps of the teamstats.pro Map Gallery) from the game's front
 // for the map picker, and remembers their names for labels (core/game/TspMaps.ts).
-import { rememberTspMaps, TspMapInfo } from "../core/game/TspMaps";
+import { rememberTspMaps, TspMapInfo } from "@openfront/engine-api/game/TspMaps";
 
 export interface TspMapList {
   items: TspMapInfo[];

@@ -76,7 +76,7 @@
       "name": "Tadjoura"
     }
   ],
-  "categories": ["africa", "asia", "new"],
+  "categories": ["africa", "asia"],
   "id": "BabelMandebStrait",
   "map": {
     "height": 1500,
@@ -93,7 +93,6 @@
     "num_land_tiles": 354769,
     "width": 750
   },
-  "multiplayer_frequency": 4,
   "name": "Bab el-Mandeb Strait",
   "nations": [
     {

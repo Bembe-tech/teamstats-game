@@ -7,7 +7,8 @@ import {
   Effect,
   NukeExplosionAttributes,
   TrailEffectAttributes,
-} from "../../core/CosmeticSchemas";
+} from "@openfront/shared/CosmeticSchemas";
+import { SUBMARINE_SPRITE } from "../SubmarineSprite";
 
 type Rgb = [number, number, number];
 
@@ -168,7 +169,7 @@ const BOAT = ["..D..", ".DLD.", "DLLLD", ".DLD.", "..D.."];
 
 function sprite(
   ctx: CanvasRenderingContext2D,
-  rows: string[],
+  rows: readonly string[],
   cx: number,
   cy: number,
   px: number,
@@ -503,7 +504,12 @@ function shipTrailScene(
   );
 }
 
-function iconColor(e: Effect | null, xy: number, t: number): Rgb {
+/**
+ * The light-band colour of a unit sprite with effect `e` at sprite diagonal
+ * `xy` (0..1) and time `t` (s); null effect = the preview's player green.
+ * Also used in game for the submarine skin (SubmarineOverlay.ts).
+ */
+export function iconColor(e: Effect | null, xy: number, t: number): Rgb {
   if (!e || e.effectType === "nukeExplosion") return PLAYER;
   const a = e.attributes as {
     type: string;
@@ -533,6 +539,24 @@ function warshipScene(
   const cx = w / 2 + Math.sin(t * 0.8) * w * 0.05;
   const cy = h / 2 + Math.sin(t * 1.3) * h * 0.03;
   sprite(ctx, WARSHIP, cx, cy, px, (b, x, y) => {
+    const c = iconColor(e, (x + y) / 2, t);
+    return b === "L" ? c : darken(c, 0.55);
+  });
+}
+
+function submarineScene(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  e: Effect | null,
+  t: number,
+) {
+  const tile = Math.max(3, Math.min(w, h) / 30);
+  waterBackground(ctx, w, h, Math.round(tile), t);
+  const px = Math.max(3, Math.min(w, h) / 20);
+  const cx = w / 2 + Math.sin(t * 0.6) * w * 0.08;
+  const cy = h / 2 + Math.sin(t * 1.1) * h * 0.03;
+  sprite(ctx, SUBMARINE_SPRITE, cx, cy, px, (b, x, y) => {
     const c = iconColor(e, (x + y) / 2, t);
     return b === "L" ? c : darken(c, 0.55);
   });
@@ -726,6 +750,9 @@ export function drawTspEffect(
       break;
     case "warship":
       warshipScene(ctx, w, h, e, t);
+      break;
+    case "submarine":
+      submarineScene(ctx, w, h, e, t);
       break;
     case "structures":
       buildingsScene(ctx, w, h, e, t);

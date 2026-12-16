@@ -1,5 +1,5 @@
 {
-  "categories": ["europe", "asia", "africa", "countries", "new"],
+  "categories": ["europe", "asia", "africa", "countries"],
   "id": "OttomanEmpire",
   "map": {
     "height": 2132,
@@ -16,7 +16,6 @@
     "num_land_tiles": 443115,
     "width": 1408
   },
-  "multiplayer_frequency": 4,
   "name": "Ottoman Empire",
   "nations": [
     {

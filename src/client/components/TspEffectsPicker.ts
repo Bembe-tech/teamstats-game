@@ -8,15 +8,15 @@
 // Inline styles: it sits both in the home profile window (inline-styled) and in the lobby tab.
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { Effect, findEffectForSlot } from "../../core/CosmeticSchemas";
-import { UserSettings } from "../../core/game/UserSettings";
+import { Effect, findEffectForSlot } from "@openfront/shared/CosmeticSchemas";
+import { UserSettings } from "../UserSettings";
 import {
   TSP_COSMETICS,
   TSP_EFFECT_LABELS,
   TSP_EFFECT_SLOTS,
   TSP_THEMES,
   TspTheme,
-} from "../../core/TspEffects";
+} from "@openfront/shared/TspEffects";
 import { animateTspEffect } from "./TspEffectCanvas";
 
 /** The saved selection, keeping only slots/names our catalog still has. */

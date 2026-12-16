@@ -1,3 +1,4 @@
+import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchCosmetics,
@@ -6,7 +7,6 @@ import {
   subscriptionTier,
   tierListingRail,
 } from "../../src/client/Cosmetics";
-import type { UserMeResponse } from "../../src/core/ApiSchemas";
 
 vi.mock("../../src/client/Api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/client/Api")>()),
@@ -50,6 +50,7 @@ function userMe(subTier: string | null) {
     user: {},
     steamLicence: true,
     noticesSeen: [],
+    pendingMessages: [],
     player: {
       publicId: "p",
       flares: [],

@@ -1,5 +1,6 @@
 {
-  "categories": ["world", "new"],
+  "categories": ["featured", "world"],
+  "featured_rank": 1,
   "forced_modifiers": ["isCrowded:50"],
   "id": "World4000",
   "layers": [
@@ -31,7 +32,6 @@
     "num_land_tiles": 600603,
     "width": 2060
   },
-  "multiplayer_frequency": 4,
   "name": "World 4000",
   "nations": [
     {

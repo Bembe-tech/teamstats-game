@@ -1,23 +1,18 @@
 // TeamStats.Pro Improved Teams: submarines (game/ImprovedTeams.ts SUBMARINE,
 // execution/SubmarineExecution.ts).
-import { ConstructionExecution } from "../src/core/execution/ConstructionExecution";
-import { MoveWarshipExecution } from "../src/core/execution/MoveWarshipExecution";
-import { NukeExecution } from "../src/core/execution/NukeExecution";
+import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
+import { MoveWarshipExecution } from "@openfront/engine/execution/MoveWarshipExecution";
+import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
 import {
   findSubmarineTarget,
   SubmarineExecution,
   SubmarineModeExecution,
-} from "../src/core/execution/SubmarineExecution";
-import { WarshipExecution } from "../src/core/execution/WarshipExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { SUBMARINE, submarineRevealed } from "../src/core/game/ImprovedTeams";
-import { IntentSchema } from "../src/core/Schemas";
+} from "@openfront/engine/execution/SubmarineExecution";
+import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { SUBMARINE, submarineRevealed } from "@openfront/engine/game/ImprovedTeams";
+import { IntentSchema } from "@openfront/engine-api/Schemas";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

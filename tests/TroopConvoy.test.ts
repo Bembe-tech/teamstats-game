@@ -1,17 +1,11 @@
-// TeamStats.Pro Improved Teams: donated troops travel by train or ship
+// TeamStats.Pro Improved Teams: donated troops travel by train, else by fast ship
 // (game/TroopRoute.ts, execution/TroopConvoyExecution.ts).
-import { CityExecution } from "../src/core/execution/CityExecution";
-import { DonateTroopsExecution } from "../src/core/execution/DonateTroopExecution";
-import { FactoryExecution } from "../src/core/execution/FactoryExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  Unit,
-  UnitType,
-} from "../src/core/game/Game";
-import { findTroopRoute } from "../src/core/game/TroopRoute";
+import { CityExecution } from "@openfront/engine/execution/CityExecution";
+import { DonateTroopsExecution } from "@openfront/engine/execution/DonateTroopExecution";
+import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
+import { Game, Player, Unit } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { findTroopRoute } from "@openfront/engine/game/TroopRoute";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
@@ -93,14 +87,14 @@ describe("Troop convoys (Improved Teams)", () => {
     expect(a.units(UnitType.Train).length).toBe(0);
   });
 
-  test("by ship between ports on the same water", async () => {
+  test("by a fast ship between ports on the same water", async () => {
     await makeGame("half_land_half_ocean");
     disc(a, 4, 0, 3);
     disc(b, 4, 10, 3);
     build(a, UnitType.Port, 7, 0);
     build(b, UnitType.Port, 7, 10);
-    const route = findTroopRoute(game, a, b);
-    expect(route?.kind).toBe("sea");
+    expect(findTroopRoute(game, a, b)?.kind).toBe("sea");
+    expect(a.canDonateTroops(b)).toBe(true);
 
     a.addTroops(50_000);
     const bBefore = b.troops();
@@ -109,7 +103,13 @@ describe("Troop convoys (Improved Teams)", () => {
     const boats = a.units(UnitType.TransportShip);
     expect(boats.length).toBe(1);
     expect(boats[0].troops()).toBeGreaterThan(0);
-    executeTicks(game, 80);
+    // the troop ship covers several tiles a tick (a trade ship sails 1)
+    const t0 = boats[0].tile();
+    executeTicks(game, 1);
+    if (boats[0].isActive()) {
+      expect(game.manhattanDist(t0, boats[0].tile())).toBeGreaterThan(1);
+    }
+    executeTicks(game, 20);
     expect(a.units(UnitType.TransportShip).length).toBe(0);
     expect(b.troops()).toBeGreaterThan(bBefore + 5_000);
   });
@@ -125,7 +125,7 @@ describe("Troop convoys (Improved Teams)", () => {
     game.addExecution(new DonateTroopsExecution(a, b.id(), 10_000));
     executeTicks(game, 2);
     a.units(UnitType.TransportShip)[0].delete(true);
-    executeTicks(game, 80);
+    executeTicks(game, 30);
     expect(b.troops()).toBeLessThan(bBefore + 1_000);
   });
 });

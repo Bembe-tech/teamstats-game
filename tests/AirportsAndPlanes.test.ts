@@ -3,21 +3,16 @@ import {
   fighterClick,
   moveTargetAllowed,
 } from "../src/client/controllers/WarshipMoveTarget";
-import { AirDropExecution } from "../src/core/execution/AirDropExecution";
-import { CargoPlaneExecution } from "../src/core/execution/CargoPlaneExecution";
-import { ConstructionExecution } from "../src/core/execution/ConstructionExecution";
-import { MoveWarshipExecution } from "../src/core/execution/MoveWarshipExecution";
-import { PortExecution } from "../src/core/execution/PortExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import { chebyshev, FIGHTER_PATROL_RADIUS } from "../src/core/game/Airports";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { GameID } from "../src/core/Schemas";
+import { AirDropExecution } from "@openfront/engine/execution/AirDropExecution";
+import { CargoPlaneExecution } from "@openfront/engine/execution/CargoPlaneExecution";
+import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
+import { MoveWarshipExecution } from "@openfront/engine/execution/MoveWarshipExecution";
+import { PortExecution } from "@openfront/engine/execution/PortExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { chebyshev, FIGHTER_PATROL_RADIUS } from "@openfront/engine/game/Airports";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { GameID } from "@openfront/engine-api/Schemas";
 import { setup } from "./util/Setup";
 import { constructionExecution, executeTicks } from "./util/utils";
 

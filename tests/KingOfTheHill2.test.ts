@@ -1,22 +1,20 @@
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import { ThroneExecution } from "../src/core/execution/ThroneExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { ThroneExecution } from "@openfront/engine/execution/ThroneExecution";
 import {
   sendToThrone,
   withdrawFromThrone,
-} from "../src/core/execution/ThroneOrderExecution";
-import { Game, Player, PlayerInfo, PlayerType } from "../src/core/game/Game";
+} from "@openfront/engine/execution/ThroneOrderExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   ThroneStatus,
   throneGoldPerSecond,
   throneHolderDrain,
   thronePlace,
-} from "../src/core/game/Throne";
-import {
-  ClientIntentMessageSchema,
-  GameConfigSchema,
-  GameID,
-} from "../src/core/Schemas";
-import { decodeClientMessage, encodeClientMessage } from "../src/core/ZbinWire";
+} from "@openfront/engine-lib/game/Throne";
+import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
+import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
+import { decodeClientMessage, encodeClientMessage } from "@openfront/shared/ZbinWire";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

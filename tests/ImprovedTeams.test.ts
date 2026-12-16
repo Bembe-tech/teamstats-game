@@ -1,17 +1,11 @@
 // TeamStats.Pro "Improved Teams" (improvedTeams): everyone starts with a city
 // and more troops (game/ImprovedTeams.ts, execution/ImprovedTeamsExecution.ts).
-import { ImprovedTeamsExecution } from "../src/core/execution/ImprovedTeamsExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import {
-  Difficulty,
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { IMPROVED_TEAMS } from "../src/core/game/ImprovedTeams";
-import { GameConfig, GameConfigSchema, GameID } from "../src/core/Schemas";
+import { ImprovedTeamsExecution } from "@openfront/engine/execution/ImprovedTeamsExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { Difficulty, PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { IMPROVED_TEAMS } from "@openfront/engine/game/ImprovedTeams";
+import { GameConfig, GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

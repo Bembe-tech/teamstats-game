@@ -1,5 +1,9 @@
-import { GameMapType, UnitType } from "../../core/game/Game";
-import { GameConfig } from "../../core/Schemas";
+import {
+  GameMapType,
+  listedMaps,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { GameConfig } from "@openfront/engine-api/Schemas";
 
 /**
  * Maps a slider value (0-400) to the nations config value.
@@ -123,10 +127,14 @@ export function getNationsForCompactMap(
   return nations;
 }
 
-export function getRandomMapType(): GameMapType {
-  const maps = Object.values(GameMapType);
-  const randIdx = Math.floor(Math.random() * maps.length);
-  return maps[randIdx] as GameMapType;
+/** A random listed map; `only` (e.g. IMPROVED_TEAMS_MAPS) limits the choice. */
+export function getRandomMapType(
+  only?: readonly GameMapType[] | null,
+): GameMapType {
+  if (only && only.length > 0) {
+    return only[Math.floor(Math.random() * only.length)];
+  }
+  return listedMaps[Math.floor(Math.random() * listedMaps.length)].type;
 }
 
 export function getUpdatedDisabledUnits(

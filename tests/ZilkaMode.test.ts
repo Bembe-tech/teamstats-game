@@ -1,30 +1,22 @@
 // TeamStats.Pro "Commanders & Buffs" (zilkaMode, created by Zilka): buff
 // sites (capture the flag), The State, commanders and their ultimates.
-import { CityExecution } from "../src/core/execution/CityExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
+import { CityExecution } from "@openfront/engine/execution/CityExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
 import {
   ZilkaExecution,
   patchZilka,
   useUltimate,
-} from "../src/core/execution/ZilkaExecution";
+} from "@openfront/engine/execution/ZilkaExecution";
 import {
   ZilkaCommanderExecution,
   pickCommander,
-} from "../src/core/execution/ZilkaIntentExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { COMMANDERS, Commander, ZILKA } from "../src/core/game/ZilkaMode";
-import {
-  ClientIntentMessageSchema,
-  GameConfigSchema,
-  GameID,
-} from "../src/core/Schemas";
-import { decodeClientMessage, encodeClientMessage } from "../src/core/ZbinWire";
+} from "@openfront/engine/execution/ZilkaIntentExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { COMMANDERS, Commander, ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
+import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
+import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
+import { decodeClientMessage, encodeClientMessage } from "@openfront/shared/ZbinWire";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

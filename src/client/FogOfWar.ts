@@ -23,7 +23,7 @@
 // No fog for spectators or after the player died (except in Commanders &
 // Buffs: there it stays until the game ends).
 
-import { UnitType } from "../core/game/Game";
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { FALLOUT_BIT, OWNER_MASK } from "./render/gl/utils/TileCodec";
 import type {
   AttackRingInput,
@@ -175,7 +175,7 @@ export class FogOfWar {
   }
 
   private shouldFog(gameView: GameView): boolean {
-    if (!gameView.config().fogOfWar()) return false;
+    if (!gameView.config().fogOfWar?.()) return false;
     const me = gameView.myPlayer();
     // Commanders & Buffs (by Zilka): the fog stays for spectators and dead
     // players (no full map to pass on to the living), until the game is over.

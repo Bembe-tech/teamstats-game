@@ -3,11 +3,8 @@
   "id": "RioDeJaneiro",
   "name": "Rio de Janeiro",
   "translation_key": "map.riodejaneiro",
-  "categories": ["south_america", "new"],
-  "location": {
-    "lat": -22.9,
-    "lon": -43.2
-  },
+  "categories": ["south_america"],
+  "location": { "lat": -22.9, "lon": -43.2 },
   "author": "Renan Scarpin",
   "nations": [
     {
@@ -177,6 +174,5 @@
       }
     ]
   },
-  "themes": ["south_america"],
-  "multiplayer_frequency": 4
+  "themes": ["south_america"]
 }

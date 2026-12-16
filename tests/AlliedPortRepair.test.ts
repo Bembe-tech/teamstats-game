@@ -1,13 +1,8 @@
 // TeamStats.Pro Improved Teams: warships also repair at teammates' and
 // allies' ports (WarshipExecution.repairPorts).
-import { WarshipExecution } from "../src/core/execution/WarshipExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
+import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

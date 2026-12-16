@@ -1,6 +1,6 @@
-import { html, LitElement, nothing, TemplateResult } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
 import {
+  type CardBackground,
+  type CardTitle,
   Crown,
   Effect,
   Flag,
@@ -9,11 +9,20 @@ import {
   Pattern,
   Skin,
   Subscription,
-} from "../../core/CosmeticSchemas";
-import { PlayerPattern } from "../../core/Schemas";
+} from "@openfront/shared/CosmeticSchemas";
+import { PlayerPattern } from "@openfront/shared/WireSchemas";
+import { html, LitElement, nothing, TemplateResult } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
 import { ResolvedCosmetic } from "../Cosmetics";
+import { sellsOnlyThroughPlay } from "../Payments";
 import { translateText } from "../Utils";
 import "./CapIcon";
+import {
+  type CardItem,
+  type CardItemType,
+  cardItemName,
+  isCardItemType,
+} from "./card/CardItems";
 import { cosmeticDisplayName } from "./CosmeticPresentation";
 import "./EffectPreview";
 import { observeNear } from "./LazyVisibility";
@@ -58,20 +67,22 @@ export class CosmeticPreview extends LitElement {
 
   render() {
     return html`<div
-      data-cosmetic-preview=${this.resolved.cosmetic === null
-        ? "default"
-        : this.resolved.type}
-      class=${this.size === "detail"
-        ? "h-full w-full"
-        : // A subscription paints a wrapping list of perks, not artwork: a square
-          // box cuts the last perk off once cards are phone-width.
-          this.resolved.type === "subscription"
-          ? "w-full"
-          : "aspect-square w-full"}
+      data-cosmetic-preview=${
+        this.resolved.cosmetic === null ? "default" : this.resolved.type
+      }
+      class=${
+        this.size === "detail"
+          ? "h-full w-full"
+          : // A subscription paints a wrapping list of perks, not artwork: a square
+            // box cuts the last perk off once cards are phone-width.
+            this.resolved.type === "subscription"
+            ? "w-full"
+            : "aspect-square w-full"
+      }
     >
-      ${this.near || !this.deferrable()
-        ? this.renderResolvedPreview()
-        : nothing}
+      ${
+        this.near || !this.deferrable() ? this.renderResolvedPreview() : nothing
+      }
     </div>`;
   }
 
@@ -90,6 +101,12 @@ export class CosmeticPreview extends LitElement {
   }
 
   private renderResolvedPreview(): TemplateResult {
+    if (isCardItemType(this.resolved.type)) {
+      return this.renderCardItemPreview(
+        this.resolved.type,
+        this.resolved.cosmetic as CardItem,
+      );
+    }
     if (this.resolved.type === "pattern") {
       const cosmetic = this.resolved.cosmetic;
       const playerPattern: PlayerPattern | null =
@@ -175,22 +192,27 @@ export class CosmeticPreview extends LitElement {
         <span class="text-[10px] font-bold leading-none text-white/50 uppercase"
           >${translateText(currencyKey)}</span
         >
-        ${pack.product?.price
-          ? html`<span
-              data-pack-price
-              class="pt-0.5 text-sm font-bold leading-none text-blue-300"
-              >${pack.product.price}</span
-            >`
-          : nothing}
-        ${pack.bonusAmount > 0
-          ? html`<div
-              class="absolute top-8 -right-10 w-40 bg-green-500 text-white text-[10px] font-black py-0.5 rotate-45 shadow-md uppercase tracking-wide pointer-events-none"
-            >
-              ${translateText("cosmetics.free", {
-                numFree: pack.bonusAmount.toLocaleString(),
-              })}
-            </div>`
-          : nothing}
+        ${
+          // The Android app shows Play's price on the buy button instead.
+          pack.product?.price && !sellsOnlyThroughPlay()
+            ? html`<span
+                data-pack-price
+                class="pt-0.5 text-sm font-bold leading-none text-blue-300"
+                >${pack.product.price}</span
+              >`
+            : nothing
+        }
+        ${
+          pack.bonusAmount > 0
+            ? html`<div
+                class="absolute top-8 -right-10 w-40 bg-green-500 text-white text-[10px] font-black py-0.5 rotate-45 shadow-md uppercase tracking-wide pointer-events-none"
+              >
+                ${translateText("cosmetics.free", {
+                  numFree: pack.bonusAmount.toLocaleString(),
+                })}
+              </div>`
+            : nothing
+        }
       </div>`;
     }
 
@@ -236,24 +258,28 @@ export class CosmeticPreview extends LitElement {
               >${translateText("cosmetics.per_day")}</span
             >
           </div>
-          ${licencePerks
-            ? html`<span
-                data-subscription-perk="verified_name"
-                class=${perkClass}
-                ><span class="text-green-400">✓</span> ${translateText(
-                  "cosmetics.verified_name",
-                )}</span
-              >`
-            : nothing}
-          ${licencePerks && subscription.canCreatePublicLobbies
-            ? html`<span
-                data-subscription-perk="public_lobbies"
-                class=${perkClass}
-                ><span class="text-green-400">✓</span> ${translateText(
-                  "cosmetics.public_lobbies",
-                )}</span
-              >`
-            : nothing}
+          ${
+            licencePerks
+              ? html`<span
+                  data-subscription-perk="verified_name"
+                  class=${perkClass}
+                  ><span class="text-green-400">✓</span> ${translateText(
+                    "cosmetics.verified_name",
+                  )}</span
+                >`
+              : nothing
+          }
+          ${
+            licencePerks && subscription.canCreatePublicLobbies
+              ? html`<span
+                  data-subscription-perk="public_lobbies"
+                  class=${perkClass}
+                  ><span class="text-green-400">✓</span> ${translateText(
+                    "cosmetics.public_lobbies",
+                  )}</span
+                >`
+              : nothing
+          }
         </div>
       </div>`;
     }
@@ -277,6 +303,32 @@ export class CosmeticPreview extends LitElement {
 
   // Up to four of the pack's items tiled 2×2; more are summed up in a badge
   // (each tile is a live preview, so a big pack shouldn't paint them all).
+  // A card item in a pack (the Player bundle): a background's art, a
+  // title in its accent, or the item's name (a tracker, the card).
+  private renderCardItemPreview(
+    type: CardItemType,
+    item: CardItem,
+  ): TemplateResult {
+    if (type === "cardBackground") {
+      return html`<div
+        data-card-item-preview=${type}
+        class="h-full w-full rounded bg-cover bg-center"
+        style=${`background-image:url("${(item as CardBackground).url}")`}
+      ></div>`;
+    }
+    const accent =
+      type === "cardTitle"
+        ? ((item as CardTitle).accent ?? "#fbbf24")
+        : "rgba(255,255,255,0.9)";
+    return html`<div
+      data-card-item-preview=${type}
+      class="flex h-full w-full items-center justify-center px-1 text-center text-xs font-black uppercase tracking-wider"
+      style=${`color:${accent}`}
+    >
+      ${cardItemName(type, item)}
+    </div>`;
+  }
+
   private renderPackPreview(
     items: readonly ResolvedCosmetic[],
   ): TemplateResult {
@@ -294,14 +346,16 @@ export class CosmeticPreview extends LitElement {
             <cosmetic-preview .resolved=${item} size="card"></cosmetic-preview>
           </div>`,
       )}
-      ${hidden > 0
-        ? html`<span
-            class="absolute bottom-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white"
-            >${translateText("cosmetics.pack_more_items", {
-              count: hidden,
-            })}</span
-          >`
-        : nothing}
+      ${
+        hidden > 0
+          ? html`<span
+              class="absolute bottom-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white"
+              >${translateText("cosmetics.pack_more_items", {
+                count: hidden,
+              })}</span
+            >`
+          : nothing
+      }
     </div>`;
   }
 

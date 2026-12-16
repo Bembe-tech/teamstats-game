@@ -8,24 +8,19 @@
  */
 import path from "path";
 import { fileURLToPath } from "url";
-import { Config } from "../../../src/core/configuration/Config";
-import { Executor } from "../../../src/core/execution/ExecutionManager";
-import {
-  Difficulty,
-  GameMapSize,
-  GameMapType,
-  GameMode,
-  GameType,
-  PlayerType,
-} from "../../../src/core/game/Game";
-import { createGame } from "../../../src/core/game/GameImpl";
-import { GameUpdateType, WinUpdate } from "../../../src/core/game/GameUpdates";
-import { createNationsForGame } from "../../../src/core/game/NationCreation";
-import { commanderKey } from "../../../src/core/game/ZilkaMode";
-import { GameRunner } from "../../../src/core/GameRunner";
-import { PseudoRandom } from "../../../src/core/PseudoRandom";
-import { GameConfig, GameStartInfo } from "../../../src/core/Schemas";
-import { simpleHash } from "../../../src/core/Util";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { Difficulty, GameMapSize, GameMode, GameType, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { GameUpdateType, WinUpdate } from "@openfront/engine-api/game/GameUpdates";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { commanderKey } from "@openfront/engine-lib/game/ZilkaMode";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
+import { simpleHash } from "@openfront/engine-lib/Util";
 import { NodeGameMapLoader } from "./NodeGameMapLoader";
 
 const ROOT = path.resolve(
@@ -69,17 +64,15 @@ async function runOne(seed: string) {
     config: gameConfig,
     players: [],
   } as unknown as GameStartInfo;
-  const config = new Config(gameConfig, null, false);
+  const config = new EngineConfig(gameConfig, false);
   (
     config as unknown as { percentageTilesOwnedToWin(): number }
   ).percentageTilesOwnedToWin = () => 101;
   const { loadTerrainMap } = (await import(
-    `../../../src/core/game/TerrainMapLoader.ts?game=${seed}`
-  )) as typeof import("../../../src/core/game/TerrainMapLoader");
+    `../../../packages/engine-lib/src/game/TerrainMapLoader.ts?game=${seed}`
+  )) as typeof import("@openfront/engine-lib/game/TerrainMapLoader");
   const terrain = await loadTerrainMap(
-    gameConfig.gameMap,
-    gameConfig.gameMapSize,
-    new NodeGameMapLoader(path.join(ROOT, "resources/maps")),
+    await loadMapFiles(new NodeGameMapLoader(path.join(ROOT, "resources/maps")), gameConfig.gameMap, gameConfig.gameMapSize),
   );
   const random = new PseudoRandom(simpleHash(seed));
   const nations = createNationsForGame(

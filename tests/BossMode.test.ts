@@ -1,25 +1,17 @@
 // TeamStats.Pro "Boss Mode" (bossMode): the host is the boss against one team
 // of everyone else (game/BossMode.ts, execution/BossExecution.ts).
-import { BossExecution } from "../src/core/execution/BossExecution";
-import { SpawnExecution } from "../src/core/execution/SpawnExecution";
+import { BossExecution } from "@openfront/engine/execution/BossExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
 import {
   BOSS_MODE,
   bossBasePower,
   bossScore,
   bossSpawnRadius,
   nextRubber,
-} from "../src/core/game/BossMode";
-import {
-  ColoredTeams,
-  Game,
-  GameMode,
-  GameType,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
-import { GameConfigSchema, GameID } from "../src/core/Schemas";
+} from "@openfront/engine-lib/game/BossMode";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { ColoredTeams, GameMode, GameType, PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

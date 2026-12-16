@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GameType, RankedType } from "../../src/core/game/Game";
-import { ClientMessage } from "../../src/core/Schemas";
-import { createGameWireContext } from "../../src/core/ZbinWire";
+import { GameType, RankedType } from "@openfront/engine-api/game/GameTypes";
+import { ClientMessage } from "@openfront/shared/WireSchemas";
+import { createGameWireContext } from "@openfront/shared/ZbinWire";
 import { Client } from "../../src/server/Client";
 import { GameServer } from "../../src/server/GameServer";
 import {
@@ -258,7 +258,18 @@ describe("GameServer - spectators", () => {
     game.joinClient(player);
     game.joinClient(makeClient("p2"));
     const seen = game.gameInfo().clients?.find((c) => c.clientID === cid("p1"));
-    expect(seen?.friends).toEqual([cid("p2")]);
+    expect(seen).toBeDefined();
+    if (!seen) return;
+    expect("friends" in seen).toBe(false);
+
+    vi.advanceTimersByTime(1000);
+    const lobbyInfos = mockWsOf(player)
+      .sent()
+      .filter((m) => m.type === "lobby_info");
+    const lastLobbyInfo = lobbyInfos[lobbyInfos.length - 1];
+    expect(lastLobbyInfo?.type).toBe("lobby_info");
+    if (lastLobbyInfo?.type !== "lobby_info") return;
+    expect(lastLobbyInfo.myFriends).toEqual([cid("p2")]);
   });
 
   it("does not make the winner vote unreachable", async () => {

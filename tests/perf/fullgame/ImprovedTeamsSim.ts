@@ -9,24 +9,18 @@
  */
 import path from "path";
 import { fileURLToPath } from "url";
-import { Config } from "../../../src/core/configuration/Config";
-import { Executor } from "../../../src/core/execution/ExecutionManager";
-import {
-  Difficulty,
-  GameMapSize,
-  GameMapType,
-  GameMode,
-  GameType,
-  PlayerType,
-  UnitType,
-} from "../../../src/core/game/Game";
-import { createGame } from "../../../src/core/game/GameImpl";
-import { createNationsForGame } from "../../../src/core/game/NationCreation";
-import { loadTerrainMap } from "../../../src/core/game/TerrainMapLoader";
-import { GameRunner } from "../../../src/core/GameRunner";
-import { PseudoRandom } from "../../../src/core/PseudoRandom";
-import { GameConfig, GameStartInfo } from "../../../src/core/Schemas";
-import { simpleHash } from "../../../src/core/Util";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { Difficulty, GameMapSize, GameMode, GameType, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
+import { simpleHash } from "@openfront/engine-lib/Util";
 import { NodeGameMapLoader } from "./NodeGameMapLoader";
 
 const ROOT = path.resolve(
@@ -70,11 +64,9 @@ async function main() {
     config: gameConfig,
     players: [],
   } as unknown as GameStartInfo;
-  const config = new Config(gameConfig, null, false);
+  const config = new EngineConfig(gameConfig, false);
   const terrain = await loadTerrainMap(
-    gameConfig.gameMap,
-    gameConfig.gameMapSize,
-    new NodeGameMapLoader(path.join(ROOT, "resources/maps")),
+    await loadMapFiles(new NodeGameMapLoader(path.join(ROOT, "resources/maps")), gameConfig.gameMap, gameConfig.gameMapSize),
   );
   const nations = createNationsForGame(
     gameStart,
@@ -102,7 +94,7 @@ async function main() {
 
   console.log(
     `map ${MAP}, ${BOTS} team bots, difficulty asked ${DIFF}, used ` +
-      `${config.gameConfig().difficulty}, teams ${config.playerTeams()}`,
+      `${config.gameConfig().difficulty}, teams ${config.gameConfig().playerTeams}`,
   );
   const types = [UnitType.City, UnitType.Port, UnitType.Factory];
   let turn = 0;

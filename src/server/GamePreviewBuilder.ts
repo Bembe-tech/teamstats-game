@@ -1,13 +1,17 @@
+import {
+  formatPlayerDisplayName,
+  GameMode,
+  maps,
+} from "@openfront/engine-api/game/GameTypes";
+import { ClanTagSchema, UsernameSchema } from "@openfront/engine-api/Schemas";
+import { buildAssetUrl } from "@openfront/shared/AssetPaths";
+import { GameInfo } from "@openfront/shared/WireSchemas";
 import { z } from "zod";
-import { buildAssetUrl } from "../core/AssetUrls";
-import { ClanTagSchema, GameInfo, UsernameSchema } from "../core/Schemas";
-import { formatPlayerDisplayName } from "../core/Util";
-import { GameMode, maps } from "../core/game/Game";
-import { isTspMap, tspMapFileUrl } from "../core/game/TspMaps";
+import { isTspMap, tspMapFileUrl } from "@openfront/engine-api/game/TspMaps";
 import { getRuntimeAssetManifest } from "./RuntimeAssetManifest";
 import { ServerEnv } from "./ServerEnv";
 
-export const PlayerInfoSchema = z.object({
+const PlayerInfoSchema = z.object({
   clientID: z.string().optional(),
   username: UsernameSchema.optional(),
   clanTag: ClanTagSchema,
@@ -160,7 +164,8 @@ export async function buildPreview(
     activePlayers = countActivePlayers(players);
   } else {
     activePlayers =
-      countActivePlayers(players) || (lobby?.clients?.length ?? 0);
+      countActivePlayers(players) ||
+      (lobby?.clients?.filter((c) => !c.spectator).length ?? 0);
   }
   const map = lobby?.gameConfig?.gameMap ?? config.gameMap;
   let mode = lobby?.gameConfig?.gameMode ?? config.gameMode ?? GameMode.FFA;

@@ -1,13 +1,8 @@
 // TeamStats.Pro "Self Economy" (homeEconomy): no trade with rivals, own ports
 // trade with each other, every train stop pays a flat 35k.
-import { PortExecution } from "../src/core/execution/PortExecution";
-import {
-  Game,
-  Player,
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "../src/core/game/Game";
+import { PortExecution } from "@openfront/engine/execution/PortExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { setup } from "./util/Setup";
 
 let game: Game;
@@ -47,7 +42,7 @@ describe("Self Economy", () => {
 
     const execution = new PortExecution(port);
     execution.init(game, 0);
-    const ports = execution.tradingPorts();
+    const ports = execution.tradingPorts().map((w) => w.port);
 
     expect(ports).toContain(ownPort);
     expect(ports).not.toContain(port);

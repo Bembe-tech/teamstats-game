@@ -14,26 +14,22 @@
  */
 import path from "path";
 import { fileURLToPath } from "url";
-import { Config } from "../../../src/core/configuration/Config";
-import { Executor } from "../../../src/core/execution/ExecutionManager";
-import { TimeEchoExecution } from "../../../src/core/execution/TimeEchoExecution";
-import {
-  Difficulty,
-  GameMapSize,
-  GameMapType,
-  GameMode,
-  GameType,
-  Player,
-} from "../../../src/core/game/Game";
-import { createGame } from "../../../src/core/game/GameImpl";
-import { GameUpdateType, HashUpdate } from "../../../src/core/game/GameUpdates";
-import { createNationsForGame } from "../../../src/core/game/NationCreation";
-import { loadTerrainMap } from "../../../src/core/game/TerrainMapLoader";
-import { ChronoLog, echoCost } from "../../../src/core/game/TimeWarp";
-import { GameRunner } from "../../../src/core/GameRunner";
-import { PseudoRandom } from "../../../src/core/PseudoRandom";
-import { GameConfig, GameStartInfo } from "../../../src/core/Schemas";
-import { simpleHash } from "../../../src/core/Util";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { TimeEchoExecution } from "@openfront/engine/execution/TimeEchoExecution";
+import { Player } from "@openfront/engine/game/Game";
+import { Difficulty, GameMapSize, GameMode, GameType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { GameUpdateType, HashUpdate } from "@openfront/engine-api/game/GameUpdates";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
+import { ChronoLog, echoCost } from "@openfront/engine-lib/game/TimeWarp";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
+import { simpleHash } from "@openfront/engine-lib/Util";
 import { NodeGameMapLoader } from "./NodeGameMapLoader";
 
 const ROOT = path.resolve(
@@ -127,11 +123,9 @@ async function main() {
     config: gameConfig,
     players: [],
   };
-  const config = new Config(gameConfig, null, false);
+  const config = new EngineConfig(gameConfig, false);
   const terrain = await loadTerrainMap(
-    gameConfig.gameMap,
-    gameConfig.gameMapSize,
-    new NodeGameMapLoader(path.join(ROOT, "resources/maps")),
+    await loadMapFiles(new NodeGameMapLoader(path.join(ROOT, "resources/maps")), gameConfig.gameMap, gameConfig.gameMapSize),
   );
   const nations = createNationsForGame(
     gameStart,
