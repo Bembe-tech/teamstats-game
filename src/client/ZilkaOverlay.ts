@@ -5,7 +5,7 @@
 // THE STATE) with its zone, a ring in the holder's colour, a capture arc
 // while someone is taking it, a red ring while contested and a countdown.
 // Hovering an icon explains the buff. Also tells the fog how far the player
-// sees (THE STATE doubles the vision). Purely visual.
+// sees (vision x2 in this mode, THE STATE doubles it again). Purely visual.
 import {
   ZilkaSite,
   zilkaSpawnBanRadius,
@@ -67,7 +67,9 @@ export class ZilkaOverlay {
   ): void {
     const me = this.game.myPlayer();
     if (FogOfWar.current !== null) {
-      FogOfWar.current.visionMult = me?.zilka()?.stateOn ? 2 : 1;
+      // Zilka 12-16: vision x2 in this mode (better encirclements), and
+      // THE STATE doubles it again
+      FogOfWar.current.visionMult = me?.zilka()?.stateOn ? 4 : 2;
     }
     if (this.overlay === null) {
       const c = document.createElement("canvas");

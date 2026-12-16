@@ -74,7 +74,7 @@ const NUKES = new Set<string>([
 export class FogOfWar {
   /** The running game's fog, for HUD parts (leaderboard, hover info). */
   static current: FogOfWar | null = null;
-  /** Commanders & Buffs: THE STATE doubles the vision (set by ZilkaOverlay). */
+  /** Commanders & Buffs: x2 in the mode, x4 with THE STATE (set by ZilkaOverlay). */
   visionMult = 1;
 
   private readonly seenPlayers = new Uint8Array(OWNER_MASK + 1);
