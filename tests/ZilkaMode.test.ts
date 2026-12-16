@@ -365,6 +365,28 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(a.zilka()!.pirateSam).toBe(true);
   });
 
+  test("Pirate warships start at level 1 and upgrade for the ship price; others can't", async () => {
+    const { game, a, b } = await makeGame(true, {
+      a: Commander.Pirate,
+      b: Commander.Banker,
+    });
+    a.addGold(10_000_000n);
+    b.addGold(10_000_000n);
+    // (buildUnit doesn't check the terrain: any tile works for the price test)
+    const water = a.spawnTile()!;
+    const ship = a.buildUnit(UnitType.Warship, water, {});
+    expect(ship.level()).toBe(1);
+    expect(a.canUpgradeUnit(ship)).toBe(true);
+    const gold = a.gold();
+    const price = game.unitInfo(UnitType.Warship).cost(game, a);
+    a.upgradeUnit(ship);
+    a.upgradeUnit(ship);
+    expect(ship.level()).toBe(COMMANDERS.pirate.samShipLevel);
+    expect(a.gold()).toBeLessThanOrEqual(gold - price * 2n);
+    const shipB = b.buildUnit(UnitType.Warship, b.spawnTile()!, {});
+    expect(b.canUpgradeUnit(shipB)).toBe(false);
+  });
+
   test("intents and config ride the wire", () => {
     for (const intent of [
       { type: "zilka_commander", commander: 3 },

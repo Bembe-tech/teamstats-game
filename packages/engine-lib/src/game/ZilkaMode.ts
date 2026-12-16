@@ -169,6 +169,10 @@ export const COMMANDERS = {
     /** A level 5 port unlocks the built-in warship SAM (was warship level 3 before 12-16). */
     ultPortLevel: 5,
     samRange: 70,
+    /** Only warships upgraded to this level carry the SAM; Pirate warships
+     *  start at level 1 and upgrade like a city, each level at the current
+     *  ship price (Bembe 12-16). */
+    samShipLevel: 3,
     /** Ticks between two shots of one warship (like a level 1 SAM). */
     samCooldownTicks: 90,
   },

@@ -386,7 +386,11 @@ export class Config {
     let info: UnitInfo;
     switch (type) {
       case UnitType.Warship:
-        info = { maxHealth: 1000 };
+        // Commanders & Buffs: Pirate warships can be upgraded (level 3 = SAM);
+        // PlayerImpl.canUpgradeUnitType keeps it to Pirates
+        info = this.zilkaMode()
+          ? { maxHealth: 1000, upgradable: true }
+          : { maxHealth: 1000 };
         break;
       case UnitType.Submarine:
         info = { maxHealth: SUBMARINE.maxHealth };

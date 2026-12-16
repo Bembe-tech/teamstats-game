@@ -900,6 +900,7 @@ export class ZilkaExecution implements Execution {
     for (const p of mg.players()) {
       if (p.zilka()?.pirateSam !== true || !p.isAlive()) continue;
       for (const ship of p.units(UnitType.Warship)) {
+        if (ship.level() < COMMANDERS.pirate.samShipLevel) continue;
         if ((this.samReady.get(ship.id()) ?? 0) > ticks) continue;
         const target = this.samTarget(p, ship, range);
         if (target === null) continue;

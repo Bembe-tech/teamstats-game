@@ -124,9 +124,9 @@ export const COMMANDER_INFO: Record<number, CommanderInfo> = {
       `Warships and submarines from ${k(COMMANDERS.pirate.shipCost)}, +${k(COMMANDERS.pirate.shipCost)} for each one you own (max ${k(COMMANDERS.pirate.shipMaxCost)})`,
       "Ports cost 50% less",
       "+50% gold from captured trade ships",
+      "Upgrade a warship like a city (build a warship next to it, current ship price per level)",
     ],
-    ultimate:
-      "Passive, no cooldown: your warships get a built-in SAM and shoot down enemy nukes",
+    ultimate: `Passive, no cooldown: your level ${COMMANDERS.pirate.samShipLevel}+ warships get a built-in SAM and shoot down enemy nukes`,
     unlock: `a level ${COMMANDERS.pirate.ultPortLevel} port`,
   },
 };

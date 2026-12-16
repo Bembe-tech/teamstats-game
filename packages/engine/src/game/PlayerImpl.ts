@@ -96,6 +96,7 @@ import {
   canBuildTransportShip,
 } from "./TransportShipUtils";
 import { findTroopRoute } from "./TroopRoute";
+import { Commander } from "@openfront/engine-lib/game/ZilkaMode";
 import { UnitImpl } from "./UnitImpl";
 import { WORKFORCE, type WorkforceView } from "./Workforce";
 import type { ZilkaSite, ZilkaView } from "@openfront/engine-lib/game/ZilkaMode";
@@ -1741,6 +1742,13 @@ export class PlayerImpl implements Player {
   }
 
   private canUpgradeUnitType(unitType: UnitType): boolean {
+    // Commanders & Buffs: only a Pirate upgrades warships
+    if (
+      unitType === UnitType.Warship &&
+      this.zilka()?.commander !== Commander.Pirate
+    ) {
+      return false;
+    }
     return Boolean(this.mg.config().unitInfo(unitType).upgradable);
   }
 
