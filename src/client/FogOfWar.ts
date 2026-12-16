@@ -195,6 +195,14 @@ export class FogOfWar {
   private shouldFog(gameView: GameView): boolean {
     if (!gameView.config().fogOfWar?.()) return false;
     const me = gameView.myPlayer();
+    // The host who chose Spectate in their own lobby watches the whole map
+    if (
+      me === null &&
+      (globalThis as { tspHostSpectate?: string }).tspHostSpectate ===
+        gameView.gameID()
+    ) {
+      return false;
+    }
     // Commanders & Buffs (by Zilka): the fog stays for spectators and dead
     // players (no full map to pass on to the living), until the game is over.
     // Dead players still see what their team / allies see; once the whole

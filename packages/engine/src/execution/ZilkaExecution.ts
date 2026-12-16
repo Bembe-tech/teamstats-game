@@ -8,6 +8,7 @@ import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   MessageType,
   PlayerType,
+  TerrainType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { GameID } from "@openfront/engine-api/Schemas";
@@ -28,7 +29,11 @@ import {
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { simpleHash } from "@openfront/engine-lib/Util";
 import { Execution, Game, Player, Unit } from "../game/Game";
-import { setZilkaSlotPlayers, setZilkaSpawnSites } from "../game/ZilkaRules";
+import {
+  setZilkaSlotPlayers,
+  setZilkaSpawnSites,
+  zilkaSlotOf,
+} from "../game/ZilkaRules";
 import { SAMMissileExecution } from "./SAMMissileExecution";
 import { SpawnExecution } from "./SpawnExecution";
 import { TrainStationExecution } from "./TrainStationExecution";
@@ -184,7 +189,7 @@ export class ZilkaExecution implements Execution {
   }
 
   /**
-   * Zilka 12-16: numbered start points picked in the lobby (1-8, "?" =
+   * Zilka 12-16: numbered start points picked in the lobby (1-16, "?" =
    * random). Who starts where is fixed here, before the buff sites are
    * chosen, so no site lands next to a start point.
    */
@@ -280,7 +285,7 @@ export class ZilkaExecution implements Execution {
           const y = cy + dy;
           if (!map.isValidCoord(x, y)) continue;
           const t = map.ref(x, y);
-          if (!map.isLand(t)) continue;
+          if (!map.isLand(t) || map.isImpassable(t)) continue;
           const o = map.ownerID(t);
           if (o !== 0 && dx * dx + dy * dy <= r * r) {
             const owner = mg.playerBySmallID(o);
@@ -288,7 +293,11 @@ export class ZilkaExecution implements Execution {
               (owner as Player).relinquish(t);
             }
           }
-          const d = dx * dx + dy * dy;
+          // Not on a mountain if there is better land around
+          const d =
+            dx * dx +
+            dy * dy +
+            (map.terrainType(t) === TerrainType.Mountain ? 4 * r * r : 0);
           if (map.ownerID(t) === 0 && d < bestD) {
             bestD = d;
             best = t;
@@ -299,6 +308,16 @@ export class ZilkaExecution implements Execution {
       mg.addExecution(
         new SpawnExecution("zilkaslot" as GameID, p.info(), best),
       );
+      const n = zilkaSlotOf(mg, playerID);
+      if (n !== null) {
+        mg.displayMessage(
+          "events_display.zilka_slot_locked",
+          MessageType.ATTACK_REQUEST,
+          playerID,
+          undefined,
+          { n },
+        );
+      }
     }
     this.slotSpawns.clear();
   }

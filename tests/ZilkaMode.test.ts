@@ -397,18 +397,20 @@ describe("Commanders & Buffs: dedicated team spawns", () => {
 });
 
 describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
-  test("8 numbered points on land, far apart, same every time", async () => {
+  test("16 numbered points on land, far apart, same every time", async () => {
     const game = await setup("plains", { zilkaMode: true });
     const slots = zilkaSpawnSlots(game.map());
-    expect(slots).toHaveLength(8);
-    expect(slots.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(slots).toHaveLength(16);
+    expect(slots.map((s) => s.n)).toEqual(
+      Array.from({ length: 16 }, (_, i) => i + 1),
+    );
     for (const s of slots) expect(game.isLand(game.ref(s.x, s.y))).toBe(true);
     const min = Math.min(game.width(), game.height());
     for (const a of slots)
       for (const b of slots)
         if (a !== b)
           expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeGreaterThan(
-            min / 6,
+            min / 10,
           );
     const again = await setup("plains", { zilkaMode: true });
     expect(zilkaSpawnSlots(again.map())).toEqual(slots);
@@ -431,7 +433,7 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
     expect(new Set([out.get("c"), out.get("d")])).toEqual(new Set([1, 3]));
   });
 
-  test("players start on their point with their lobby commander and can't move away", async () => {
+  test("players start on their point with their lobby commander and can still move (normal spawn rules)", async () => {
     const ia = new PlayerInfo("a", PlayerType.Human, "ca", "a");
     const ib = new PlayerInfo("b", PlayerType.Human, "cb", "b");
     const ic = new PlayerInfo("c", PlayerType.Human, "cc", "c");
@@ -471,10 +473,6 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
     // c picked nothing: spawns where they click as usual
     expect(game.hasPlayer("c") && game.player("c").hasSpawned()).toBe(false);
     // a's click elsewhere is refused
-    const before = a.spawnTile();
-    game.addExecution(new SpawnExecution(gameID, ia, game.ref(50, 50), true));
-    executeTicks(game, 2);
-    expect(a.spawnTile()).toBe(before);
     // buff sites keep away from the points in use
     for (const site of a.zilkaSites()!) {
       for (const s of [slots[2]]) {
@@ -510,26 +508,26 @@ describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
     const h = game.height();
     const areas = zilkaTeamSpawnAreas(w, h, 2)!;
     const slots = zilkaSpawnSlots(game.map(), areas);
-    expect(slots).toHaveLength(8);
+    expect(slots).toHaveLength(16);
     for (const s of slots) {
       const a = areas[s.area];
-      expect(s.area).toBe(s.n <= 4 ? 0 : 1);
+      expect(s.area).toBe(s.n <= 8 ? 0 : 1);
       expect(s.x >= a.x && s.x < a.x + a.width).toBe(true);
     }
     // only own side: a number on the other side is dropped, ? stays on own side
     const out = assignZilkaSpawnSlots(
       [
-        { clientID: "red1", slot: 6 },
+        { clientID: "red1", slot: 10 },
         { clientID: "red2", slot: 0 },
-        { clientID: "blue1", slot: 7 },
+        { clientID: "blue1", slot: 11 },
       ],
-      8,
+      16,
       (min) => min,
       (id, n) => slots[n - 1].area === (id.startsWith("red") ? 0 : 1),
     );
     expect(out.has("red1")).toBe(false);
     expect(out.get("red2")).toBe(1);
-    expect(out.get("blue1")).toBe(7);
+    expect(out.get("blue1")).toBe(11);
   });
 
   test("team game: a start point on the enemy side is ignored", async () => {

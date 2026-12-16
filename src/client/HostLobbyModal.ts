@@ -293,6 +293,11 @@ export class HostLobbyModal extends BaseModal {
   }
 
   private setSpectating(spectator: boolean) {
+    // TeamStats.Pro: the host watching their own lobby sees the whole map
+    // through Fog of War (read by FogOfWar.shouldFog for this game only)
+    (globalThis as { tspHostSpectate?: string }).tspHostSpectate = spectator
+      ? this.lobbyId
+      : undefined;
     this.pendingPlayAttempt = !spectator;
     this.eventBus?.emit(new SendSpectateEvent(spectator));
   }

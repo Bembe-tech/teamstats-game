@@ -29,6 +29,7 @@ function view(opts: {
   const enemy = { smallID: () => ENEMY, isAlive: () => true };
   return {
     config: () => ({ fogOfWar: () => true, zilkaMode: () => opts.zilka }),
+    gameID: () => "g1",
     inSpawnPhase: () => false,
     gameOver: () => opts.over === true,
     myPlayer: () => (opts.spectator ? null : me),
@@ -86,6 +87,18 @@ describe("Fog of War in Commanders & Buffs", () => {
       fog.filter(view({ zilka: true, ...v }), frame(enemyLand()));
       expect(fog.active()).toBe(true);
       expect(fog.hidesTile(80 * W + 80)).toBe(true);
+    }
+  });
+
+  test("the host spectating their own lobby sees the whole map", () => {
+    const g = globalThis as { tspHostSpectate?: string };
+    g.tspHostSpectate = "g1";
+    try {
+      const fog = new FogOfWar(W, H);
+      fog.filter(view({ zilka: true, spectator: true }), frame(enemyLand()));
+      expect(fog.active()).toBe(false);
+    } finally {
+      delete g.tspHostSpectate;
     }
   });
 

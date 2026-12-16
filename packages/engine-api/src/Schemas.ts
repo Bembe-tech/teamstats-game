@@ -454,10 +454,10 @@ export const GameConfigSchema = z.compile(
     // A lobby gets one only from its host's set_lobby_map.
     customMap: ScenarioVersionSchema.optional(),
     // TeamStats.Pro Commanders & Buffs (Zilka 12-16): numbered start points
-    // the players picked in the lobby (slot 1-8, 0 = "?" a random free one).
+    // the players picked in the lobby (slot 1-16, 0 = "?" a random free one).
     // Set by each player's zilka_lobby intent, never by the host's patch.
     zilkaSpawnSlots: z
-      .array(z.object({ clientID: z.string(), slot: zb.uint({ max: 8 }) }))
+      .array(z.object({ clientID: z.string(), slot: zb.uint({ max: 16 }) }))
       .max(200)
       .optional(),
     // Commanders picked in the lobby (1-5, 0 = "?" random), like the army
@@ -788,12 +788,12 @@ export const TspIdentityIntentSchema = z.object({
 export type TspIdentityIntent = z.infer<typeof TspIdentityIntentSchema>;
 
 // TeamStats.Pro Commanders & Buffs: the sender's lobby row. slot = start
-// point (1-8, 0 = "?" random, null = none: pick on the map), commander (1-5,
+// point (1-16, 0 = "?" random, null = none: pick on the map), commander (1-5,
 // 0 = "?" random, null = pick in the game). Absent = unchanged. Lobby only,
 // handled by the server (GameServer.handleIntent), never part of a turn.
 export const ZilkaLobbyIntentSchema = z.object({
   type: z.literal("zilka_lobby"),
-  slot: zb.uint({ max: 8 }).nullable().optional(),
+  slot: zb.uint({ max: 16 }).nullable().optional(),
   commander: zb.uint({ max: 5 }).nullable().optional(),
 });
 export type ZilkaLobbyIntent = z.infer<typeof ZilkaLobbyIntentSchema>;

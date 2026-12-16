@@ -26,7 +26,7 @@
 // ...) asks the helpers at the bottom of this file with the player's
 // ZilkaView, so the client computes the same prices and caps.
 import type { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { TerrainType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import type {
   SpawnArea,
   TeamGameSpawnAreas,
@@ -471,7 +471,7 @@ export function withZilkaSpawnAreas(
  * with a slot start there when the game starts; everyone else picks on the
  * map as usual. In team games a slot replaces the team's spawn area.
  */
-export const ZILKA_SPAWN_SLOTS = 8;
+export const ZILKA_SPAWN_SLOTS = 16;
 /** Lobby value for "?" (a random free slot). */
 export const ZILKA_RANDOM_SLOT = 0;
 
@@ -566,7 +566,7 @@ export function zilkaSpawnSlots(
   const useAreas =
     areas !== undefined &&
     areas.length >= 2 &&
-    areas.length <= ZILKA_SPAWN_SLOTS;
+    areas.length <= 8;
   const key = useAreas
     ? areas.map((a) => `${a.x},${a.y},${a.width},${a.height}`).join(";")
     : "";
@@ -577,31 +577,62 @@ export function zilkaSpawnSlots(
   const h = map.height();
   const step = Math.max(3, Math.round(Math.min(w, h) / 45));
   const margin = Math.max(step, Math.round(Math.min(w, h) * 0.04));
-  const land = (x: number, y: number) =>
-    x >= 0 && y >= 0 && x < w && y < h && map.isLand(map.ref(x, y));
-  const cand: { x: number; y: number; score: number }[] = [];
+  // Good start land: plains or highland (no mountains, rocks or water)
+  const good = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+    const t = map.ref(x, y);
+    if (!map.isLand(t) || map.isImpassable(t)) return false;
+    const tt = map.terrainType(t);
+    return tt === TerrainType.Plains || tt === TerrainType.Highland;
+  };
+  // Polar rows (the World map's Antarctica, Greenland's north) only if a
+  // map has nothing else
+  const polar = Math.round(h * 0.1);
+  const cand: {
+    x: number;
+    y: number;
+    score: number;
+    wide: number;
+    pole: boolean;
+  }[] = [];
   for (let y = margin; y < h - margin; y += step) {
     for (let x = margin; x < w - margin; x += step) {
-      if (!land(x, y)) continue;
-      // How solid the land around it is (25 samples, 2 grid steps around)
+      if (!good(x, y)) continue;
+      // How solid the land right around it is (25 samples, 1 step around)
       let score = 0;
       for (let dy = -2; dy <= 2; dy++)
         for (let dx = -2; dx <= 2; dx++)
           if (
-            land(
+            good(
               x + Math.round((dx * step) / 2),
               y + Math.round((dy * step) / 2),
             )
           )
             score++;
-      cand.push({ x, y, score });
+      // How much land there is further out (a big landmass, not an islet
+      // or a thin coast): 49 samples, 3 grid steps around
+      let wide = 0;
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++)
+          if (good(x + dx * step, y + dy * step)) wide++;
+      cand.push({ x, y, score, wide, pole: y < polar || y >= h - polar });
     }
   }
   const solid = (list: typeof cand, k: number) => {
-    let pool = list.filter((c) => c.score >= 20);
-    if (pool.length < k) pool = list.filter((c) => c.score >= 12);
-    if (pool.length < k) pool = list;
-    return pool;
+    const tries: ((c: (typeof cand)[number]) => boolean)[] = [
+      (c) => !c.pole && c.score >= 22 && c.wide >= 34,
+      (c) => !c.pole && c.score >= 18 && c.wide >= 26,
+      (c) => c.score >= 18 && c.wide >= 26,
+      (c) => c.score >= 14,
+      () => true,
+    ];
+    for (const ok of tries) {
+      const pool = list.filter(ok);
+      if (pool.length >= k * 3 || ok === tries[tries.length - 1]) {
+        return pool.length >= k ? pool : list;
+      }
+    }
+    return list;
   };
   const slots: ZilkaSpawnSlot[] = [];
   if (useAreas) {
