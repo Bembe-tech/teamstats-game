@@ -1399,8 +1399,8 @@
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
     "zilka_no_spawn": "🛢️ Too close to a buff site, pick a spot further away",
     "zilka_slot_locked": "🎖️ You start on start point {n} (picked in the lobby)",
-    "zilka_state_soon": "🏛️ THE STATE appears in {secs} s (gray icon on the map). Nobody can take it while two enemies border it",
-    "zilka_state_captured": "You captured THE STATE! 5 minutes of +50% attack speed, 2x nukes, 2x vision and +250k troops"
+    "zilka_state_captured": "You captured THE STATE! 5 minutes of +50% attack speed, 2x nukes, 2x vision and +250k troops",
+    "zilka_state_soon": "🏛️ THE STATE appears in {secs} s (gray icon on the map). Nobody can take it while two enemies border it"
   },
   "featured_stream": {
     "expand": "Expand",
