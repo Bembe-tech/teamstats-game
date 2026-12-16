@@ -4,13 +4,13 @@ import { tspSnapshotUnsupported } from "./TspSnapshot";
 // Runs the buff sites (Oil Refinery, Mercenary Barracks, The State), the
 // commander timers (ultimate unlocks, cooldowns, freeze, shield, interest),
 // the Pirate's warship SAM and the nations' commanders. Rules: game/ZilkaMode.ts.
-import { Execution, Game, Player, Unit } from "../game/Game";
+import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   MessageType,
   PlayerType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { GameID } from "@openfront/engine-api/Schemas";
 import {
   COMMANDERS,
   COMMANDER_IDS,
@@ -21,12 +21,17 @@ import {
   ZilkaView,
   emptyZilkaView,
   ultimateIsPassive,
+  assignZilkaSpawnSlots,
+  zilkaSpawnBanRadius,
+  zilkaSpawnSlots,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { simpleHash } from "@openfront/engine-lib/Util";
+import { Execution, Game, Player, Unit } from "../game/Game";
+import { setZilkaSlotPlayers, setZilkaSpawnSites } from "../game/ZilkaRules";
 import { SAMMissileExecution } from "./SAMMissileExecution";
+import { SpawnExecution } from "./SpawnExecution";
 import { TrainStationExecution } from "./TrainStationExecution";
-import { setZilkaSpawnSites } from "../game/ZilkaRules";
 
 const TICKS_PER_SEC = 10;
 const NUKE_TYPES = [
@@ -163,6 +168,10 @@ export class ZilkaExecution implements Execution {
   private zones = new Map<number, TileRef[]>();
   /** Pirate warship SAM: unit id -> tick it can shoot again. */
   private samReady = new Map<number, number>();
+  /** Lobby start points in use this game (Zilka 12-16); sites keep away. */
+  private startPoints: { n: number; x: number; y: number }[] = [];
+  /** PlayerID -> start point tile, spawned on the first spawn-phase tick. */
+  private slotSpawns = new Map<string, TileRef>();
 
   init(mg: Game): void {
     this.mg = mg;
@@ -170,12 +179,92 @@ export class ZilkaExecution implements Execution {
       this.active = false;
       return;
     }
+    this.planStartPoints();
     this.firstWave(mg.ticks());
+  }
+
+  /**
+   * Zilka 12-16: numbered start points picked in the lobby (1-8, "?" =
+   * random). Who starts where is fixed here, before the buff sites are
+   * chosen, so no site lands next to a start point.
+   */
+  private planStartPoints(): void {
+    const mg = this.mg;
+    const picks = mg.config().gameConfig().zilkaSpawnSlots ?? [];
+    if (picks.length === 0 || mg.config().isRandomSpawn()) return;
+    const humans = new Map<string, Player>();
+    for (const p of mg.allPlayers()) {
+      const id = p.clientID();
+      if (p.type() === PlayerType.Human && id !== null) humans.set(id, p);
+    }
+    const valid = picks.filter((p) => humans.has(p.clientID));
+    if (valid.length === 0) return;
+    const slots = zilkaSpawnSlots(mg.map());
+    if (slots.length === 0) return;
+    const rand = new PseudoRandom(
+      simpleHash(valid.map((p) => p.clientID).join(",")) + mg.map().height(),
+    );
+    const assigned = assignZilkaSpawnSlots(valid, slots.length, (a, b) =>
+      rand.nextInt(a, b),
+    );
+    const byPlayer = new Map<string, number>();
+    for (const [clientID, n] of assigned) {
+      const p = humans.get(clientID)!;
+      const slot = slots[n - 1];
+      byPlayer.set(p.id(), n);
+      this.slotSpawns.set(p.id(), mg.map().ref(slot.x, slot.y));
+      this.startPoints.push(slot);
+    }
+    setZilkaSlotPlayers(mg, byPlayer);
+  }
+
+  /** First spawn-phase tick: everyone with a start point lands on it. */
+  private spawnStartPoints(): void {
+    const mg = this.mg;
+    const map = mg.map();
+    for (const [playerID, tile] of this.slotSpawns) {
+      if (!mg.hasPlayer(playerID)) continue;
+      const p = mg.player(playerID);
+      // A tribe that already took the spot makes room; a nation or a
+      // player keeps its land and the start moves to the nearest free land.
+      const cx = map.x(tile);
+      const cy = map.y(tile);
+      const r = 8;
+      let best: TileRef | null = null;
+      let bestD = Infinity;
+      for (let dy = -r * 2; dy <= r * 2; dy++) {
+        for (let dx = -r * 2; dx <= r * 2; dx++) {
+          const x = cx + dx;
+          const y = cy + dy;
+          if (!map.isValidCoord(x, y)) continue;
+          const t = map.ref(x, y);
+          if (!map.isLand(t)) continue;
+          const o = map.ownerID(t);
+          if (o !== 0 && dx * dx + dy * dy <= r * r) {
+            const owner = mg.playerBySmallID(o);
+            if (owner.isPlayer() && owner.type() === PlayerType.Bot) {
+              (owner as Player).relinquish(t);
+            }
+          }
+          const d = dx * dx + dy * dy;
+          if (map.ownerID(t) === 0 && d < bestD) {
+            bestD = d;
+            best = t;
+          }
+        }
+      }
+      if (best === null) continue;
+      mg.addExecution(
+        new SpawnExecution("zilkaslot" as GameID, p.info(), best),
+      );
+    }
+    this.slotSpawns.clear();
   }
 
   tick(ticks: number): void {
     const mg = this.mg;
     if (mg.inSpawnPhase()) {
+      if (this.slotSpawns.size > 0) this.spawnStartPoints();
       // Show the commander picker and the first wave of sites from the start
       for (const p of mg.allPlayers()) {
         if (p.type() !== PlayerType.Bot && p.zilka() === null) {
@@ -508,6 +597,15 @@ export class ZilkaExecution implements Execution {
       const dx = s.x - x;
       const dy = s.y - y;
       if (dx * dx + dy * dy < min2) return false;
+    }
+    // Lobby start points: a site there would block the spawn
+    if (this.startPoints.length > 0) {
+      const ban = zilkaSpawnBanRadius(this.mg.width(), this.mg.height()) + 10;
+      for (const s of this.startPoints) {
+        const dx = s.x - x;
+        const dy = s.y - y;
+        if (dx * dx + dy * dy < ban * ban) return false;
+      }
     }
     return true;
   }

@@ -183,6 +183,8 @@ export interface JoinLobbyResult {
     patternName: string | null,
     effects?: Record<string, string>,
   ) => boolean;
+  // TeamStats.Pro Commanders & Buffs: start point picked in the lobby
+  setZilkaSpawnSlot: (slot: number | null) => boolean;
 }
 
 export function joinLobby(
@@ -659,6 +661,7 @@ export function joinLobby(
     join: joinPromise,
     updateIdentity: (username, clanTag, patternName, effects) =>
       transport.updateLobbyIdentity(username, clanTag, patternName, effects),
+    setZilkaSpawnSlot: (slot) => transport.setZilkaSpawnSlot(slot),
   };
 }
 

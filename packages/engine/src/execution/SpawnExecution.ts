@@ -25,7 +25,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { inThroneZone } from "../game/ThroneZone";
-import { zilkaSpawnBlocked } from "../game/ZilkaRules";
+import { zilkaSlotOf, zilkaSpawnBlocked } from "../game/ZilkaRules";
 import { PlayerExecution } from "./PlayerExecution";
 import { TribeExecution } from "./TribeExecution";
 import { getSpawnTiles } from "./Util";
@@ -96,6 +96,23 @@ export class SpawnExecution implements Execution {
 
     // Security: If random spawn is enabled, prevent players from re-rolling their spawn location
     if (this.mg.config().isRandomSpawn() && player.hasSpawned()) {
+      return;
+    }
+
+    // Commanders & Buffs: a player who picked a start point in the lobby
+    // starts there and stays (when that spawn worked).
+    if (
+      this.fromIntent &&
+      player.hasSpawned() &&
+      zilkaSlotOf(this.mg, this.playerInfo.id) !== null
+    ) {
+      this.mg.displayMessage(
+        "events_display.zilka_slot_locked",
+        MessageType.ATTACK_FAILED,
+        this.playerInfo.id,
+        undefined,
+        { n: zilkaSlotOf(this.mg, this.playerInfo.id)! },
+      );
       return;
     }
 

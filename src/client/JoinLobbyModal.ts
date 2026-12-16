@@ -4,6 +4,7 @@ import {
   GameType,
   maps,
 } from "@openfront/engine-api/game/GameTypes";
+import "./components/ZilkaStartPoints";
 import {
   ClientID,
   GAME_ID_REGEX,
@@ -452,6 +453,19 @@ export class JoinLobbyModal extends BaseModal {
                   ${this.renderNicknameField()}
                   ${this.gameConfig ? this.renderGameConfig() : html``}
                   ${this.showStoreRow ? html`<lobby-store-row></lobby-store-row>` : nothing}
+                  ${
+                    this.gameConfig?.zilkaMode === true &&
+                    this.gameConfig.randomSpawn !== true
+                      ? html`<zilka-start-points
+                          class="block"
+                          .gameMap=${this.gameConfig.gameMap}
+                          .mapSize=${this.gameConfig.gameMapSize}
+                          .picks=${this.gameConfig.zilkaSpawnSlots ?? []}
+                          .clients=${this.players}
+                          .myClientID=${this.currentClientID}
+                        ></zilka-start-points>`
+                      : nothing
+                  }
                   ${
                     this.players.length > 0
                       ? html`

@@ -59,6 +59,7 @@ export type Intent =
   | SubmarineModeIntent
   | TroopRatioIntent
   | TspIdentityIntent
+  | ZilkaSpawnSlotIntent
   | SetLobbyScenarioIntent
   | CrowdControlIntent
   | SetLobbyMapIntent;
@@ -452,6 +453,13 @@ export const GameConfigSchema = z.compile(
     // was played on, so a record names the exact bundle its terrain came from.
     // A lobby gets one only from its host's set_lobby_map.
     customMap: ScenarioVersionSchema.optional(),
+    // TeamStats.Pro Commanders & Buffs (Zilka 12-16): numbered start points
+    // the players picked in the lobby (slot 1-8, 0 = "?" a random free one).
+    // Set by each player's zilka_spawn_slot intent, never by the host's patch.
+    zilkaSpawnSlots: z
+      .array(z.object({ clientID: z.string(), slot: zb.uint({ max: 8 }) }))
+      .max(200)
+      .optional(),
   }),
 );
 
@@ -771,6 +779,15 @@ export const TspIdentityIntentSchema = z.object({
 });
 export type TspIdentityIntent = z.infer<typeof TspIdentityIntentSchema>;
 
+// TeamStats.Pro Commanders & Buffs: the sender's start point in the lobby
+// (1-8, 0 = "?" random, null = none: pick on the map). Lobby only, handled by
+// the server (GameServer.handleIntent), never part of a turn.
+export const ZilkaSpawnSlotIntentSchema = z.object({
+  type: z.literal("zilka_spawn_slot"),
+  slot: zb.uint({ max: 8 }).nullable(),
+});
+export type ZilkaSpawnSlotIntent = z.infer<typeof ZilkaSpawnSlotIntentSchema>;
+
 /**
  * The teams a scenario's nations can be on, in the order a team game of
  * that many teams has them (resolveTeamsList): a scenario with n teams uses
@@ -935,6 +952,7 @@ export const IntentSchema = z.compile(
     TroopRatioIntentSchema,
     SubmarineModeIntentSchema,
     TspIdentityIntentSchema,
+    ZilkaSpawnSlotIntentSchema,
   ]),
 );
 

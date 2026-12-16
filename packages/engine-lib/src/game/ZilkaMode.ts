@@ -25,8 +25,8 @@
 // Everything that reads these rules (Config, AttackExecution, NukeExecution,
 // ...) asks the helpers at the bottom of this file with the player's
 // ZilkaView, so the client computes the same prices and caps.
+import type { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { TileRef } from "@openfront/engine-api/game/GameMap";
 import type {
   SpawnArea,
   TeamGameSpawnAreas,
@@ -461,4 +461,159 @@ export function withZilkaSpawnAreas(
   const own = zilkaTeamSpawnAreas(width, height, numTeams);
   if (own === undefined) return areas;
   return { ...(areas ?? {}), [String(numTeams)]: own };
+}
+
+// ---------------------------------------------------------- spawn slots
+
+/**
+ * Zilka 12-16 (like Command & Conquer / Age of Empires): numbered start
+ * points, picked in the lobby (1..N, or "?" = a random free one). Players
+ * with a slot start there when the game starts; everyone else picks on the
+ * map as usual. In team games a slot replaces the team's spawn area.
+ */
+export const ZILKA_SPAWN_SLOTS = 8;
+/** Lobby value for "?" (a random free slot). */
+export const ZILKA_RANDOM_SLOT = 0;
+
+export interface ZilkaSpawnSlot {
+  /** 1-based number shown in the lobby. */
+  n: number;
+  x: number;
+  y: number;
+}
+
+const slotCache = new WeakMap<GameMap, ZilkaSpawnSlot[]>();
+
+/**
+ * The map's start points: spread as far apart as possible over solid land
+ * (farthest point sampling on a grid), numbered clockwise from the top-left.
+ * Pure function of the terrain, so the lobby preview and the engine agree.
+ */
+export function zilkaSpawnSlots(map: GameMap): ZilkaSpawnSlot[] {
+  const cached = slotCache.get(map);
+  if (cached !== undefined) return cached;
+  const w = map.width();
+  const h = map.height();
+  const step = Math.max(3, Math.round(Math.min(w, h) / 45));
+  const margin = Math.max(step, Math.round(Math.min(w, h) * 0.04));
+  const land = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < w && y < h && map.isLand(map.ref(x, y));
+  const cand: { x: number; y: number; score: number }[] = [];
+  for (let y = margin; y < h - margin; y += step) {
+    for (let x = margin; x < w - margin; x += step) {
+      if (!land(x, y)) continue;
+      // How solid the land around it is (25 samples, 2 grid steps around)
+      let score = 0;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          if (
+            land(
+              x + Math.round((dx * step) / 2),
+              y + Math.round((dy * step) / 2),
+            )
+          )
+            score++;
+      cand.push({ x, y, score });
+    }
+  }
+  let pool = cand.filter((c) => c.score >= 20);
+  if (pool.length < ZILKA_SPAWN_SLOTS) pool = cand.filter((c) => c.score >= 12);
+  if (pool.length < ZILKA_SPAWN_SLOTS) pool = cand;
+  const picked: { x: number; y: number }[] = [];
+  if (pool.length > 0) {
+    // Start with the point farthest from the centre (a corner start)
+    const cx = w / 2;
+    const cy = h / 2;
+    let best = 0;
+    let bestD = -1;
+    pool.forEach((c, i) => {
+      const d = (c.x - cx) ** 2 + (c.y - cy) ** 2;
+      if (d > bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    picked.push(pool[best]);
+    const minD = pool.map(
+      (c) => (c.x - pool[best].x) ** 2 + (c.y - pool[best].y) ** 2,
+    );
+    while (picked.length < Math.min(ZILKA_SPAWN_SLOTS, pool.length)) {
+      let far = -1;
+      let farD = 0;
+      for (let i = 0; i < pool.length; i++) {
+        if (minD[i] > farD) {
+          farD = minD[i];
+          far = i;
+        }
+      }
+      if (far < 0) break;
+      const c = pool[far];
+      picked.push(c);
+      for (let i = 0; i < pool.length; i++) {
+        const d = (pool[i].x - c.x) ** 2 + (pool[i].y - c.y) ** 2;
+        if (d < minD[i]) minD[i] = d;
+      }
+    }
+  }
+  // Clockwise from the top-left
+  const cx = w / 2;
+  const cy = h / 2;
+  // Pseudo-angle (monotonic with the real one, exact arithmetic), y down so
+  // growing = clockwise; 2.5 is the top-left direction.
+  const angle = (p: { x: number; y: number }) => {
+    const x = (p.x - cx) / w;
+    const y = (p.y - cy) / h;
+    if (x === 0 && y === 0) return 0;
+    const d =
+      y >= 0
+        ? x >= 0
+          ? y / (x + y)
+          : 1 - x / (-x + y)
+        : x < 0
+          ? 2 - y / (-x - y)
+          : 3 + x / (x - y);
+    return (d - 2.5 + 4) % 4;
+  };
+  const slots = picked
+    .slice()
+    .sort((a, b) => angle(a) - angle(b) || a.x - b.x || a.y - b.y)
+    .map((p, i) => ({ n: i + 1, x: p.x, y: p.y }));
+  slotCache.set(map, slots);
+  return slots;
+}
+
+/**
+ * Who starts where: fixed picks first (a number taken twice goes to the
+ * first one listed), then "?" players get random free slots, in clientID
+ * order, from the given random source. clientID -> slot number.
+ */
+export function assignZilkaSpawnSlots(
+  picks: readonly { clientID: string; slot: number }[],
+  slotCount: number,
+  nextInt: (min: number, max: number) => number,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const used = new Set<number>();
+  for (const p of picks) {
+    if (out.has(p.clientID) || p.slot === ZILKA_RANDOM_SLOT) continue;
+    if (p.slot < 1 || p.slot > slotCount || used.has(p.slot)) continue;
+    out.set(p.clientID, p.slot);
+    used.add(p.slot);
+  }
+  const randoms = [
+    ...new Set(
+      picks
+        .filter((p) => p.slot === ZILKA_RANDOM_SLOT && !out.has(p.clientID))
+        .map((p) => p.clientID),
+    ),
+  ].sort();
+  for (const id of randoms) {
+    const free: number[] = [];
+    for (let n = 1; n <= slotCount; n++) if (!used.has(n)) free.push(n);
+    if (free.length === 0) break;
+    const n = free[nextInt(0, free.length)];
+    out.set(id, n);
+    used.add(n);
+  }
+  return out;
 }

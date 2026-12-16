@@ -95,6 +95,18 @@ export function zilkaDefensePostRange(defender: Player, range: number): number {
 // server and every client run the same engine, so this stays deterministic.
 const SITES = new WeakMap<Game, readonly ZilkaSite[]>();
 
+/** Players who start on a lobby start point (Zilka 12-16): PlayerID -> slot. */
+const SLOT_PLAYERS = new WeakMap<Game, Map<string, number>>();
+
+export function setZilkaSlotPlayers(mg: Game, players: Map<string, number>) {
+  SLOT_PLAYERS.set(mg, players);
+}
+
+/** The lobby start point the player starts on, else null. */
+export function zilkaSlotOf(mg: Game, playerID: string): number | null {
+  return SLOT_PLAYERS.get(mg)?.get(playerID) ?? null;
+}
+
 export function setZilkaSpawnSites(mg: Game, sites: readonly ZilkaSite[]) {
   SITES.set(mg, sites);
 }

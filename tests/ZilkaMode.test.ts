@@ -1,5 +1,21 @@
 // TeamStats.Pro "Commanders & Buffs" (zilkaMode, created by Zilka): buff
 // sites (capture the flag), The State, commanders and their ultimates.
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
+import {
+  COMMANDERS,
+  Commander,
+  ZILKA,
+  withZilkaSpawnAreas,
+  assignZilkaSpawnSlots,
+  zilkaSpawnSlots,
+  zilkaAttackSpeedPercent,
+  zilkaTeamSpawnAreas,
+} from "@openfront/engine-lib/game/ZilkaMode";
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
 import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
@@ -14,20 +30,6 @@ import {
   pickCommander,
 } from "@openfront/engine/execution/ZilkaIntentExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
-import {
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import {
-  COMMANDERS,
-  Commander,
-  ZILKA,
-  withZilkaSpawnAreas,
-  zilkaAttackSpeedPercent,
-  zilkaTeamSpawnAreas,
-} from "@openfront/engine-lib/game/ZilkaMode";
-import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
 import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
 import {
   decodeClientMessage,
@@ -358,6 +360,8 @@ describe("Commanders & Buffs (Zilka)", () => {
     for (const intent of [
       { type: "zilka_commander", commander: 3 },
       { type: "zilka_ultimate", target: null },
+      { type: "zilka_spawn_slot", slot: 3 },
+      { type: "zilka_spawn_slot", slot: null },
     ]) {
       const msg = ClientIntentMessageSchema.parse({ type: "intent", intent });
       const back = decodeClientMessage(
@@ -387,5 +391,87 @@ describe("Commanders & Buffs: dedicated team spawns", () => {
     const own = { "2": [two[1], two[0]] };
     expect(withZilkaSpawnAreas(own, 300, 200, 2)).toBe(own);
     expect(withZilkaSpawnAreas(undefined, 300, 200, 3)!["3"]).toHaveLength(3);
+  });
+});
+
+describe("Commanders & Buffs: lobby start points (Zilka 12-16)", () => {
+  test("8 numbered points on land, far apart, same every time", async () => {
+    const game = await setup("plains", { zilkaMode: true });
+    const slots = zilkaSpawnSlots(game.map());
+    expect(slots).toHaveLength(8);
+    expect(slots.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    for (const s of slots) expect(game.isLand(game.ref(s.x, s.y))).toBe(true);
+    const min = Math.min(game.width(), game.height());
+    for (const a of slots)
+      for (const b of slots)
+        if (a !== b)
+          expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeGreaterThan(
+            min / 6,
+          );
+    const again = await setup("plains", { zilkaMode: true });
+    expect(zilkaSpawnSlots(again.map())).toEqual(slots);
+  });
+
+  test("fixed picks first, a number taken twice goes to the first, ? gets a free one", () => {
+    let i = 0;
+    const out = assignZilkaSpawnSlots(
+      [
+        { clientID: "a", slot: 2 },
+        { clientID: "b", slot: 2 },
+        { clientID: "c", slot: 0 },
+        { clientID: "d", slot: 0 },
+      ],
+      3,
+      (min, max) => min + (i++ % (max - min)),
+    );
+    expect(out.get("a")).toBe(2);
+    expect(out.has("b")).toBe(false);
+    expect(new Set([out.get("c"), out.get("d")])).toEqual(new Set([1, 3]));
+  });
+
+  test("players start on their point and can't move away", async () => {
+    const ia = new PlayerInfo("a", PlayerType.Human, "ca", "a");
+    const ib = new PlayerInfo("b", PlayerType.Human, "cb", "b");
+    const ic = new PlayerInfo("c", PlayerType.Human, "cc", "c");
+    const game = await setup(
+      "plains",
+      {
+        zilkaMode: true,
+        zilkaSpawnSlots: [
+          { clientID: "ca", slot: 3 },
+          { clientID: "cb", slot: 0 },
+        ],
+      },
+      [ia, ib, ic],
+      undefined,
+      undefined,
+      false,
+    );
+    game.addExecution(new ZilkaExecution());
+    executeTicks(game, 3);
+    const slots = zilkaSpawnSlots(game.map());
+    const a = game.player("a");
+    const b = game.player("b");
+    expect(a.hasSpawned()).toBe(true);
+    expect(b.hasSpawned()).toBe(true);
+    const near = (p: Player, x: number, y: number) =>
+      Math.abs(game.x(p.spawnTile()!) - x) +
+      Math.abs(game.y(p.spawnTile()!) - y);
+    expect(near(a, slots[2].x, slots[2].y)).toBeLessThan(6);
+    expect(slots.some((s) => s.n !== 3 && near(b, s.x, s.y) < 6)).toBe(true);
+    // c picked nothing: spawns where they click as usual
+    expect(game.hasPlayer("c") && game.player("c").hasSpawned()).toBe(false);
+    // a's click elsewhere is refused
+    const before = a.spawnTile();
+    game.addExecution(new SpawnExecution(gameID, ia, game.ref(50, 50), true));
+    executeTicks(game, 2);
+    expect(a.spawnTile()).toBe(before);
+    // buff sites keep away from the points in use
+    for (const site of a.zilkaSites()!) {
+      for (const s of [slots[2]]) {
+        const d = Math.hypot(site.x - s.x, site.y - s.y);
+        expect(d).toBeGreaterThan(ZILKA.spawnBanRadius);
+      }
+    }
   });
 });

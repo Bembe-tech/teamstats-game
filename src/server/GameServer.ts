@@ -615,6 +615,11 @@ export class GameServer {
         return finish({ status: 200 });
       }
 
+      // TeamStats.Pro Commanders & Buffs: the sender's numbered start point.
+      case "zilka_spawn_slot": {
+        return finish(this.setZilkaSpawnSlot(stamped.clientID, stamped.slot));
+      }
+
       case "toggle_game_start_timer": {
         if (this.startsAt) {
           this.startsAt = undefined;
@@ -690,6 +695,34 @@ export class GameServer {
         return outcome;
       }
     }
+  }
+
+  // TeamStats.Pro Commanders & Buffs (Zilka 12-16): a player picks a numbered
+  // start point in the lobby (1-8), "?" (0, a random free one) or none (null).
+  // A number another connected player already holds is refused.
+  private setZilkaSpawnSlot(
+    clientID: ClientID,
+    slot: number | null,
+  ): IntentOutcome {
+    if (this.hasStarted()) return { status: 409, error: "game already started" };
+    if (this.gameConfig.zilkaMode !== true) {
+      return { status: 409, error: "Commanders & Buffs is off" };
+    }
+    const connected = new Set(this.clients.players().map((c) => c.clientID));
+    const others = (this.gameConfig.zilkaSpawnSlots ?? []).filter(
+      (p) => p.clientID !== clientID && connected.has(p.clientID),
+    );
+    if (
+      slot !== null &&
+      slot !== 0 &&
+      others.some((p) => p.slot === slot)
+    ) {
+      return { status: 409, error: "start point already taken" };
+    }
+    this.gameConfig.zilkaSpawnSlots =
+      slot === null ? others : [...others, { clientID, slot }];
+    this.broadcastLobbyInfo();
+    return { status: 200 };
   }
 
   // TeamStats.Pro: what a pre-start re-join with a new name/skin does (rejoinClient), without

@@ -1,4 +1,7 @@
-import { TspIdentityIntentSchema } from "@openfront/engine-api/Schemas";
+import {
+  TspIdentityIntentSchema,
+  ZilkaSpawnSlotIntentSchema,
+} from "@openfront/engine-api/Schemas";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   AllPlayers,
@@ -1262,6 +1265,15 @@ export class Transport {
       patternName,
       ...(effects !== undefined ? { effects } : {}),
     });
+    return true;
+  }
+
+  // TeamStats.Pro Commanders & Buffs: the start point picked in the lobby
+  // (1-8, 0 = "?", null = pick on the map).
+  public setZilkaSpawnSlot(slot: number | null): boolean {
+    const intent = { type: "zilka_spawn_slot" as const, slot };
+    if (!ZilkaSpawnSlotIntentSchema.safeParse(intent).success) return false;
+    this.sendIntent(intent);
     return true;
   }
 

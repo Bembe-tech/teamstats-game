@@ -58,6 +58,7 @@ import "./components/LobbyPresetControls";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
 import "./components/TspLobbyProfile";
+import "./components/ZilkaStartPoints";
 import { modalHeader } from "./components/ui/ModalHeader";
 import { fetchCosmetics, InsufficientCurrency } from "./Cosmetics";
 import { gamePortal } from "./GamePortal";
@@ -176,6 +177,8 @@ export class HostLobbyModal extends BaseModal {
   @state() private troopsAndWorkers: boolean = false;
   @state() private bossMode: boolean = false;
   @state() private zilkaMode: boolean = false;
+  // Commanders & Buffs: start points the players picked (server's copy)
+  @state() private zilkaSpawnSlots: { clientID: string; slot: number }[] = [];
   @state() private strongNations: boolean = false;
   @state() private improvedTeams: boolean = false;
   @state() private improvedTeamsSides: "red_left" | "red_right" | "random" =
@@ -410,6 +413,7 @@ export class HostLobbyModal extends BaseModal {
     if (lobby.clients) {
       this.clients = lobby.clients;
     }
+    this.zilkaSpawnSlots = lobby.gameConfig?.zilkaSpawnSlots ?? [];
     this.myFriends = event.myFriends ?? [];
     const wasOverflowBlocked = this.clanOverflowBlocked;
     this.clanOverflowBlocked = event.clanOverflowBlocked;
@@ -1570,6 +1574,18 @@ export class HostLobbyModal extends BaseModal {
                 : this.tab}
             ></game-config-settings>
 
+            ${this.zilkaMode && this.tab === "players" && !this.useRandomMap
+              ? html`<zilka-start-points
+                  class="mb-4 block"
+                  .gameMap=${this.selectedMap}
+                  .mapSize=${this.compactMap
+                    ? GameMapSize.Compact
+                    : GameMapSize.Normal}
+                  .picks=${this.zilkaSpawnSlots}
+                  .clients=${this.clients}
+                  .myClientID=${this.currentClientID}
+                ></zilka-start-points>`
+              : nothing}
             <lobby-player-view
               class=${this.tab === "players" ? "block" : "hidden"}
               .gameMode=${this.gameMode}
