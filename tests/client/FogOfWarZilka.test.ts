@@ -21,6 +21,7 @@ function view(opts: {
   };
   const me = {
     smallID: () => ME,
+    numTilesOwned: () => 0,
     isAlive: () => !opts.dead,
     hasSpawned: () => true,
     isFriendly: (p: unknown) => p === mate,
@@ -34,11 +35,7 @@ function view(opts: {
     gameOver: () => opts.over === true,
     myPlayer: () => (opts.spectator ? null : me),
     playerViews: () =>
-      opts.spectator
-        ? [enemy]
-        : opts.mate
-          ? [me, mate, enemy]
-          : [me, enemy],
+      opts.spectator ? [enemy] : opts.mate ? [me, mate, enemy] : [me, enemy],
     player: () => enemy,
   } as never;
 }

@@ -25,9 +25,13 @@ export function tspPatternChoice(): string | null {
   }
 }
 
+// Fired on window after every change, so all places that show the skin stay in step.
+export const TSP_PATTERN_EVENT = "tsp-pattern-change";
+
 export function setTspPatternChoice(pattern: string | null) {
   if (pattern) localStorage.setItem(TSP_PATTERN_KEY, pattern);
   else localStorage.removeItem(TSP_PATTERN_KEY);
+  window.dispatchEvent(new CustomEvent(TSP_PATTERN_EVENT));
 }
 
 let skins: Promise<TspGallerySkin[]> | null = null;

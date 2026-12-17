@@ -7,7 +7,7 @@
 // "Your Profile and settings" tab it goes with Save. Fires "tsp-effects-change" on each pick.
 // Inline styles: it sits both in the home profile window (inline-styled) and in the lobby tab.
 import { html, LitElement, nothing, TemplateResult } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import { Effect, findEffectForSlot } from "@openfront/shared/CosmeticSchemas";
 import { UserSettings } from "../UserSettings";
 import {
@@ -52,6 +52,8 @@ const ACCENT = "#38bdf8";
 
 @customElement("tsp-effects-picker")
 export class TspEffectsPicker extends LitElement {
+  // Only the window, no summary in the page (the home "Your look" panel has its own).
+  @property({ type: Boolean }) bare = false;
   @state() private picked: Record<string, string> = {};
   @state() private open = false;
   @state() private tab = TSP_EFFECT_SLOTS[0].slot;
@@ -76,6 +78,11 @@ export class TspEffectsPicker extends LitElement {
       this.close();
     }
   };
+
+  /** Opens the big effects window (from the home "Your look" panel). */
+  public openWindow() {
+    this.show();
+  }
 
   private show() {
     this.picked = tspSelectedEffects();
@@ -382,6 +389,6 @@ export class TspEffectsPicker extends LitElement {
   }
 
   render() {
-    return html`${this.summary()}${this.open ? this.window() : nothing}`;
+    return html`${this.bare ? nothing : this.summary()}${this.open ? this.window() : nothing}`;
   }
 }

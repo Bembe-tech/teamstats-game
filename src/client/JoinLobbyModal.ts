@@ -934,10 +934,23 @@ export class JoinLobbyModal extends BaseModal {
     return html`<div class="mb-3">
       <button
         type="button"
-        class="w-full px-4 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-white text-sm font-bold uppercase tracking-wider text-left"
+        class="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-sky-400/40 bg-gradient-to-r from-sky-500/15 to-fuchsia-500/10 hover:from-sky-500/25 hover:to-fuchsia-500/20 text-white text-left"
         @click=${() => (this.profileOpen = !this.profileOpen)}
       >
-        ${this.profileOpen ? "▾" : "▸"} 🎨 Change nick, clan tag and skin
+        <span class="text-2xl leading-none">🎨</span>
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm font-bold uppercase tracking-wider"
+            >Your look: skin, effects and nick</span
+          >
+          <span class="block text-xs text-white/60"
+            >Pick your skin and colour set here, the others see it when the
+            game starts</span
+          >
+        </span>
+        <span
+          class="shrink-0 px-3 py-1.5 rounded-md bg-sky-500 text-white text-xs font-bold uppercase tracking-wider"
+          >${this.profileOpen ? "Close" : "Change"}</span
+        >
       </button>
       ${this.profileOpen
         ? html`<tsp-lobby-profile

@@ -12,6 +12,7 @@ import { verifiedBadge } from "./components/ui/VerifiedBadge";
 import {
   drawPattern,
   setTspPatternChoice,
+  TSP_PATTERN_EVENT,
   tspGallerySkins,
   tspPatternChoice,
   type TspGallerySkin,
@@ -203,6 +204,11 @@ export class TspProfileButton extends LitElement {
     return this;
   }
   private onSync = () => this.requestUpdate();
+  private onPatternChange = () => (this.pickedPattern = tspPatternChoice());
+  // "Profile & settings" on the home "Your look" panel (TspHomeLook.ts): one instance answers.
+  private onOpenProfile = () => {
+    if (TspProfileButton.skinOpener === this) this.open = true;
+  };
   // "Choose skin" from elsewhere (the lobby's waiting screen, JoinLobbyModal.ts): one instance answers.
   private static skinOpener: TspProfileButton | null = null;
   private reloadAfterPick = false;
@@ -222,6 +228,8 @@ export class TspProfileButton extends LitElement {
     listeners.add(this.onSync);
     TspProfileButton.skinOpener ??= this;
     window.addEventListener("tsp-open-skins", this.onOpenSkins);
+    window.addEventListener("tsp-open-profile", this.onOpenProfile);
+    window.addEventListener(TSP_PATTERN_EVENT, this.onPatternChange);
     void tspMe().then((m) => {
       this.me = m;
       void startSettingsSync();
@@ -232,6 +240,8 @@ export class TspProfileButton extends LitElement {
     this.portal = null;
     listeners.delete(this.onSync);
     window.removeEventListener("tsp-open-skins", this.onOpenSkins);
+    window.removeEventListener("tsp-open-profile", this.onOpenProfile);
+    window.removeEventListener(TSP_PATTERN_EVENT, this.onPatternChange);
     if (TspProfileButton.skinOpener === this)
       TspProfileButton.skinOpener = null;
     super.disconnectedCallback();

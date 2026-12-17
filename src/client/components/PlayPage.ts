@@ -3,6 +3,7 @@ import { LitElement, html } from "lit";
 import { customElement } from "lit/decorators.js";
 import "./CosmeticBackground";
 import "./JingleJamBanner";
+import "../TspProfile";
 import "./NavAccountMenu";
 import "./NavUtilityIcons";
 import "./NewsBox";

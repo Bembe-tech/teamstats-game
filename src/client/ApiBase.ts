@@ -6,7 +6,28 @@ import { ClientEnv } from "./ClientEnv";
 
 // StreamLobby: no OpenFront account/shop API. Every call to it fails at once
 // (accounts, cosmetics, store, stats, clans stay empty), the game works without it.
-export const NO_API = "http://127.0.0.1:9";
+// The `.invalid` TLD never resolves (RFC 2606), so these calls cannot reach a
+// machine. It used to be http://127.0.0.1:9, a loopback address, which made
+// Chrome ask visitors to allow "access to other apps and services on this
+// device" (Local Network Access) on every visit.
+export const NO_API = "https://no-api.invalid";
+
+// Fail those calls right here, without a DNS lookup or a request at all.
+if (typeof window !== "undefined" && typeof window.fetch === "function") {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    if (url.startsWith(NO_API)) {
+      return Promise.reject(new TypeError("TeamStats: no account API"));
+    }
+    return realFetch(input, init);
+  };
+}
 
 export function getApiBase() {
   return NO_API;

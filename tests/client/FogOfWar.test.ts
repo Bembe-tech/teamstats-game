@@ -8,9 +8,10 @@ const ME = 1;
 const ALLY = 2;
 const ENEMY = 3;
 
-function view(spawnPhase: boolean) {
+function view(spawnPhase: boolean, tilesOwned = 100) {
   const me = {
     smallID: () => ME,
+    numTilesOwned: () => tilesOwned,
     isAlive: () => true,
     isFriendly: (p: { smallID(): number }) => p.smallID() === ALLY,
     incomingAttacks: () => [],
@@ -165,5 +166,49 @@ describe("Fog of War", () => {
       ]),
     );
     expect(fog.hidesTile(ref(150, 150))).toBe(false);
+  });
+
+  test("a bigger country sees further from its land", () => {
+    // My land ends at x=9; (45, 5) is 36 tiles out: beyond the base 22 tiles,
+    // inside the x2 band of a huge country.
+    const small = new FogOfWar(W, H);
+    small.filter(view(false, 100), frame(1, world()));
+    expect(small.hidesTile(ref(45, 5))).toBe(true);
+    const big = new FogOfWar(W, H);
+    big.filter(view(false, 250000), frame(1, world()));
+    expect(big.hidesTile(ref(45, 5))).toBe(false);
+  });
+
+  test("an upgraded structure sees further", () => {
+    // A city (35 tiles) at (100, 100); (100, 145) is 45 tiles away.
+    const tiles = world();
+    const city = (level: number) => ({
+      unitType: "City",
+      ownerID: ME,
+      pos: ref(100, 100),
+      targetTile: null,
+      level,
+    });
+    const lvl1 = new FogOfWar(W, H);
+    lvl1.filter(view(false), frame(1, tiles, [city(1)]));
+    expect(lvl1.hidesTile(ref(100, 145))).toBe(true);
+    const lvl3 = new FogOfWar(W, H);
+    lvl3.filter(view(false), frame(1, tiles, [city(3)]));
+    expect(lvl3.hidesTile(ref(100, 145))).toBe(false);
+  });
+
+  test("railroads connected to my land give vision along them", () => {
+    const tiles = world();
+    const rails = new Uint8Array(W * H);
+    for (let x = 5; x <= 100; x++) rails[ref(x, 5)] = 1;
+    // A rail line far away that does not touch my land gives nothing.
+    for (let x = 120; x <= 180; x++) rails[ref(x, 100)] = 1;
+    const fog = new FogOfWar(W, H);
+    fog.filter(view(false), frame(1, tiles, [], [], rails));
+    expect(fog.hidesTile(ref(100, 15))).toBe(false);
+    expect(fog.hidesTile(ref(150, 110))).toBe(true);
+    const noRails = new FogOfWar(W, H);
+    noRails.filter(view(false), frame(1, tiles));
+    expect(noRails.hidesTile(ref(100, 15))).toBe(true);
   });
 });

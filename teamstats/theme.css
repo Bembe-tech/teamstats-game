@@ -1002,6 +1002,7 @@ host-lobby-modal.page-content:not(.hidden) {
 /* hero: big Orbitron brand like the site's header */
 .ts-hero {
   padding: 34px 30px 30px;
+  container-type: inline-size;
   text-align: center;
   border: 0;
   background:
@@ -1035,7 +1036,7 @@ host-lobby-modal.page-content:not(.hidden) {
 .ts-brand {
   margin: 6px 0 4px;
   font:
-    900 clamp(34px, 6.4vw, 72px)/1 "Orbitron",
+    900 clamp(26px, 8cqi, 64px)/1 "Orbitron",
     "Rajdhani",
     sans-serif;
   letter-spacing: 0.04em;

@@ -6,6 +6,10 @@
 // filters the FrameData before it goes to the renderer:
 //   - vision: a band around friendly land, bigger circles around friendly
 //     units (warships and SAMs see far, so scouting with ships pays off);
+//     the band grows with the player's size and upgraded structures
+//     (higher level) see further;
+//   - a band along the railroad network connected to friendly land (rails
+//     into other countries too), moving trains see around them;
 //   - territory outside vision shows what was last seen there ("memory");
 //   - enemy units, structures, names, trails and attack effects outside
 //     vision are hidden; nuke detonations stay visible (a flash on the
@@ -32,12 +36,28 @@ import type {
   NukeTelegraphData,
   UnitState,
 } from "./render/types";
+import { STRUCTURE_TYPES } from "./render/types/UnitType";
 import type { GameView, PlayerView } from "./view";
 
 const CELL = 4; // vision grid cell size in tiles
 // Game updates between two vision recomputes (10 updates = 1 s).
 const VISION_EVERY = 3;
+// Updates between two leaderboard (seen players) scans: 1 s.
+const SEEN_EVERY = 10;
+// Updates between two full rebuilds of the friendly-land counts (a safety
+// net in case an update's changed tiles were missed): 10 s.
+const COUNTS_REBUILD_EVERY = 100;
 const LAND_VISION = 22; // tiles of vision beyond friendly land
+// Bigger countries see further: land vision x(1 + sqrt(own tiles) / SIZE_VISION_TILES),
+// at most x2 (about 2k tiles: x1.1, 50k: x1.5, 200k+: x2).
+const SIZE_VISION_TILES = 450;
+const SIZE_VISION_MAX = 2;
+// Upgraded structures see further: +25% vision per level above 1, at most x2.
+const LEVEL_VISION_STEP = 0.25;
+const LEVEL_VISION_MAX = 2;
+// Tiles of vision along the railroad network connected to friendly land
+// (rails that reach into other countries count too).
+const RAIL_VISION = 12;
 const FOG_ALPHA = 150; // 0-255 darkness outside vision
 
 // Vision radius (tiles) of friendly units and structures.
@@ -82,6 +102,8 @@ export class FogOfWar {
   /** Commanders & Buffs: x2 in the mode, x4 with THE STATE (set by ZilkaOverlay). */
   visionMult = 1;
   private lastVisionMult = 1;
+  // Land vision bonus for the local player's size (see SIZE_VISION_TILES).
+  private sizeMult = 1;
   private sinceVision = 0;
 
   private readonly seenPlayers = new Uint8Array(OWNER_MASK + 1);
@@ -92,6 +114,24 @@ export class FogOfWar {
   // Vision from own land only (recomputed every VISION_EVERY updates).
   private readonly landVis: Uint8Array;
   private readonly dist: Uint16Array;
+  // Railroad network (cells): 1 = has rail, 2 = connected to friendly land.
+  private readonly railCell: Uint8Array;
+  private readonly railQueue: Int32Array;
+  // Cells with at least one rail tile (rebuilt only when rails change).
+  private readonly railHas: Uint8Array;
+  private railHasValid = false;
+  // Friendly tiles per cell, kept up to date from each update's changed
+  // tiles, so land vision does not scan the whole map.
+  private readonly friendlyTile: Uint8Array;
+  private readonly friendlyCount: Uint8Array;
+  private countsValid = false;
+  private sinceCounts = 0;
+  private friendKey = "";
+  private sinceSeen = 0;
+  // Which enemy structures were shown last update (count + id sum), so the
+  // renderer rebuilds structures only when that set changes.
+  private shownStructCount = -1;
+  private shownStructSum = 0;
   private readonly fogTile: Uint16Array; // what the renderer gets
   private readonly fogTrail: Uint16Array;
   // Railroads as last seen (rails in the fog stay as they were when you saw them)
@@ -126,6 +166,11 @@ export class FogOfWar {
     this.prevVis = new Uint8Array(n);
     this.landVis = new Uint8Array(n);
     this.dist = new Uint16Array(n);
+    this.railCell = new Uint8Array(n);
+    this.railQueue = new Int32Array(n);
+    this.railHas = new Uint8Array(n);
+    this.friendlyTile = new Uint8Array(w * h);
+    this.friendlyCount = new Uint8Array(n);
     this.fogTile = new Uint16Array(w * h);
     this.fogTrail = new Uint16Array(w * h);
     this.fogRail = new Uint8Array(w * h);
@@ -236,9 +281,16 @@ export class FogOfWar {
     this.wasActive = true;
 
     this.updateFriendly(gameView);
+    this.updateCounts(frame);
+    if (frame.railroadDirty || frame.changedTiles === null) {
+      this.railHasValid = false;
+    }
     const wasSpawn = this.spawnPhase;
     this.spawnPhase = gameView.inSpawnPhase();
-    if (wasSpawn !== this.spawnPhase) this.imageDirty = true;
+    if (wasSpawn !== this.spawnPhase) {
+      this.imageDirty = true;
+      this.sinceSeen = 0;
+    }
     this.trackOwnNukeBlasts(frame);
     this.trackEnemySilos(frame);
     // Land vision is two full-map scans: worked out every VISION_EVERY
@@ -341,10 +393,19 @@ export class FogOfWar {
     }
     // Rails built or removed this tick: only where the player can see.
     if (!full && frame.railroadDirty) {
-      for (let i = 0; i < rails.length; i++) {
-        if (this.fogRail[i] !== rails[i] && this.vis[this.cellOf(i)] === 1) {
-          this.fogRail[i] = rails[i];
-          this.railChanged = true;
+      const { w, h, cw, vis, fogRail } = this;
+      for (let y = 0; y < h; y++) {
+        const rowCell = ((y / CELL) | 0) * cw;
+        const rowTile = y * w;
+        for (let x = 0; x < w; x++) {
+          const i = rowTile + x;
+          if (
+            fogRail[i] !== rails[i] &&
+            vis[rowCell + ((x / CELL) | 0)] === 1
+          ) {
+            fogRail[i] = rails[i];
+            this.railChanged = true;
+          }
         }
       }
     }
@@ -358,17 +419,33 @@ export class FogOfWar {
     // Units: friendly ones always, others only inside vision.
     const units = new Map<number, UnitState>();
     let enemyNukeSeen = false;
+    let structCount = 0;
+    let structSum = 0;
     for (const [id, u] of frame.units) {
       if (
         friendly[u.ownerID & OWNER_MASK] ||
         this.vis[this.cellOf(u.pos)] === 1
       ) {
         units.set(id, u);
+        if (
+          !friendly[u.ownerID & OWNER_MASK] &&
+          STRUCTURE_TYPES.has(u.unitType)
+        ) {
+          structCount++;
+          structSum = (structSum + id * 2654435761) >>> 0;
+        }
         if (NUKES.has(u.unitType) && !friendly[u.ownerID & OWNER_MASK]) {
           enemyNukeSeen = true;
         }
       }
     }
+
+    // Vision moving over empty land must not rebuild every structure.
+    const structsChanged =
+      structCount !== this.shownStructCount ||
+      structSum !== this.shownStructSum;
+    this.shownStructCount = structCount;
+    this.shownStructSum = structSum;
 
     const deadUnits = frame.events.deadUnits.filter(
       (d) =>
@@ -412,7 +489,7 @@ export class FogOfWar {
       trailDirtyRowMin: trailMin,
       trailDirtyRowMax: trailMax,
       units,
-      structuresDirty: frame.structuresDirty || flipped,
+      structuresDirty: frame.structuresDirty || full || structsChanged,
       events: { ...frame.events, deadUnits, conquestEvents, bonusEvents },
       attackRings,
       nukeTelegraphs,
@@ -484,9 +561,55 @@ export class FogOfWar {
       this.attackers[a.attackerID & OWNER_MASK] = 1;
     }
     this.mySmallID = me.smallID();
+    this.sizeMult = Math.min(
+      SIZE_VISION_MAX,
+      1 + Math.sqrt(me.numTilesOwned()) / SIZE_VISION_TILES,
+    );
     this.friendly[me.smallID()] = 1;
+    let key = `${me.smallID()}`;
     for (const p of gameView.playerViews()) {
-      if (p !== me && me.isFriendly(p)) this.friendly[p.smallID()] = 1;
+      if (p !== me && me.isFriendly(p)) {
+        this.friendly[p.smallID()] = 1;
+        key += `,${p.smallID()}`;
+      }
+    }
+    // New ally, broken alliance...: the friendly-land counts start over.
+    if (key !== this.friendKey) {
+      this.friendKey = key;
+      this.countsValid = false;
+    }
+  }
+
+  /** Keeps friendlyCount (friendly tiles per cell) in step with the map. */
+  private updateCounts(frame: FrameData): void {
+    const { friendly, friendlyTile, friendlyCount, w, h, cw } = this;
+    const tiles = frame.tileState;
+    if (
+      !this.countsValid ||
+      frame.changedTiles === null ||
+      ++this.sinceCounts >= COUNTS_REBUILD_EVERY
+    ) {
+      this.countsValid = true;
+      this.sinceCounts = 0;
+      friendlyCount.fill(0);
+      for (let y = 0; y < h; y++) {
+        const rowCell = ((y / CELL) | 0) * cw;
+        const rowTile = y * w;
+        for (let x = 0; x < w; x++) {
+          const f = friendly[tiles[rowTile + x] & OWNER_MASK];
+          friendlyTile[rowTile + x] = f;
+          if (f) friendlyCount[rowCell + ((x / CELL) | 0)]++;
+        }
+      }
+      return;
+    }
+    for (const ref of frame.changedTiles) {
+      const f = friendly[tiles[ref] & OWNER_MASK];
+      if (f === friendlyTile[ref]) continue;
+      friendlyTile[ref] = f;
+      const c = this.cellOf(ref);
+      if (f) friendlyCount[c]++;
+      else friendlyCount[c]--;
     }
   }
 
@@ -503,26 +626,85 @@ export class FogOfWar {
       this.seenPlayers.set(friendly);
       return;
     }
-    if (land) this.computeLandVision(tiles);
+    if (land) {
+      this.computeLandVision();
+      this.addRailVision(frame.railroadState);
+    }
     this.vis.set(this.landVis);
     this.stampUnits(frame);
-    if (land) this.computeSeenPlayers(tiles);
+    // The leaderboard only needs to know who is in sight once a second.
+    if (this.sinceSeen === 0 || ++this.sinceSeen >= SEEN_EVERY) {
+      this.sinceSeen = 1;
+      this.computeSeenPlayers(tiles);
+    }
   }
 
-  // Chamfer distance (3/4 weights, in cells) from friendly land.
-  private computeLandVision(tiles: FrameData["tileState"]): void {
-    const { cw, ch, w, h, dist, friendly } = this;
-    const INF = 0xffff;
-    dist.fill(INF);
-    for (let y = 0; y < h; y++) {
-      const rowCell = ((y / CELL) | 0) * cw;
-      const rowTile = y * w;
-      for (let x = 0; x < w; x++) {
-        if (friendly[tiles[rowTile + x] & OWNER_MASK]) {
-          dist[rowCell + ((x / CELL) | 0)] = 0;
+  /**
+   * Vision along the railroad network that touches friendly land: rail cells
+   * on friendly land are the seeds, the network is followed from there
+   * (also across other countries), and every cell within RAIL_VISION tiles
+   * of it is added to landVis.
+   */
+  private addRailVision(rails: FrameData["railroadState"]): void {
+    const { cw, ch, w, h, railCell, railHas, friendlyCount } = this;
+    const { railQueue: q, dist } = this;
+    if (!this.railHasValid) {
+      // Rails changed: find the cells that hold rails (one full-map scan).
+      this.railHasValid = true;
+      railHas.fill(0);
+      for (let y = 0; y < h; y++) {
+        const rowCell = ((y / CELL) | 0) * cw;
+        const rowTile = y * w;
+        for (let x = 0; x < w; x++) {
+          if (rails[rowTile + x] !== 0) railHas[rowCell + ((x / CELL) | 0)] = 1;
         }
       }
     }
+    let head = 0;
+    let tail = 0;
+    for (let c = 0; c < railHas.length; c++) {
+      if (railHas[c] === 0) {
+        railCell[c] = 0;
+      } else if (friendlyCount[c] > 0) {
+        railCell[c] = 2;
+        q[tail++] = c;
+      } else {
+        railCell[c] = 1;
+      }
+    }
+    if (tail === 0) return;
+    // Follow the network (8 neighbours, in cells).
+    while (head < tail) {
+      const c = q[head++];
+      const cx = c % cw;
+      const cy = (c / cw) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = cy + dy;
+        if (ny < 0 || ny >= ch) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          if (nx < 0 || nx >= cw) continue;
+          const n = ny * cw + nx;
+          if (railCell[n] === 1) {
+            railCell[n] = 2;
+            q[tail++] = n;
+          }
+        }
+      }
+    }
+    for (let i = 0; i < dist.length; i++)
+      dist[i] = railCell[i] === 2 ? 0 : 0xffff;
+    this.chamfer();
+    const limit = Math.round(((RAIL_VISION * this.visionMult) / CELL) * 3);
+    for (let i = 0; i < dist.length; i++) {
+      if (dist[i] <= limit) this.landVis[i] = 1;
+    }
+  }
+
+  // Two-pass chamfer distance (3/4 weights) over the cell grid in `dist`
+  // (0 = seed, 0xffff = not reached yet).
+  private chamfer(): void {
+    const { cw, ch, dist } = this;
     for (let y = 0; y < ch; y++) {
       for (let x = 0; x < cw; x++) {
         const i = y * cw + x;
@@ -551,7 +733,18 @@ export class FogOfWar {
         dist[i] = d;
       }
     }
-    const limit = Math.round(((LAND_VISION * this.visionMult) / CELL) * 3);
+  }
+
+  // Chamfer distance (3/4 weights, in cells) from friendly land.
+  private computeLandVision(): void {
+    const { dist, friendlyCount } = this;
+    for (let i = 0; i < dist.length; i++) {
+      dist[i] = friendlyCount[i] > 0 ? 0 : 0xffff;
+    }
+    this.chamfer();
+    const limit = Math.round(
+      ((LAND_VISION * this.visionMult * this.sizeMult) / CELL) * 3,
+    );
     for (let i = 0; i < dist.length; i++)
       this.landVis[i] = dist[i] <= limit ? 1 : 0;
   }
@@ -583,21 +776,36 @@ export class FogOfWar {
       if (!friendly[u.ownerID & OWNER_MASK]) continue;
       const r = UNIT_VISION[u.unitType];
       if (r === undefined) continue;
-      this.stamp(u.pos % w, (u.pos / w) | 0, r * this.visionMult);
+      const levelMult = Math.min(
+        LEVEL_VISION_MAX,
+        1 + LEVEL_VISION_STEP * Math.max(0, (u.level ?? 1) - 1),
+      );
+      this.stamp(u.pos % w, (u.pos / w) | 0, r * this.visionMult * levelMult);
     }
   }
 
   // Players with any land in vision (for the leaderboard).
   private computeSeenPlayers(tiles: FrameData["tileState"]): void {
-    const { cw, w, h, friendly } = this;
+    const { cw, ch, w, h, vis, friendlyCount } = this;
     const seen = this.seenPlayers;
-    seen.set(friendly);
-    for (let y = 0; y < h; y++) {
-      const rowCell = ((y / CELL) | 0) * cw;
-      const rowTile = y * w;
-      for (let x = 0; x < w; x++) {
-        const o = tiles[rowTile + x] & OWNER_MASK;
-        if (o !== 0 && this.vis[rowCell + ((x / CELL) | 0)] === 1) seen[o] = 1;
+    seen.set(this.friendly);
+    // Only tiles in visible cells, and cells that are all friendly land
+    // can be skipped.
+    for (let cy = 0; cy < ch; cy++) {
+      const y0 = cy * CELL;
+      const y1 = Math.min(y0 + CELL, h);
+      for (let cx = 0; cx < cw; cx++) {
+        const c = cy * cw + cx;
+        if (vis[c] !== 1 || friendlyCount[c] >= CELL * CELL) continue;
+        const x0 = cx * CELL;
+        const x1 = Math.min(x0 + CELL, w);
+        for (let y = y0; y < y1; y++) {
+          const row = y * w;
+          for (let x = x0; x < x1; x++) {
+            const o = tiles[row + x] & OWNER_MASK;
+            if (o !== 0) seen[o] = 1;
+          }
+        }
       }
     }
   }

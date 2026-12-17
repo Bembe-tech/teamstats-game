@@ -246,7 +246,7 @@ export class ClientEnv {
   }
   static jwtIssuer(): string {
     // StreamLobby: no OpenFront account API (see ApiBase.ts)
-    return "http://127.0.0.1:9";
+    return "https://no-api.invalid";
     const audience = ClientEnv.jwtAudience();
     return audience === "localhost"
       ? "http://localhost:8787"

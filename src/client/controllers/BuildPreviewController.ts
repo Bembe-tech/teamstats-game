@@ -21,8 +21,14 @@ import {
   classifyNukeAllianceWarning,
   listNukeBreakAlliance,
 } from "@openfront/engine-lib/execution/NukeAlliance";
+import {
+  COMMANDERS,
+  Commander,
+  zilkaNukeSizePercent,
+} from "@openfront/engine-lib/game/ZilkaMode";
 import { EventBus } from "@openfront/shared/EventBus";
 import { Controller } from "../Controller";
+import { FogOfWar } from "../FogOfWar";
 import {
   ConfirmGhostStructureEvent,
   MouseMoveEvent,
@@ -48,11 +54,6 @@ import {
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { GameView } from "../view";
-import {
-  COMMANDERS,
-  Commander,
-  zilkaNukeSizePercent,
-} from "@openfront/engine-lib/game/ZilkaMode";
 
 /** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
@@ -244,6 +245,9 @@ function collectThreateningSams(
     if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds)) {
       continue;
     }
+    // Fog of War: a SAM hidden in the fog must not show up as an intercept
+    // mark on the nuke preview (it would reveal where the SAM is).
+    if (FogOfWar.current?.hidesTile(s.tile())) continue;
     sams.push({
       x: game.x(s.tile()),
       y: game.y(s.tile()),

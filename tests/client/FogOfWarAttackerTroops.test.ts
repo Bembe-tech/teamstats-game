@@ -16,6 +16,7 @@ if (typeof (globalThis as any).ImageData === "undefined") {
 function fakeGame(attackerIDs: number[]) {
   const me: any = {
     smallID: () => 1,
+    numTilesOwned: () => 0,
     isFriendly: (p: any) => p.smallID() === 2,
     incomingAttacks: () => attackerIDs.map((id) => ({ attackerID: id })),
   };

@@ -50,6 +50,8 @@ import {
 import type { SinglePlayerModal } from "./SinglePlayerModal";
 import { lastUserMeResponse } from "./UserMeBroadcast";
 import { UsernameInput } from "./UsernameInput";
+// TeamStats.Pro: "Your look" panel (skin and effects) on the home page.
+import "./components/TspHomeLook";
 import {
   calculateServerTimeOffset,
   getGameModeLabel,
@@ -763,6 +765,7 @@ export class GameModeSelector extends LitElement {
             this.openJoinLobby,
           )}
         </div>
+        <tsp-home-look></tsp-home-look>
         <div class="ts-modes">
           <span class="ts-modes-label">Lobby modes</span>
           <span class="ts-chip">Fog of War</span>

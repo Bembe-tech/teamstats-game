@@ -795,7 +795,7 @@ export class HostLobbyModal extends BaseModal {
           this.fogOfWar,
           "🌫",
           "Fog of War",
-          "You only see around your land and units. Warships, SAMs and ports see further, so scout. Spawns are hidden while players pick a spot. Your own nuke lights up its flight and the blast for a few seconds.",
+          "You only see around your land and units. Warships, SAMs and ports see further, so scout. Bigger countries, upgraded buildings and your railroads see further too. Spawns are hidden while players pick a spot. Your own nuke lights up its flight and the blast for a few seconds.",
           () => {
             this.fogOfWar = !this.fogOfWar;
             this.putGameConfig();

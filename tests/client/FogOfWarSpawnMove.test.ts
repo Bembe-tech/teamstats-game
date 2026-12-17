@@ -30,6 +30,7 @@ function frame(tiles: Uint16Array, changed: number[] | null): FrameData {
 
 const me = {
   smallID: () => ME,
+  numTilesOwned: () => 0,
   isAlive: () => true,
   incomingAttacks: () => [],
   isFriendly: () => false,
