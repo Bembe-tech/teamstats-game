@@ -1182,15 +1182,14 @@ location.replace(${JSON.stringify(safeTo)});
     });
     return res.end();
   }
-  // Hosts from before the hint cookie existed: give it once
+  // Hosts without the hint cookie yet get it together with the page itself. (It was a redirect to the same address,
+  // which never ended for visitors without cookies: link previews of Discord, Google, curl.)
   if (
     u.pathname === "/" &&
     hasAccess(req) &&
     cookies(req).tsp_host_ui !== "1"
-  ) {
-    res.writeHead(302, { "Set-Cookie": HOST_UI_COOKIE, Location: req.url });
-    return res.end();
-  }
+  )
+    res.setHeader("Set-Cookie", HOST_UI_COOKIE);
   // A guest whose login ran out still has the hint cookie: take it away, so the page shows
   // "Host a lobby" (log in) instead of a Create Lobby that the server refuses.
   if (
