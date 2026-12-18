@@ -109,7 +109,7 @@ export async function renderHtmlContent(
       cdnBase,
     ),
     gameplayScreenshotUrl: buildAssetUrl(
-      "images/KeyArt.jpg",
+      "images/GameplayScreenshot.png",
       assetManifest,
       cdnBase,
     ),

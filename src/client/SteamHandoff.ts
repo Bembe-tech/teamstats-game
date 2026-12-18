@@ -1,5 +1,3 @@
-import { clientPlatform } from "./ClientPlatform";
-import { Platform } from "./Platform";
 import { followParam } from "./replay/ReplayFollow";
 import type { UserSettings } from "./UserSettings";
 
@@ -31,8 +29,9 @@ export function launchSteamJoin(gameId: string): () => void {
   return () => window.removeEventListener("load", go);
 }
 
+// TeamStats.Pro: never hand lobby links to OpenFront's Steam app.
 export function canHandOffToSteam(): boolean {
-  return clientPlatform() === "web" && !Platform.isIOS && !Platform.isAndroid;
+  return false;
 }
 
 // Decided from local state only: this runs ahead of every network call on a

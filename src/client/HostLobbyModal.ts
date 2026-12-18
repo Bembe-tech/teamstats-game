@@ -48,7 +48,6 @@ import "./components/GameConfigSettings";
 import type { GameConfigSettings } from "./components/GameConfigSettings";
 import "./components/InputCard";
 import "./components/InsufficientCurrencyDialog";
-import "./components/JingleJamTracker";
 // The type import below is erased at runtime; keep this to register the dialog.
 // oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
 import "./components/ListLobbyDialog";

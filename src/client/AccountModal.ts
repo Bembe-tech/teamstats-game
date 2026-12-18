@@ -1255,8 +1255,12 @@ export class AccountModal extends BaseModal {
 
           <div class="space-y-6">
             <!-- Discord Login Button -->
+            <!-- TeamStats.Pro: log in with Discord through teamstats.pro
+                 (teamstats/front.cjs /login), no OpenFront account. -->
             <button
-              @click="${this.handleDiscordLogin}"
+              @click="${() => {
+                window.location.href = "/login";
+              }}"
               class="w-full px-6 py-4 text-white bg-[#5865F2] hover:bg-[#4752C4] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#5865F2] transition-colors duration-200 flex items-center justify-center gap-3 group relative overflow-hidden shadow-lg hover:shadow-[#5865F2]/20"
             >
               <img
@@ -1273,70 +1277,6 @@ export class AccountModal extends BaseModal {
                 }</span
               >
             </button>
-
-            <!-- Google Login Button (Google brand guidelines: white surface,
-                 dark text, the multicolor "G" mark) -->
-            <button
-              @click="${this.handleGoogleLogin}"
-              class="w-full px-6 py-4 text-[#1f1f1f] bg-white hover:bg-[#f7f8f8] border border-[#dadce0] rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4285F4] transition-colors duration-200 flex items-center justify-center gap-3 group relative overflow-hidden shadow-lg"
-            >
-              <img
-                src=${assetUrl("images/GoogleLogo.svg")}
-                alt=${translateText("account_modal.google_alt")}
-                class="w-6 h-6 relative z-10"
-              />
-              <span class="font-bold relative z-10 tracking-wide"
-                >${
-                  viaBrowser
-                    ? translateText("account_modal.desktop_login_google")
-                    : translateText("main.login_google")
-                }</span
-              >
-            </button>
-
-            <!-- Sign in with Apple: on the website and in the iOS app only
-                 (appleSignInAvailable). -->
-            ${
-              !appleSignInAvailable()
-                ? nothing
-                : appleButton(
-                    this.handleAppleLogin,
-                    "main.login_apple",
-                    "large",
-                  )
-            }
-
-            <!-- Sign in through Steam. Hidden inside the desktop shell: the
-                 player is already signed in there through the native Steam
-                 ticket, so the button would be a no-op that looks like an
-                 option. -->
-            ${
-              viaBrowser
-                ? nothing
-                : html`<button
-                    @click="${this.handleSteamLogin}"
-                    class="w-full px-6 py-4 text-white bg-[#1b2838] hover:bg-[#2a475e] border border-[#66c0f4]/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#66c0f4] transition-colors duration-200 flex items-center justify-center gap-3 shadow-lg"
-                  >
-                    ${steamGlyph("w-6 h-6 shrink-0")}
-                    <span class="font-bold tracking-wide"
-                      >${translateText("main.login_steam")}</span
-                    >
-                  </button>`
-            }
-
-            <!-- Divider -->
-            <div class="flex items-center gap-4 py-2">
-              <div class="h-px bg-white/10 flex-1"></div>
-              <span
-                class="text-[10px] uppercase tracking-widest text-white/30 font-bold"
-              >
-                ${translateText("account_modal.or")}
-              </span>
-              <div class="h-px bg-white/10 flex-1"></div>
-            </div>
-
-            <!-- Email Recovery -->
-            <div class="space-y-3">${this.renderEmailField()}</div>
           </div>
 
           <!-- Not on Steam: the Steam ticket re-creates the session on reload. -->

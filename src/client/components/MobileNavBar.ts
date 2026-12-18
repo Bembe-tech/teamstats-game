@@ -102,18 +102,6 @@ export class MobileNavBar extends LitElement {
           data-page="page-play"
           data-i18n="main.play"
         ></button>
-        <div
-          class="no-game-portal nav-menu-item flex items-center w-full cursor-pointer"
-          data-page="page-item-store"
-          @click=${this._notifications.onStoreClick}
-        >
-          <button class="${MOBILE_ITEM}" data-i18n="main.store"></button>
-          ${
-            this._notifications.showStoreDot()
-              ? this._renderDot("bg-red-500")
-              : ""
-          }
-        </div>
         <button
           class="${MOBILE_ITEM} ${
             currentPage === "page-inventory" ? "active" : ""
