@@ -33,7 +33,8 @@ import {
 } from "./ScenariosApi";
 
 /** The scenario editor DLC's Steam store page: what unlocks playing these. */
-export const SCENARIO_DLC_URL = "https://store.steampowered.com/app/5037540/";
+// TeamStats.Pro: no Steam links (OpenFront asked, 2026-12-18)
+export const SCENARIO_DLC_URL = "";
 
 /** How many a page loads (the API takes up to 50). */
 const PAGE_SIZE = 24;

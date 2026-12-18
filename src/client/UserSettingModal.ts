@@ -863,10 +863,8 @@ export class UserSettingModal extends BaseModal {
                 label: translateText("user_setting.tab_keybinds"),
               },
             ]),
-        {
-          key: "crowd_control",
-          label: translateText("user_setting.tab_crowd_control"),
-        },
+        // TeamStats.Pro: no Crowd Control tab, it connects as OpenFront's game pack
+        // (OpenFront asked to drop its branding, 2026-12-18).
       ],
     };
   }

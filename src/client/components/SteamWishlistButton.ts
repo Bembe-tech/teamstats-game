@@ -6,6 +6,9 @@ import { gamePortal } from "../GamePortal";
 import { translateText } from "../Utils";
 import { steamStoreUrl } from "./SteamWishlist";
 
+// TeamStats.Pro: Steam promos are off for good (OpenFront asked, 2026-12-18).
+const TSP_NO_STEAM: boolean = true;
+
 /**
  * Wide, short promo strip linking to the Steam store page, for slots too short
  * to host the store widget iframe — Steam's widget card is pinned to a fixed
@@ -28,6 +31,8 @@ export class SteamWishlistButton extends LitElement {
   }
 
   render() {
+    // TeamStats.Pro: no Steam links (OpenFront asked, 2026-12-18)
+    if (TSP_NO_STEAM) return nothing;
     if (isDesktopShell() || gamePortal.name() === "poki") return nothing;
 
     return html`

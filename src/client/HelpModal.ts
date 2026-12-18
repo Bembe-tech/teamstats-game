@@ -1,5 +1,5 @@
 import { assetUrl } from "@openfront/shared/AssetUrls";
-import { html } from "lit";
+import { html, nothing } from "lit";
 import { customElement, query, state } from "lit/decorators.js";
 import {
   DESKTOP_TUTORIAL_VIDEO_URL,
@@ -149,7 +149,9 @@ export class HelpModal extends BaseModal {
             </button>
           </section>
 
-          <!-- Video Tutorial Section -->
+          ${
+            TUTORIAL_VIDEO_URL
+              ? html`          <!-- Video Tutorial Section -->
           <div class="flex items-center gap-3 mb-3">
             <div class="text-blue-400">
               <svg
@@ -203,7 +205,9 @@ export class HelpModal extends BaseModal {
                     ></iframe>`
               }
             </div>
-          </section>
+          </section>`
+              : nothing
+          }
 
           <!-- Troubleshooting Section -->
           <div class="flex items-center gap-3 mb-3">
@@ -1362,7 +1366,7 @@ export class HelpModal extends BaseModal {
     this.keybinds = this.getKeybinds();
     // Restore the video src when modal opens
     if (this.videoIframe) {
-      this.videoIframe.src = TUTORIAL_VIDEO_URL;
+      if (TUTORIAL_VIDEO_URL) this.videoIframe.src = TUTORIAL_VIDEO_URL;
     }
   }
 

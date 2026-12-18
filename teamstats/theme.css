@@ -328,6 +328,17 @@ html {
   background-clip: text;
   color: transparent;
 }
+/* Unofficial notice (OpenFront asked for it, 2026-12-18) */
+.ts-unofficial-note {
+  margin: 10px auto 0;
+  color: var(--ts-muted);
+  font-size: 12px;
+  opacity: 0.85;
+}
+.ts-unofficial {
+  margin-top: 2px;
+  opacity: 0.8;
+}
 .ts-sub {
   margin: 12px 0 0;
   max-width: 620px;

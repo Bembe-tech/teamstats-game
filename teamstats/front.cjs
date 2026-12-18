@@ -678,7 +678,7 @@ input:focus{outline:none;border-color:#57e6ff}button{padding:12px 16px;border:0;
 <h1>TEAMSTATS<b>.PRO</b></h1><p>Paste the invite link (or the lobby code) you got from the host. A link ending in <b>/streamer-mode</b> has no code: ask the host to use <b>Copy invite link</b>.</p>
 <form id="f"><input id="i" placeholder="https://…/game/AbCd1234 or AbCd1234" autofocus><button>Join</button></form><div class="e" id="e"></div>
 ${ticketsOn ? `<a class="host" href="${PLAY_SITE}/play?login=1">Host your own lobby: log in with Discord</a>` : ""}
-<p style="margin:18px 0 0;font-size:12px">© OpenFront and Contributors · <a href="https://github.com/Bembe-tech/teamstats-game" style="color:#6ea8ff">Source code (AGPL-3.0)</a></p></div>
+<p style="margin:18px 0 0;font-size:12px">Unofficial fan project by TeamStats.pro, not affiliated with or endorsed by OpenFront.<br><a href="/terms-of-service.html" style="color:#6ea8ff">Terms</a> · <a href="/privacy-policy.html" style="color:#6ea8ff">Privacy</a> · <a href="https://github.com/Bembe-tech/teamstats-game" style="color:#6ea8ff">Source code (AGPL-3.0)</a> · © OpenFront and Contributors</p></div>
 <script>document.getElementById("f").onsubmit=function(ev){ev.preventDefault();var v=document.getElementById("i").value.trim();
 var m=/(?:game[/])?([A-Za-z0-9]{8,12})(?:[?#/].*)?$/.exec(v);if(!m){document.getElementById("e").textContent="That does not look like a lobby link or code.";return;}
 location.href="/game/"+m[1];};</script></body></html>`;

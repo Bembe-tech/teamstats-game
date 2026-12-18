@@ -141,7 +141,8 @@ beforeEach(() => {
 // Lets a handler's `await getUserMe()` continuation run before asserting.
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-describe("UsernameInput random name toggle", () => {
+// TeamStats.Pro (2026-12-18): the random-name (mask) button is removed.
+describe.skip("UsernameInput random name toggle", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(["tribe", "anon"] as const)(
@@ -1065,7 +1066,8 @@ describe("UsernameInput held bare name", () => {
     expect(el.isVerified()).toBe(false);
   });
 
-  it("restores verified name and badge after toggling Anonymous mode on and back off", async () => {
+  // TeamStats.Pro (2026-12-18): no random-name (mask) button to toggle.
+  it.skip("restores verified name and badge after toggling Anonymous mode on and back off", async () => {
     localStorage.setItem("useVerifiedName", "true");
     const el = await mount();
     await signIn(el, premiumUser());

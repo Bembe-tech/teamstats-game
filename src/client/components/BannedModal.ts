@@ -140,7 +140,7 @@ export class BannedModal extends LitElement {
               ${translateText("ban_notice.appeal_prompt")}
             </p>
             <a
-              href="https://discord.gg/openfront"
+              href="https://discord.gg/pd3MJAkndV"
               target="_blank"
               rel="noopener noreferrer"
               class="flex items-center justify-center gap-2 rounded-xl bg-[#5865F2] px-6 py-2.5 text-sm font-bold uppercase tracking-wider text-white shadow-lg shadow-[#5865F2]/20 transition-all hover:bg-[#4752c4] active:bg-[#3c45a5]"

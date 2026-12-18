@@ -4,6 +4,9 @@ import { isDesktopShell } from "../DesktopShell";
 import { gamePortal } from "../GamePortal";
 import { translateText } from "../Utils";
 
+// TeamStats.Pro: Steam promos are off for good (OpenFront asked, 2026-12-18).
+const TSP_NO_STEAM: boolean = true;
+
 const STEAM_APP_ID = "3560670";
 
 /** Nominal size of Steam's store widget, as published in its embed snippet. */
@@ -108,6 +111,8 @@ export class SteamWishlist extends LitElement {
   // (index.html), and an iframe whose color scheme differs from its
   // document's gets an opaque white backdrop, a white strip under the card.
   render() {
+    // TeamStats.Pro: no Steam links (OpenFront asked, 2026-12-18)
+    if (TSP_NO_STEAM) return nothing;
     // Poki doesn't allow promoting other platforms, and neither app shell
     // shows it: the Steam app has nothing to wishlist, and the Android app
     // must not send the player to another store.

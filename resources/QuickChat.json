@@ -221,10 +221,6 @@
       "requiresPlayer": false
     },
     {
-      "key": "join_discord",
-      "requiresPlayer": false
-    },
-    {
       "key": "alliances_end_together",
       "requiresPlayer": true
     }

@@ -3,6 +3,9 @@ import { customElement } from "lit/decorators.js";
 import { isSteamShell } from "../DesktopShell";
 import { translateText } from "../Utils";
 
+// TeamStats.Pro: Steam promos are off for good (OpenFront asked, 2026-12-18).
+const TSP_NO_STEAM: boolean = true;
+
 /**
  * When Steam Awards nominations close: "until 30 NOV, 10 GMT-8" on
  * store.steampowered.com/steamawards. The banner is gone after this.
@@ -46,6 +49,8 @@ export class SteamAwardsBanner extends LitElement {
   }
 
   render() {
+    // TeamStats.Pro: no Steam links (OpenFront asked, 2026-12-18)
+    if (TSP_NO_STEAM) return nothing;
     if (!showSteamAwardsBanner()) return nothing;
     return html`<a
       data-steam-awards-banner

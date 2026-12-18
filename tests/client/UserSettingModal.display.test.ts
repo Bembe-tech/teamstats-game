@@ -283,7 +283,6 @@ describe("Keybinds tab on touch devices", () => {
       "gameplay",
       "graphics",
       "audio",
-      "crowd_control",
     ]);
   });
 
@@ -298,7 +297,6 @@ describe("Keybinds tab on touch devices", () => {
       "graphics",
       "display",
       "audio",
-      "crowd_control",
     ]);
   });
 });

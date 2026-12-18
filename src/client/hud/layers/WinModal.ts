@@ -1020,7 +1020,7 @@ export class WinModal extends LitElement implements Controller {
           </p>
         </div>
         <a
-          href="https://discord.com/invite/openfront"
+          href="https://discord.gg/pd3MJAkndV"
           target="_blank"
           rel="noopener noreferrer"
           class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-[#5865F2] px-4 text-sm font-bold uppercase tracking-widest text-white no-underline transition-colors hover:bg-[#4752C4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius max-sm:basis-full"

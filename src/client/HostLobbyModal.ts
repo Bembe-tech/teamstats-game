@@ -946,7 +946,7 @@ export class HostLobbyModal extends BaseModal {
             this.troopsAndWorkers,
             "⚒️",
             "Troops and Workers",
-            "The old OpenFront slider is back. Your population is split into troops and workers: troops attack and defend, workers make the gold (there is no flat income). A slider under your troop bar sets the split (start 70% troops). More workers = much more gold but a smaller army, so you can build an economy and switch back to troops before a war (troops come back slowly, about 1% of your cap per second). Nukes kill workers too.",
+            "The old troops/workers slider is back. Your population is split into troops and workers: troops attack and defend, workers make the gold (there is no flat income). A slider under your troop bar sets the split (start 70% troops). More workers = much more gold but a smaller army, so you can build an economy and switch back to troops before a war (troops come back slowly, about 1% of your cap per second). Nukes kill workers too.",
             () => {
               this.troopsAndWorkers = !this.troopsAndWorkers;
               this.putGameConfig();
@@ -967,7 +967,7 @@ export class HostLobbyModal extends BaseModal {
             : card(
                 this.timeWarp,
                 "⏳",
-                "OpenFront 4D",
+                "4D Time Warp",
                 "Time is the fourth dimension. Look back up to 15 s to see how the map changed, and a forecast shows where boats land and how far attacks get in the next 10 s. Twice per game a Time Echo gives back the land you lost in the last 10 s and freezes attacks on you for 5 s (costs 30% of your gold, at least 100K).",
                 () => {
                   this.timeWarp = !this.timeWarp;

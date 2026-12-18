@@ -1,6 +1,6 @@
 import { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import { sanitizeClanTag } from "@openfront/shared/SharedUtil";
-import { html, LitElement } from "lit";
+import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { unsafeSVG } from "lit/directives/unsafe-svg.js";
 import maskIcon from "../../resources/images/MaskIcon.svg?raw";
@@ -47,6 +47,8 @@ import {
   validateClanTag,
   validateUsername,
 } from "./validations/username";
+
+const TSP_NO_RANDOM_NAME: boolean = true;
 
 interface LangSelectorLike {
   currentLang?: string;
@@ -783,6 +785,11 @@ export class UsernameInput extends LitElement {
     for (const type of CLAN_MEMBERSHIP_EVENTS) {
       document.addEventListener(type, this.handleClanMembershipChange);
     }
+    // TeamStats.Pro (Bembe 2026-12-18): the random-name (mask) button is gone, so a
+    // random name left switched on from before is turned off here.
+    if (new UserSettings().anonymizeToggle()) {
+      new UserSettings().setAnonymizeToggle(false);
+    }
     this.anonymizeActive = new UserSettings().anonymizeToggle();
     if (this.anonymizeActive) {
       this.rollAnonymizedName();
@@ -1347,6 +1354,8 @@ export class UsernameInput extends LitElement {
   }
 
   private renderRandomNameButton() {
+    // TeamStats.Pro (Bembe 2026-12-18): no random-name (mask) button.
+    if (TSP_NO_RANDOM_NAME) return nothing;
     return html`
       <button
         type="button"

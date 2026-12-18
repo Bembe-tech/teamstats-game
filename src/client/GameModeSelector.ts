@@ -733,6 +733,10 @@ export class GameModeSelector extends LitElement {
             Create a lobby, pick the map and the rules, send the link. Everyone
             with the link joins your game.
           </p>
+          <p class="ts-unofficial-note">
+            Unofficial fan project. Not affiliated with or endorsed by
+            OpenFront.
+          </p>
         </section>
         <div class="ts-actions">
           ${!/(?:^|; )tsp_host_ui=1/.test(document.cookie) &&
@@ -771,7 +775,7 @@ export class GameModeSelector extends LitElement {
           <span class="ts-chip">Fog of War</span>
           <span class="ts-chip">King of the Hill</span>
           <span class="ts-chip">King of the Hill 2</span>
-          <span class="ts-chip">OpenFront 4D</span>
+          <span class="ts-chip">4D Time Warp</span>
           <span class="ts-chip">Select Silo mode</span>
           <span class="ts-chip">Airports and Planes</span>
           <span class="ts-chip">Self Economy</span>

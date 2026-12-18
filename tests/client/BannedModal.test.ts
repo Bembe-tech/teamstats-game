@@ -141,7 +141,7 @@ describe("banned-modal", () => {
     expect(source).toContain('"banned-modal",');
   });
 
-  it("links the appeal to the OpenFront Discord in a new tab", async () => {
+  it("links the appeal to the TeamStats.pro Discord in a new tab", async () => {
     fireUserMe({
       ban: { category: "other", reason: null, expiresAt: null },
       user: {},
@@ -149,7 +149,7 @@ describe("banned-modal", () => {
     });
     await el.updateComplete;
     const link = el.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("https://discord.gg/openfront");
+    expect(link?.getAttribute("href")).toBe("https://discord.gg/pd3MJAkndV");
     expect(link?.getAttribute("target")).toBe("_blank");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link?.textContent).toContain("ban_notice.contact_discord");

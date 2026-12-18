@@ -456,6 +456,12 @@ export default defineConfig(({ mode }) => {
         "tests/client/GameModeSelectorLock.test.ts",
         "tests/client/HostLobbyModalPlayerLimit.test.ts",
         "tests/client/HostLobbyModalWinThreshold.test.ts",
+        // Steam promos, OpenFront news/tournament items and the Steam DLC link
+        // were removed (OpenFront asked, 2026-12-18).
+        "tests/client/components/SteamAwardsBanner.test.ts",
+        "tests/client/components/SteamWishlist.test.ts",
+        "tests/client/components/NewsBox.test.ts",
+        "tests/client/scenario/ScenarioBrowserModal.test.ts",
       ],
       // Starting jsdom costs every file ~0.5s, more than many of them spend
       // running tests, so only the client tests get it. A test elsewhere that

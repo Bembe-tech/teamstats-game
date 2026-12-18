@@ -33,7 +33,9 @@ export {
   translationTemplates,
 } from "./Translate";
 
-export const TUTORIAL_VIDEO_URL = "https://www.youtube.com/embed/7J5zwb_s_Cg";
+// TeamStats.Pro: no OpenFront YouTube tutorial (OpenFront asked to drop its branding, 2026-12-18);
+// empty = the help window has no video section.
+export const TUTORIAL_VIDEO_URL: string = "";
 
 // The desktop shell cannot embed YouTube inside Electron, so it bundles the
 // same tutorial and serves it under a reserved prefix of its app:// scheme

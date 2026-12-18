@@ -106,7 +106,7 @@ export class TimeWarpPanel extends LitElement implements Controller {
     return html`
       <div class=${box}>
         <div class="flex items-center justify-between">
-          <span class="font-bold tracking-wide">⏳ OpenFront 4D</span>
+          <span class="font-bold tracking-wide">⏳ 4D Time Warp</span>
           <button
             class="text-gray-400 hover:text-white px-1"
             title=${translateText("time_warp.hide")}
