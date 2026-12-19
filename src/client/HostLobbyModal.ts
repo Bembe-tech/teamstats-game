@@ -39,6 +39,7 @@ import {
   IMPROVED_TEAMS_MAPS,
   isImprovedTeamsMap,
 } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { createLobby, getUserMe, queueLobby, setLobbyListed } from "./Api";
 import "./components/baseComponents/Modal";
 import { BaseModal } from "./components/BaseModal";
@@ -175,6 +176,7 @@ export class HostLobbyModal extends BaseModal {
   @state() private homeEconomy: boolean = false;
   @state() private troopsAndWorkers: boolean = false;
   @state() private bossMode: boolean = false;
+  @state() private testLimit: boolean = false;
   @state() private zilkaMode: boolean = false;
   // Commanders & Buffs: start points the players picked (server's copy)
   @state() private zilkaSpawnSlots: { clientID: string; slot: number }[] = [];
@@ -925,6 +927,21 @@ export class HostLobbyModal extends BaseModal {
             },
           )}
           ${card(
+            this.testLimit,
+            "📈",
+            "TeamStats Test Limit",
+            "A stress test of the game (private lobbies only, best played alone): always the huge World 10000 map (no other map can be picked) with 1000 AI nations (change the number in Options). The game cuts corners to stay smooth: nations think half as often and plan no MIRVs, surrounded land is checked every 10 s and names move every 10 s. Turning it on switches the map.",
+            () => {
+              this.testLimit = !this.testLimit;
+              if (this.testLimit) {
+                this.compactMap = false;
+                void this.switchToTestLimitMap();
+                return;
+              }
+              this.putGameConfig();
+            },
+          )}
+          ${card(
             this.bossMode,
             "👹",
             "Boss Mode",
@@ -1449,6 +1466,10 @@ export class HostLobbyModal extends BaseModal {
                   selected: this.selectedMap,
                   useRandom: this.useRandomMap,
                   randomMapDivider: true,
+                  onlyMaps: this.testLimit ? [TEST_LIMIT.map] : undefined,
+                  onlyMapsTitle: "TeamStats Test Limit",
+                  onlyMapsHint:
+                    "This stress test is played only on World 10000. Turn the mode off to pick another map.",
                 },
                 difficulty: {
                   selected: this.selectedDifficulty,
@@ -1960,6 +1981,7 @@ export class HostLobbyModal extends BaseModal {
     this.homeEconomy = false;
     this.troopsAndWorkers = false;
     this.bossMode = false;
+    this.testLimit = false;
     this.zilkaMode = false;
     this.strongNations = false;
     this.improvedTeams = false;
@@ -2212,6 +2234,7 @@ export class HostLobbyModal extends BaseModal {
   }
 
   private async handleSelectRandomMap() {
+    if (this.testLimit) return this.switchToTestLimitMap();
     this.clearCustomMap();
     const pick = this.customMapPicks;
     this.useRandomMap = true;
@@ -2226,7 +2249,20 @@ export class HostLobbyModal extends BaseModal {
     void this.handleSelectRandomMap();
   };
 
+  /** TeamStats Test Limit: World 10000 with 1000 nations. */
+  private async switchToTestLimitMap() {
+    this.clearCustomMap();
+    const pick = this.customMapPicks;
+    this.selectedMap = TEST_LIMIT.map;
+    this.useRandomMap = false;
+    await this.loadNationCount();
+    this.nations = TEST_LIMIT.defaultNations;
+    void this.putGameConfig(pick);
+  }
+
   private async handleMapSelection(value: GameMapType) {
+    // TeamStats Test Limit is played only on World 10000
+    if (this.testLimit) value = TEST_LIMIT.map;
     this.clearCustomMap();
     const pick = this.customMapPicks;
     this.selectedMap = value;
@@ -2925,6 +2961,7 @@ export class HostLobbyModal extends BaseModal {
       homeEconomy: this.homeEconomy ? true : null,
       troopsAndWorkers: this.troopsAndWorkers ? true : null,
       bossMode: this.bossMode ? true : null,
+      testLimit: this.testLimit ? true : null,
       zilkaMode: this.zilkaMode ? true : null,
       strongNations: this.strongNations ? true : null,
       improvedTeams: this.improvedTeams ? true : null,

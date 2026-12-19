@@ -5,6 +5,7 @@ import {
   HumansVsNations,
 } from "@openfront/engine-api/game/GameTypes";
 import { GameConfig } from "@openfront/engine-api/Schemas";
+import { TEST_LIMIT } from "./TestLimitMode";
 
 // Which nations a game gets: the rules createNationsForGame (engine
 // NationCreation.ts) follows, here so code outside the simulation can count
@@ -40,6 +41,11 @@ export function nationPickForGame(
   }
   if (typeof config.nations === "number") {
     return { kind: "random", count: config.nations };
+  }
+  // TeamStats Test Limit (single player / private lobby): 1000 nations
+  // unless the host set a number
+  if (config.testLimit === true && config.gameType !== GameType.Public) {
+    return { kind: "random", count: TEST_LIMIT.defaultNations };
   }
   // TeamStats.Pro Humans vs Strong Nations: as many nations as humans unless
   // the host set a number (single player keeps the map's nations)

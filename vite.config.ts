@@ -462,6 +462,10 @@ export default defineConfig(({ mode }) => {
         "tests/client/components/SteamWishlist.test.ts",
         "tests/client/components/NewsBox.test.ts",
         "tests/client/scenario/ScenarioBrowserModal.test.ts",
+        // Steam lobby hand-off and Google/Apple/Steam sign-in were removed;
+        // the account page signs in with Discord only (2026-12-18).
+        "tests/client/SteamHandoff.test.ts",
+        "tests/client/AccountModal.rendering.test.ts",
       ],
       // Starting jsdom costs every file ~0.5s, more than many of them spend
       // running tests, so only the client tests get it. A test elsewhere that

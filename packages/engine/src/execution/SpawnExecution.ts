@@ -2,6 +2,7 @@ import { MessageType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { bossSpawnRadius } from "@openfront/engine-lib/game/BossMode";
 import {
+  GameMode,
   GameType,
   PlayerInfo,
   PlayerType,
@@ -39,6 +40,9 @@ export class SpawnExecution implements Execution {
   private queuedDuringSpawnPhase = false;
   private static readonly MAX_SPAWN_TRIES = 1_000;
   private static readonly RELAX_MIN_DIST_AT = 750;
+  // Past this share of the land, the players' safe zones crowd each other and
+  // would move ordinary picks around, so the game runs without them.
+  private static readonly MAX_ZONE_LAND_PERCENT = 15;
 
   constructor(
     gameID: GameID,
@@ -205,6 +209,7 @@ export class SpawnExecution implements Execution {
   private getSpawn(center?: TileRef): Spawn | undefined {
     const bossRadius = this.bossRadius();
     if (center !== undefined) {
+      if (this.fromIntent) center = this.outsideSafeZones(center);
       const tiles =
         bossRadius > 0
           ? getSpawnTiles(this.mg, center, false, bossRadius)
@@ -308,6 +313,68 @@ export class SpawnExecution implements Execution {
     if (this.playerInfo.playerType === PlayerType.Bot) return false;
     if (inThroneZone(this.mg, center)) return true;
     return tiles.some((t) => inThroneZone(this.mg, t));
+  }
+
+  // Humans hold a safe zone around their spawn in FFA: a pick inside someone
+  // else's moves to the nearest tile outside every zone. Without it, a player
+  // can wait for the last moment of the spawn phase and land on a neighbour who
+  // has no time left to move. Whoever picked first keeps their tile.
+  //
+  // The pick stands as clicked where zones would do more harm than good: in a
+  // crowded game, or when the landmass has no room left nearby (small islands).
+  private outsideSafeZones(pick: TileRef): TileRef {
+    const mg = this.mg;
+    if (mg.config().gameConfig().gameMode !== GameMode.FFA) return pick;
+
+    const zone = mg.config().minDistanceBetweenPlayers();
+    // Far enough to step out of one zone and past a neighbouring one.
+    const reach = 2 * zone;
+    let humans = 0;
+    const nearby: TileRef[] = [];
+    for (const player of mg.allPlayers()) {
+      if (player.type() !== PlayerType.Human) continue;
+      humans++;
+      const spawn = player.spawnTile();
+      if (spawn === undefined || player.id() === this.playerInfo.id) continue;
+      if (mg.manhattanDist(spawn, pick) < reach + zone) nearby.push(spawn);
+    }
+    const isClear = (tile: TileRef) =>
+      nearby.every((spawn) => mg.manhattanDist(spawn, tile) >= zone);
+    if (isClear(pick)) return pick;
+
+    const zonesArea = humans * 2 * zone * zone;
+    if (
+      zonesArea * 100 >
+      mg.numLandTiles() * SpawnExecution.MAX_ZONE_LAND_PERCENT
+    ) {
+      return pick;
+    }
+
+    // Walks the land only, so a moved spawn never crosses water. A pick on
+    // water or impassable land still spawns on the free tiles around it, so
+    // the walk starts from one of those.
+    const start =
+      mg.isLand(pick) && !mg.isImpassable(pick)
+        ? pick
+        : getSpawnTiles(mg, pick, false)[0];
+    if (start === undefined) return pick;
+    const landmass = mg.bfs(
+      start,
+      (_, tile) =>
+        mg.isLand(tile) &&
+        !mg.isImpassable(tile) &&
+        mg.manhattanDist(pick, tile) <= reach,
+    );
+    let best = pick;
+    let bestDist = Infinity;
+    for (const tile of landmass) {
+      const dist = mg.manhattanDist(pick, tile);
+      if (dist > bestDist || (dist === bestDist && tile > best)) continue;
+      if (mg.hasOwner(tile) || !isClear(tile)) continue;
+      best = tile;
+      bestDist = dist;
+    }
+    return best;
   }
 
   private randTile(area?: SpawnArea): TileRef {

@@ -29,6 +29,10 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { UniversalPathFinding } from "../../pathfinding/PathFinder";
+import {
+  planLaunches,
+  siloLastDeparture,
+} from "@openfront/engine-lib/game/SiloLaunch";
 import { NukeExecution } from "../NukeExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
 import { closestTwoTiles } from "../Util";
@@ -40,15 +44,18 @@ import {
 } from "./NationMIRVBehavior";
 import {
   blastHitsFriendly,
-  circleTiles,
+  everyCircleTile,
   enemyLandBlastCoverage,
   findEnemySamsCoveringTile,
   IncomingNuke,
   incomingNukes,
   isNukeAlreadyLandingNear,
+  isCoveredByEnemySam,
   isTrajectoryInterceptableBySam,
   NukeType,
   planSamSalvo,
+  samReach,
+  samsNear,
   sparesLandOf,
   siloToUpgradeForSalvo,
 } from "./NationNukePlanning";
@@ -203,6 +210,8 @@ export class NationNukeBehavior {
     const config = this.game.config();
     if (
       silos.length === 0 ||
+      // No bomb can launch yet
+      this.game.isSpawnImmunityActive() ||
       config.isUnitDisabled(UnitType.MissileSilo) ||
       (config.isUnitDisabled(UnitType.AtomBomb) &&
         config.isUnitDisabled(UnitType.HydrogenBomb))
@@ -211,7 +220,9 @@ export class NationNukeBehavior {
     }
 
     const saving = this.isSavingForMirv();
-    const incoming = incomingNukes(this.game);
+    // Only looked up once needed: most rounds end before that
+    let found: IncomingNuke[] | null = null;
+    const incoming = () => (found ??= incomingNukes(this.game));
     const targets = this.nukeTargetsToTry(incoming);
     // The runaway leader, and while saving up for a MIRV a player close to winning, come next,
     // for when our first pick is held back or offers no spot
@@ -248,7 +259,7 @@ export class NationNukeBehavior {
       const types = target === leader ? leaderNukeTypes : nukeTypes;
       if (types.length === 0) continue;
       if (!held) salvoTarget ??= target;
-      const launched = this.tryNuke(target, types, silos, incoming);
+      const launched = this.tryNuke(target, types, silos, incoming());
       if (launched !== null) {
         if (target === leader) {
           this.nukeFund?.spendNukeFund(this.cost(launched));
@@ -262,7 +273,7 @@ export class NationNukeBehavior {
     ) {
       this.maybeDestroyEnemySam(
         salvoTarget,
-        incoming,
+        incoming(),
         budget(salvoTarget),
         salvoTarget === leader,
       );
@@ -361,16 +372,34 @@ export class NationNukeBehavior {
     const difficulty = this.game.config().gameConfig().difficulty;
     const range = this.game.config().nukeMagnitudes(nukeType).outer;
     const scored: { tile: TileRef; score: number }[] = [];
+    // On Hard & Impossible, avoid trajectories that can be intercepted by enemy SAMs
+    const avoidsSams =
+      difficulty === Difficulty.Hard || difficulty === Difficulty.Impossible;
+    // Only the owner decides, and neighboring rim tiles mostly share it
+    let validOwner: number | null = null;
+    const isValid = (t: TileRef) => {
+      const owner = this.game.ownerID(t);
+      if (owner === validOwner) return true;
+      if (!this.isValidNukeTile(t, nukeTarget)) return false;
+      validOwner = owner;
+      return true;
+    };
 
-    outer: for (const tile of candidates) {
+    for (const tile of candidates) {
+      // Most spots fail here, long before the costlier checks below
+      if (
+        avoidsSams &&
+        isCoveredByEnemySam(this.game, this.player, tile, nukeType)
+      ) {
+        continue;
+      }
       // Cheap pre-filter on the blast's rim, blastHitsFriendly checks the whole blast of the winner
-      const rim = circleTiles(this.game, tile, range)
+      if (
+        !everyCircleTile(this.game, tile, range, isValid) ||
         // Add radius / 2 in case there is a piece of unwanted territory inside the outer radius that we miss.
-        .concat(circleTiles(this.game, tile, Math.floor(range / 2)));
-      for (const t of rim) {
-        if (!this.isValidNukeTile(t, nukeTarget)) {
-          continue outer;
-        }
+        !everyCircleTile(this.game, tile, Math.floor(range / 2), isValid)
+      ) {
+        continue;
       }
       const spawnTile = this.player.canBuild(nukeType, tile);
       if (spawnTile === false) continue;
@@ -390,11 +419,15 @@ export class NationNukeBehavior {
         if (coverage < MIN_BLAST_COVERAGE[nukeType]) continue;
       }
 
-      // On Hard & Impossible, avoid trajectories that can be intercepted by enemy SAMs
       if (
-        (difficulty === Difficulty.Hard ||
-          difficulty === Difficulty.Impossible) &&
-        isTrajectoryInterceptableBySam(this.game, this.player, spawnTile, tile)
+        avoidsSams &&
+        isTrajectoryInterceptableBySam(
+          this.game,
+          this.player,
+          spawnTile,
+          tile,
+          nukeType,
+        )
       ) {
         continue;
       }
@@ -438,12 +471,12 @@ export class NationNukeBehavior {
   }
 
   /** In FFA our top pick; in Teams a few picks, players already bombarded heavily last. */
-  private nukeTargetsToTry(incoming: IncomingNuke[]): Player[] {
+  private nukeTargetsToTry(incoming: () => IncomingNuke[]): Player[] {
     if (this.game.config().gameConfig().gameMode !== GameMode.Team) {
       const target = this.findBestNukeTarget();
       return target === null ? [] : [target];
     }
-    const loads = incomingNukeLoads(this.game, incoming);
+    const loads = incomingNukeLoads(this.game, incoming());
     const fresh: Player[] = [];
     const bombarded: Player[] = [];
     for (const target of this.nukeTargets()) {
@@ -992,8 +1025,8 @@ export class NationNukeBehavior {
     return (
       this.forgetsNukePrices() &&
       !this.paysRealNukePrice() &&
-      isMirvWorthSavingFor(this.game, this.player) &&
-      isSaveUpWithinReach(this.game, this.player, this.mirvSaveUpTarget())
+      isSaveUpWithinReach(this.game, this.player, this.mirvSaveUpTarget()) &&
+      isMirvWorthSavingFor(this.game, this.player)
     );
   }
 
@@ -1115,22 +1148,16 @@ export class NationNukeBehavior {
       const hydroMagnitude = this.game
         .config()
         .nukeMagnitudes(UnitType.HydrogenBomb);
-      const nearbySams = this.game.nearbyUnits(
-        tile,
-        hydroMagnitude.outer,
-        UnitType.SAMLauncher,
-      );
+      const nearbySams = samsNear(this.game, tile, hydroMagnitude.outer);
 
       for (const sam of nearbySams) {
         const samLevel = sam.unit.level();
         if (samLevel >= 5) continue; // Can't outrange level 5+ SAMs
 
-        const samRange = this.game.config().samRange(samLevel);
-        const distToSam = Math.sqrt(
-          this.game.euclideanDistSquared(tile, sam.unit.tile()),
-        );
+        const samRange = samReach(this.game, sam.unit, nukeType);
+        const distToSam = Math.sqrt(sam.distSquared);
 
-        // Check if we can outrange this SAM
+        // Check if we can outrange this SAM, even once its owner upgrades it
         if (distToSam > samRange) {
           // Add significant value for destroying a SAM that we can outrange
           tileValue += 100_000 * samLevel;
@@ -1323,11 +1350,13 @@ export class NationNukeBehavior {
     );
     let best: TileRef | null = null;
     let bestValue = 0;
-    outer: for (const tile of tiles) {
-      for (const t of circleTiles(this.game, tile, range).concat(
-        circleTiles(this.game, tile, Math.floor(range / 2)),
-      )) {
-        if (!this.isValidNukeTile(t, target)) continue outer;
+    for (const tile of tiles) {
+      const isValid = (t: TileRef) => this.isValidNukeTile(t, target);
+      if (
+        !everyCircleTile(this.game, tile, range, isValid) ||
+        !everyCircleTile(this.game, tile, Math.floor(range / 2), isValid)
+      ) {
+        continue;
       }
       if (this.player.canBuild(UnitType.HydrogenBomb, tile) === false) continue;
       const v = this.nukeTileScore(
@@ -1361,41 +1390,51 @@ export class NationNukeBehavior {
       this.cost(UnitType.HydrogenBomb);
     if (this.player.gold() < gold) return false;
 
-    // Launch slots in the order NukeExecution picks silos (nearest first);
-    // every one we need must fly a path that only the covering SAMs see
+    // Launch slots in the order the engine picks silos (SiloLaunch: the silo
+    // where each bomb lands soonest); every one we need must fly a path that
+    // only the covering SAMs see
     const coveringIds = new Set(covering.map((s) => s.id()));
     const speed = this.game.config().nukeSpeed(UnitType.AtomBomb);
+    const launches = planLaunches(
+      this.game,
+      silos.map((silo) => ({
+        silo,
+        tile: silo.tile(),
+        lastDeparture: siloLastDeparture(silo.missileTimerQueue()),
+        tubes: Math.max(0, silo.level() - silo.missileTimerQueue().length),
+      })),
+      tile,
+      this.game.ticks() + 1,
+      speed,
+    ).slice(0, shots + 1);
+    const flight = new Map<Unit, number>();
     const slots: number[] = [];
-    const sorted = silos
-      .slice()
-      .sort(
-        (a, b) =>
-          this.game.manhattanDist(a.tile(), tile) -
-          this.game.manhattanDist(b.tile(), tile),
-      );
-    for (const silo of sorted) {
-      const free = silo.level() - silo.missileTimerQueue().length;
-      if (free <= 0) continue;
-      if (
-        isTrajectoryInterceptableBySam(
-          this.game,
-          this.player,
-          silo.tile(),
-          tile,
-          coveringIds,
-        )
-      ) {
-        return false;
+    for (const { silo } of launches) {
+      let length = flight.get(silo);
+      if (length === undefined) {
+        if (
+          isTrajectoryInterceptableBySam(
+            this.game,
+            this.player,
+            silo.tile(),
+            tile,
+            UnitType.AtomBomb,
+            coveringIds,
+          )
+        ) {
+          return false;
+        }
+        const path =
+          UniversalPathFinding.Parabola(this.game, {
+            increment: speed,
+            distanceBasedHeight: true,
+            directionUp: true,
+          }).findPath(silo.tile(), tile) ?? [];
+        if (path.length === 0) return false;
+        length = path.length;
+        flight.set(silo, length);
       }
-      const path =
-        UniversalPathFinding.Parabola(this.game, {
-          increment: speed,
-          distanceBasedHeight: true,
-          directionUp: true,
-        }).findPath(silo.tile(), tile) ?? [];
-      if (path.length === 0) return false;
-      for (let i = 0; i < free; i++) slots.push(path.length);
-      if (slots.length >= shots + 1) break;
+      slots.push(length);
     }
     if (slots.length < shots + 1) return false;
     const spread = shots + 2;

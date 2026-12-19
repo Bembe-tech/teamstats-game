@@ -374,7 +374,7 @@ describe("Commanders & Buffs (Zilka)", () => {
     b.addGold(10_000_000n);
     // (buildUnit doesn't check the terrain: any tile works for the price test)
     const water = a.spawnTile()!;
-    const ship = a.buildUnit(UnitType.Warship, water, {});
+    const ship = a.buildUnit(UnitType.Warship, water, { patrolTile: water });
     expect(ship.level()).toBe(1);
     expect(a.canUpgradeUnit(ship)).toBe(true);
     const gold = a.gold();
@@ -383,7 +383,9 @@ describe("Commanders & Buffs (Zilka)", () => {
     a.upgradeUnit(ship);
     expect(ship.level()).toBe(COMMANDERS.pirate.samShipLevel);
     expect(a.gold()).toBeLessThanOrEqual(gold - price * 2n);
-    const shipB = b.buildUnit(UnitType.Warship, b.spawnTile()!, {});
+    const shipB = b.buildUnit(UnitType.Warship, b.spawnTile()!, {
+      patrolTile: b.spawnTile()!,
+    });
     expect(b.canUpgradeUnit(shipB)).toBe(false);
   });
 

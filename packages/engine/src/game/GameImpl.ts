@@ -777,6 +777,8 @@ export class GameImpl implements Game {
 
     this.removeInactiveExecutions();
 
+    // TeamStats Test Limit: nations send their screen update every other tick
+    const halfNationUpdates = this._config.testLimit();
     for (const player of this._playersBySmallID) {
       // Sampled before toUpdate so the reading is of the tick that just ran.
       // Dead and unspawned players are skipped: an eliminated player's fall
@@ -788,6 +790,13 @@ export class GameImpl implements Game {
           player.troops(),
           player.alliances().length,
         );
+      }
+      if (
+        halfNationUpdates &&
+        player.type() === PlayerType.Nation &&
+        ((player.smallID() + this._ticks) & 1) === 1
+      ) {
+        continue;
       }
       const update = player.toUpdate(
         this.playerStatsQuads,

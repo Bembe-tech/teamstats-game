@@ -22,6 +22,11 @@ import {
   listNukeBreakAlliance,
 } from "@openfront/engine-lib/execution/NukeAlliance";
 import {
+  LaunchCandidate,
+  pickLaunchSilo,
+  siloLastDeparture,
+} from "@openfront/engine-lib/game/SiloLaunch";
+import {
   COMMANDERS,
   Commander,
   zilkaNukeSizePercent,
@@ -189,28 +194,35 @@ function isGhostDataEqual(
   );
 }
 
+// The silo the engine will launch from (PlayerImpl.nukeSpawn).
 function findBestSilo(
   myPlayer: NonNullable<ReturnType<GameView["myPlayer"]>>,
   game: GameView,
-  dstX: number,
-  dstY: number,
+  target: TileRef,
+  nukeType: UnitType,
 ) {
   const silos = myPlayer.units(UnitType.MissileSilo);
-  let bestSilo: (typeof silos)[number] | null = null;
-  let minDistance = Infinity;
+  const candidates: (LaunchCandidate & { silo: (typeof silos)[number] })[] = [];
   for (let i = 0; i < silos.length; i++) {
     const u = silos[i];
     if (!u.isActive() || u.isInCooldown() || u.isUnderConstruction()) {
       continue;
     }
-    const dist =
-      Math.abs(game.x(u.tile()) - dstX) + Math.abs(game.y(u.tile()) - dstY);
-    if (dist < minDistance) {
-      minDistance = dist;
-      bestSilo = u;
-    }
+    candidates.push({
+      silo: u,
+      tile: u.tile(),
+      lastDeparture: siloLastDeparture(u.missileTimerQueue()),
+    });
   }
-  return bestSilo;
+  return (
+    pickLaunchSilo(
+      game,
+      candidates,
+      target,
+      game.ticks(),
+      game.config().nukeSpeed(nukeType),
+    )?.silo ?? null
+  );
 }
 
 function samThreatens(
@@ -334,9 +346,6 @@ export class BuildPreviewController implements Controller {
   private renderedWarningTileRef: TileRef | undefined = undefined;
   private renderedWarningScreenPos: { x: number; y: number } | null = null;
   private renderedWarningUnitType: PlayerBuildableUnitType | null = null;
-  private renderedMirvTileRef: TileRef | undefined = undefined;
-  private renderedMirvScreenPos: { x: number; y: number } | null = null;
-  private renderedMirvWasLoyalAlly = false;
 
   constructor(
     private game: GameView,
@@ -405,9 +414,6 @@ export class BuildPreviewController implements Controller {
     this.renderedWarningTileRef = undefined;
     this.renderedWarningScreenPos = null;
     this.renderedWarningUnitType = null;
-    this.renderedMirvTileRef = undefined;
-    this.renderedMirvScreenPos = null;
-    this.renderedMirvWasLoyalAlly = false;
   }
 
   private resetCursorCaches(): void {
@@ -422,8 +428,12 @@ export class BuildPreviewController implements Controller {
 
   private isNukeWithRangeWarning(
     unitType: string | null | undefined,
-  ): unitType is UnitType.AtomBomb | UnitType.HydrogenBomb {
-    return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
+  ): unitType is UnitType.AtomBomb | UnitType.HydrogenBomb | UnitType.MIRV {
+    return (
+      unitType === UnitType.AtomBomb ||
+      unitType === UnitType.HydrogenBomb ||
+      unitType === UnitType.MIRV
+    );
   }
 
   private isLoyalAllyTile(tileRef: TileRef | undefined): boolean {
@@ -499,7 +509,7 @@ export class BuildPreviewController implements Controller {
     ghost: GhostPreviewData | null,
     tileRef: TileRef | undefined,
   ): void {
-    if (ghost === null) {
+    if (ghost === null || !this.isNukeWithRangeWarning(ghost.ghostType)) {
       this.resetRenderedWarningState();
       return;
     }
@@ -507,27 +517,10 @@ export class BuildPreviewController implements Controller {
       this.touchPlacementMode && this.touchPreviewTile !== null
         ? this.touchPreviewScreenPosition()
         : { x: this.mousePos.x, y: this.mousePos.y };
-    if (this.isNukeWithRangeWarning(ghost.ghostType)) {
-      this.renderedWarning = ghost.rangeWarning;
-      this.renderedWarningTileRef = tileRef;
-      this.renderedWarningScreenPos = screenPos;
-      this.renderedWarningUnitType = ghost.ghostType;
-      this.renderedMirvTileRef = undefined;
-      this.renderedMirvScreenPos = null;
-      this.renderedMirvWasLoyalAlly = false;
-      return;
-    }
-    if (ghost.ghostType === UnitType.MIRV) {
-      this.renderedWarning = "none";
-      this.renderedWarningTileRef = undefined;
-      this.renderedWarningScreenPos = null;
-      this.renderedWarningUnitType = null;
-      this.renderedMirvTileRef = tileRef;
-      this.renderedMirvScreenPos = screenPos;
-      this.renderedMirvWasLoyalAlly = this.isLoyalAllyTile(tileRef);
-      return;
-    }
-    this.resetRenderedWarningState();
+    this.renderedWarning = ghost.rangeWarning;
+    this.renderedWarningTileRef = tileRef;
+    this.renderedWarningScreenPos = screenPos;
+    this.renderedWarningUnitType = ghost.ghostType;
   }
 
   private cursorLoop(): void {
@@ -720,10 +713,11 @@ export class BuildPreviewController implements Controller {
     if (tileRef === undefined || !this.ghostUnit) return "none";
     const myPlayer = this.game.myPlayer();
     const nukeType = this.ghostUnit.buildableUnit.type;
-    if (
-      !myPlayer ||
-      (nukeType !== UnitType.AtomBomb && nukeType !== UnitType.HydrogenBomb)
-    ) {
+    if (!myPlayer) return "none";
+    if (nukeType === UnitType.MIRV) {
+      return this.isLoyalAllyTile(tileRef) ? "traitor" : "none";
+    }
+    if (nukeType !== UnitType.AtomBomb && nukeType !== UnitType.HydrogenBomb) {
       return "none";
     }
     // Nuking any ally breaks the alliance, but only betraying a connected,
@@ -1013,8 +1007,8 @@ export class BuildPreviewController implements Controller {
       findBestSilo(
         myPlayer,
         this.game,
-        this.game.x(tileRef!),
-        this.game.y(tileRef!),
+        tileRef!,
+        this.ghostUnit!.buildableUnit.type,
       );
     if (!bestSilo) {
       this.clearNukeTrajectory();
@@ -1445,7 +1439,7 @@ export class BuildPreviewController implements Controller {
     clickX: number,
     clickY: number,
   ): boolean | undefined {
-    if (unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb) {
+    if (this.isNukeWithRangeWarning(unitType)) {
       if (
         this.lastGhostData === null ||
         this.renderedWarning !== "traitor" ||
@@ -1461,16 +1455,6 @@ export class BuildPreviewController implements Controller {
           this.renderedWarningScreenPos,
         ) &&
           this.checkRangeWarning(targetTile) === "traitor")
-      );
-    }
-    if (unitType === UnitType.MIRV) {
-      if (this.lastGhostData === null || !this.renderedMirvWasLoyalAlly) {
-        return false;
-      }
-      return (
-        targetTile === this.renderedMirvTileRef ||
-        (this.isWithinClickJitter(clickX, clickY, this.renderedMirvScreenPos) &&
-          this.isLoyalAllyTile(targetTile))
       );
     }
     return undefined;

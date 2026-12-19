@@ -1,4 +1,5 @@
 import { MAX_NATIONS, MAX_TRIBES } from "@openfront/engine-api/Schemas";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import {
   CustomGameMap,
   Difficulty,
@@ -187,6 +188,7 @@ const DEFAULT_OPTIONS = {
   homeEconomy: false,
   troopsAndWorkers: false,
   bossMode: false,
+  testLimit: false,
   zilkaMode: false,
   strongNations: false,
   improvedTeams: false,
@@ -292,6 +294,7 @@ export class SinglePlayerModal extends BaseModal {
   @state() private homeEconomy: boolean = DEFAULT_OPTIONS.homeEconomy;
   @state() private troopsAndWorkers: boolean = DEFAULT_OPTIONS.troopsAndWorkers;
   @state() private bossMode: boolean = DEFAULT_OPTIONS.bossMode;
+  @state() private testLimit: boolean = DEFAULT_OPTIONS.testLimit;
   @state() private zilkaMode: boolean = DEFAULT_OPTIONS.zilkaMode;
   @state() private strongNations: boolean = DEFAULT_OPTIONS.strongNations;
   @state() private improvedTeams: boolean = DEFAULT_OPTIONS.improvedTeams;
@@ -545,7 +548,7 @@ export class SinglePlayerModal extends BaseModal {
   }
 
   render(): TemplateResult {
-    // Outside the inline o-modal, so its overlay covers the whole screen.
+    // The picker renders its overlay under <body>, so it covers the whole screen.
     return html`${super.render()}
       <scenario-browser-picker
         @browser-pick=${this.handleBrowserPick}
@@ -700,6 +703,10 @@ export class SinglePlayerModal extends BaseModal {
                       @open-scenario-browser=${this.openBrowser}
                     ></custom-map-list>`
                   : undefined,
+                onlyMaps: this.testLimit ? [TEST_LIMIT.map] : undefined,
+                onlyMapsTitle: "TeamStats Test Limit",
+                onlyMapsHint:
+                  "This stress test is played only on World 10000. Turn the mode off to pick another map.",
               },
               difficulty: {
                 selected: this.selectedDifficulty,
@@ -784,6 +791,11 @@ export class SinglePlayerModal extends BaseModal {
                     // You are the boss, the nations are the team against you
                     labelKey: "game_settings.boss_mode",
                     checked: this.bossMode,
+                  },
+                  {
+                    // World 10000 + 1000 nations, engine skips work (TestLimitMode.ts)
+                    labelKey: "game_settings.test_limit",
+                    checked: this.testLimit,
                   },
                   {
                     // Commanders & Buffs, created by Zilka
@@ -912,6 +924,7 @@ export class SinglePlayerModal extends BaseModal {
       this.homeEconomy !== DEFAULT_OPTIONS.homeEconomy ||
       this.troopsAndWorkers !== DEFAULT_OPTIONS.troopsAndWorkers ||
       this.bossMode !== DEFAULT_OPTIONS.bossMode ||
+      this.testLimit !== DEFAULT_OPTIONS.testLimit ||
       this.zilkaMode !== DEFAULT_OPTIONS.zilkaMode ||
       this.strongNations !== DEFAULT_OPTIONS.strongNations ||
       this.improvedTeams !== DEFAULT_OPTIONS.improvedTeams ||
@@ -1065,6 +1078,7 @@ export class SinglePlayerModal extends BaseModal {
     this.homeEconomy = DEFAULT_OPTIONS.homeEconomy;
     this.troopsAndWorkers = DEFAULT_OPTIONS.troopsAndWorkers;
     this.bossMode = DEFAULT_OPTIONS.bossMode;
+    this.testLimit = DEFAULT_OPTIONS.testLimit;
     this.zilkaMode = DEFAULT_OPTIONS.zilkaMode;
     this.strongNations = DEFAULT_OPTIONS.strongNations;
     this.improvedTeams = DEFAULT_OPTIONS.improvedTeams;
@@ -1079,6 +1093,11 @@ export class SinglePlayerModal extends BaseModal {
   }
 
   protected onOpen(args?: Record<string, unknown>): void {
+    // Home page "TeamStats Test Limit" card (or #modal=single-player&testLimit=1)
+    if (args?.testLimit === true || args?.testLimit === "1") {
+      this.testLimit = true;
+      void this.switchToTestLimitMap();
+    }
     // "Play this map" from the teamstats.pro Map Gallery / Map Creator: #modal=single-player&map=tsp:<gallery id>
     const wanted =
       typeof args?.map === "string"
@@ -1415,6 +1434,10 @@ export class SinglePlayerModal extends BaseModal {
         break;
       case "game_settings.boss_mode":
         this.bossMode = checked;
+        break;
+      case "game_settings.test_limit":
+        this.testLimit = checked;
+        if (checked) void this.switchToTestLimitMap();
         break;
       case "game_settings.zilka_mode":
         this.zilkaMode = checked;
@@ -1770,12 +1793,16 @@ export class SinglePlayerModal extends BaseModal {
             },
           ],
           config: {
-            ...(custom === null
-              ? { gameMap: this.selectedMap }
-              : { gameMap: CustomGameMap, customMap: custom.customMap }),
-            gameMapSize: this.compactMap
-              ? GameMapSize.Compact
-              : GameMapSize.Normal,
+            ...(this.testLimit
+              ? { gameMap: TEST_LIMIT.map }
+              : custom === null
+                ? { gameMap: this.selectedMap }
+                : { gameMap: CustomGameMap, customMap: custom.customMap }),
+            gameMapSize: this.testLimit
+              ? TEST_LIMIT.mapSize
+              : this.compactMap
+                ? GameMapSize.Compact
+                : GameMapSize.Normal,
             gameType: GameType.Singleplayer,
             gameMode: this.gameMode,
             playerTeams: this.teamCount,
@@ -1824,6 +1851,7 @@ export class SinglePlayerModal extends BaseModal {
             ...(this.homeEconomy ? { homeEconomy: true } : {}),
             ...(this.troopsAndWorkers ? { troopsAndWorkers: true } : {}),
             ...(this.bossMode ? { bossMode: true } : {}),
+            ...(this.testLimit ? { testLimit: true } : {}),
             ...(this.zilkaMode ? { zilkaMode: true } : {}),
             ...(this.strongNations ? { strongNations: true } : {}),
             ...(this.improvedTeams
@@ -2104,6 +2132,16 @@ export class SinglePlayerModal extends BaseModal {
         overlay?.hide();
       }
     }
+  }
+
+  /** TeamStats Test Limit: World 10000 (full size) with 1000 nations. */
+  private async switchToTestLimitMap() {
+    this.customMap = null;
+    this.selectedMap = TEST_LIMIT.map;
+    this.useRandomMap = false;
+    if (this.compactMap) this.handleCompactMapChange(false);
+    await this.loadNationCount();
+    this.nations = TEST_LIMIT.defaultNations;
   }
 
   private async loadNationCount() {

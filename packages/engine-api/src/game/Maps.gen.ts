@@ -8,6 +8,7 @@ export enum GameMapType {
   Africa = "Africa", // map-generator/assets/maps/africa/info.json
   Alps = "Alps", // map-generator/assets/maps/alps/info.json
   AmazonRiver = "Amazon River", // map-generator/assets/maps/amazonriver/info.json
+  Americas = "Americas", // map-generator/assets/maps/americas/info.json
   Antarctica = "Antarctica", // map-generator/assets/maps/antarctica/info.json
   ArchipelagoSea = "ArchipelagoSea", // map-generator/assets/maps/archipelagosea/info.json
   Arctic = "Arctic", // map-generator/assets/maps/arctic/info.json
@@ -322,6 +323,17 @@ export const maps: readonly MapInfo[] = [
     location: { lat: -3.4, lon: -68.6 },
   },
   {
+    id: "Americas",
+    type: GameMapType.Americas,
+    translationKey: "map.americas",
+    categories: ["continental", "north_america", "south_america", "new"],
+    defaultNationCount: 85,
+    themes: ["north_america", "south_america"],
+    author: "I Clowned Out",
+    descriptionKey: "map_description.americas",
+    location: { lat: 15, lon: -80 },
+  },
+  {
     id: "Antarctica",
     type: GameMapType.Antarctica,
     translationKey: "map.antarctica",
@@ -575,7 +587,7 @@ export const maps: readonly MapInfo[] = [
     id: "California",
     type: GameMapType.California,
     translationKey: "map.california",
-    categories: ["north_america", "new"],
+    categories: ["north_america"],
     defaultNationCount: 63,
     themes: ["north_america", "western"],
     customTribes: [
@@ -1210,7 +1222,7 @@ export const maps: readonly MapInfo[] = [
     id: "Galapagos",
     type: GameMapType.Galapagos,
     translationKey: "map.galapagos",
-    categories: ["new", "south_america"],
+    categories: ["south_america"],
     defaultNationCount: 21,
     themes: ["south_america"],
     author: "Tristar",
@@ -1778,7 +1790,7 @@ export const maps: readonly MapInfo[] = [
     id: "Indochina",
     type: GameMapType.Indochina,
     translationKey: "map.indochina",
-    categories: ["new", "asia"],
+    categories: ["asia"],
     defaultNationCount: 66,
     themes: ["asia"],
     author: "Tristar",
@@ -2625,7 +2637,7 @@ export const maps: readonly MapInfo[] = [
     id: "Tongass",
     type: GameMapType.Tongass,
     translationKey: "map.tongass",
-    categories: ["north_america", "new"],
+    categories: ["north_america"],
     defaultNationCount: 27,
     themes: ["north_america"],
     layers: [{ id: "impassable", placement: "land" }],
@@ -2709,7 +2721,7 @@ export const maps: readonly MapInfo[] = [
     id: "Ukraine",
     type: GameMapType.Ukraine,
     translationKey: "map.ukraine",
-    categories: ["europe", "countries", "new"],
+    categories: ["europe", "countries"],
     defaultNationCount: 33,
     themes: ["ukraine"],
     customTribes: [
@@ -2834,7 +2846,7 @@ export const maps: readonly MapInfo[] = [
     id: "ValdesPeninsula",
     type: GameMapType.ValdesPeninsula,
     translationKey: "map.valdespeninsula",
-    categories: ["south_america", "new"],
+    categories: ["south_america"],
     defaultNationCount: 12,
     themes: ["south_america"],
     author: "Tristar, jaziciz",
@@ -2888,7 +2900,7 @@ export const maps: readonly MapInfo[] = [
     id: "WhiteSea",
     type: GameMapType.WhiteSea,
     translationKey: "map.whitesea",
-    categories: ["europe", "new"],
+    categories: ["europe"],
     defaultNationCount: 34,
     themes: ["europe"],
     author: "Tristar",

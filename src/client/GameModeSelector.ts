@@ -768,6 +768,13 @@ export class GameModeSelector extends LitElement {
             ),
             this.openJoinLobby,
           )}
+          ${card(
+            "",
+            "TeamStats Test Limit",
+            "Stress test alone: World 10000 with 1000 AI nations",
+            icon("M3 3v18h18M7 15l4-4 3 3 5-6"),
+            () => this.openSinglePlayer({ testLimit: true }),
+          )}
         </div>
         <tsp-home-look></tsp-home-look>
         <div class="ts-modes">

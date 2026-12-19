@@ -5,6 +5,7 @@ import {
   zNum,
   zPlayerRef,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { z } from "zod";
 import { Game, Player } from "../../game/Game";
 import type {
@@ -75,7 +76,11 @@ export class SharedWaterCache {
 
   get(player: Player): Set<number> | null {
     const tick = this.game.ticks();
-    if (this.byPlayer === null || tick - this.tick >= TTL_TICKS) {
+    // TeamStats Test Limit: rebuilt less often (game/TestLimitMode.ts)
+    const ttl = this.game.config().testLimit()
+      ? TEST_LIMIT.sharedWaterTicks
+      : TTL_TICKS;
+    if (this.byPlayer === null || tick - this.tick >= ttl) {
       this.byPlayer = this.build();
       this.tick = tick;
     }

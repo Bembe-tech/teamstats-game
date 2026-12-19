@@ -222,11 +222,14 @@ async function main(): Promise<void> {
 
   const gameConfig: GameConfig = {
     gameMap: opts.map,
-    gameMapSize: GameMapSize.Normal,
+    gameMapSize:
+      process.env.COMPACT === "1" ? GameMapSize.Compact : GameMapSize.Normal,
     gameMode: GameMode.FFA,
-    gameType: GameType.Public,
+    gameType:
+      process.env.TEST_LIMIT === "1" ? GameType.Private : GameType.Public,
     difficulty: Difficulty.Medium,
     nations: opts.nations,
+    ...(process.env.TEST_LIMIT === "1" ? { testLimit: true } : {}),
     donateGold: false,
     donateTroops: false,
     bots: opts.bots,

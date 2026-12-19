@@ -191,6 +191,11 @@ export function notableLobbySettings(
       label: translateText("game_settings.boss_mode"),
       value: enabled,
     });
+  if (c.testLimit)
+    items.push({
+      label: translateText("game_settings.test_limit"),
+      value: enabled,
+    });
   if (c.strongNations)
     items.push({
       label: translateText("game_settings.strong_nations"),

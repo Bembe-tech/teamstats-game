@@ -61,6 +61,7 @@ import { createGame } from "./game/GameImpl";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
 import { createNationsForGame } from "./game/NationCreation";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import {
   readSnapshotHeader,
   restoreGame,
@@ -528,7 +529,11 @@ export class GameRunner {
       (!this.game.inSpawnPhase() &&
         (this.viewDataStale ||
           this.game.ticks() < 3 ||
-          this.game.ticks() % 30 === 0))
+          this.game.ticks() %
+            (this.game.config().testLimit()
+              ? TEST_LIMIT.namePlacementTicks
+              : 30) ===
+            0))
     ) {
       this.viewDataStale = false;
       this.playerViewData = {};

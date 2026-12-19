@@ -206,6 +206,10 @@ export interface GameConfigSettingsData {
     mapWins?: Map<GameMapType, Set<Difficulty>>;
     // The map picker's Custom tab; no tab without it.
     customTab?: TemplateResult;
+    // TeamStats Test Limit: only these maps are shown (no search, no Custom tab)
+    onlyMaps?: readonly GameMapType[];
+    onlyMapsTitle?: string;
+    onlyMapsHint?: string;
   };
   difficulty: {
     selected: Difficulty;
@@ -637,6 +641,8 @@ export class GameConfigSettings extends LitElement {
     if (!this.settings) return nothing;
     const settings = this.settings;
     const it = settings.improvedTeams;
+    // A mode with its own maps: only those are shown
+    const lockedMaps = it ? IMPROVED_TEAMS_MAPS : (settings.map.onlyMaps ?? null);
 
     return html`
       <div
@@ -658,18 +664,18 @@ export class GameConfigSettings extends LitElement {
                 .mapWins=${settings.map.mapWins ?? new Map()}
                 .onSelectMap=${this.handleSelectMap}
                 .onSelectRandom=${this.handleSelectRandom}
-                .customTab=${it ? undefined : settings.map.customTab}
-                .searchQuery=${it ? "" : this.mapSearchQuery}
-                .onlyMaps=${it ? IMPROVED_TEAMS_MAPS : null}
-                .onlyMapsTitle=${translateText(
-                  "host_modal.improved_teams_maps",
-                )}
-                .onlyMapsHint=${translateText(
-                  "host_modal.improved_teams_maps_hint",
-                )}
+                .customTab=${lockedMaps ? undefined : settings.map.customTab}
+                .searchQuery=${lockedMaps ? "" : this.mapSearchQuery}
+                .onlyMaps=${lockedMaps}
+                .onlyMapsTitle=${it
+                  ? translateText("host_modal.improved_teams_maps")
+                  : (settings.map.onlyMapsTitle ?? "")}
+                .onlyMapsHint=${it
+                  ? translateText("host_modal.improved_teams_maps_hint")
+                  : (settings.map.onlyMapsHint ?? "")}
               ></map-picker>`,
               undefined,
-              it ? undefined : this.renderMapSearchInput(),
+              lockedMaps ? undefined : this.renderMapSearchInput(),
             )}
         ${!this.shows("mode")
           ? nothing

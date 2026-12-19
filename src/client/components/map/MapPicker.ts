@@ -543,7 +543,7 @@ export class MapPicker extends LitElement {
         ${only !== null
           ? this.renderOnlyMaps(only)
           : this.renderPicker(isSearching)}
-        ${this.renderRandomButton()}
+        ${only !== null && only.length <= 1 ? null : this.renderRandomButton()}
       </div>
     `;
   }

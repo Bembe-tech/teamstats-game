@@ -16,6 +16,7 @@ import {
   TileTraversalScratch,
 } from "../game/TileTraversalScratch";
 import { workforceTick } from "../game/Workforce";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -29,6 +30,10 @@ const CLUSTER_SURROUNDED = 1;
 
 export class PlayerExecution implements Execution {
   private ticksPerClusterCalc = TICKS_PER_CLUSTER_CALC;
+  // Small players (< 100 tiles) are checked this often (every tick normally)
+  private smallClusterCalcTicks = 0;
+  // Tick of the last captured-structure check (TeamStats Test Limit)
+  private structuresCheckedAt = 0;
 
   private config: EngineConfig;
   private lastCalc = 0;
@@ -52,13 +57,25 @@ export class PlayerExecution implements Execution {
     this.mg = mg;
     this.map = mg.map();
     this.config = mg.config();
+    // TeamStats Test Limit: the surrounded-land flood fill runs less often
+    if (this.config.testLimit()) {
+      this.ticksPerClusterCalc = TEST_LIMIT.clusterCalcTicks;
+      this.smallClusterCalcTicks = TEST_LIMIT.smallClusterCalcTicks;
+    }
     this.lastCalc =
       ticks + (simpleHash(this.player.id()) % this.ticksPerClusterCalc);
   }
 
   tick(ticks: number) {
     this.player.decayRelations();
-    for (const u of this.player.units()) {
+    // TeamStats Test Limit: the captured-structure check only after the
+    // player's land changed (and every 10 ticks as a fallback)
+    const checkStructures =
+      !this.config.testLimit() ||
+      this.player.lastTileChange() >= this.structuresCheckedAt ||
+      ticks % 10 === 0;
+    if (checkStructures) this.structuresCheckedAt = ticks;
+    for (const u of checkStructures ? this.player.units() : []) {
       if (!Structures.has(u.type())) {
         continue;
       }
@@ -129,7 +146,9 @@ export class PlayerExecution implements Execution {
 
     if (
       ticks - this.lastCalc > this.ticksPerClusterCalc ||
-      this.player.numTilesOwned() < 100
+      (this.player.numTilesOwned() < 100 &&
+        (this.smallClusterCalcTicks === 0 ||
+          ticks - this.lastCalc >= this.smallClusterCalcTicks))
     ) {
       if (this.player.lastTileChange() >= this.lastCalc) {
         this.lastCalc = ticks;
@@ -1355,19 +1374,26 @@ export class PlayerExecution implements Execution {
       active: this.active,
       initialized: this.mg !== undefined,
       lastCalc: this.lastCalc,
+      structuresCheckedAt: this.structuresCheckedAt,
       player: w.player(this.player),
     });
   }
 
   restoreSnapshot(s: PlayerExecState, r: SnapshotReader): void {
     this.ticksPerClusterCalc = TICKS_PER_CLUSTER_CALC;
+    this.smallClusterCalcTicks = 0;
     this.active = s.active;
     if (s.initialized) {
       this.mg = r.game;
       this.map = r.game.map();
       this.config = r.game.config();
+      if (this.config.testLimit()) {
+        this.ticksPerClusterCalc = TEST_LIMIT.clusterCalcTicks;
+        this.smallClusterCalcTicks = TEST_LIMIT.smallClusterCalcTicks;
+      }
     }
     this.lastCalc = s.lastCalc;
+    this.structuresCheckedAt = s.structuresCheckedAt ?? 0;
     // Scratch neighbor buffers: always written before they are read.
     this.nbuf = [0, 0, 0, 0];
     this.nbuf8 = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -1381,6 +1407,8 @@ const PlayerExecStateSchema = z.object({
   active: z.boolean(),
   initialized: z.boolean(),
   lastCalc: zInt(),
+  /** TeamStats.Pro Test Limit: tick of the last captured-structure check. */
+  structuresCheckedAt: zInt().optional(),
   player: zPlayerRef(),
 });
 type PlayerExecState = z.infer<typeof PlayerExecStateSchema>;

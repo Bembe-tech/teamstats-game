@@ -6,6 +6,7 @@ import {
   IMPROVED_TEAMS_MAPS,
   isImprovedTeamsMap,
 } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 
 // The host edits its lobby through update_game_config, which carries a
 // partial GameConfig. Only the keys listed here are taken from it. gameType
@@ -73,6 +74,7 @@ const NULLABLE_KEYS = [
   "improvedTeams",
   "improvedTeamsSides",
   "improvedTeamsBotsPerTeam",
+  "testLimit",
 ] as const satisfies readonly (keyof GameConfig)[];
 
 type NullableKey = (typeof NULLABLE_KEYS)[number];
@@ -137,6 +139,11 @@ export function applyGameConfigPatch(
   // Improved Teams is played only on its own maps (two continents + pirates)
   if (target.improvedTeams === true && !isImprovedTeamsMap(target.gameMap)) {
     target.gameMap = IMPROVED_TEAMS_MAPS[0] ?? GameMapType.PirateSeas;
+  }
+  // TeamStats Test Limit is played only on World 10000 (full size)
+  if (target.testLimit === true) {
+    target.gameMap = TEST_LIMIT.map;
+    target.gameMapSize = TEST_LIMIT.mapSize;
   }
 }
 

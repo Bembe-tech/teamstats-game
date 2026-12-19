@@ -296,7 +296,9 @@ export const MAX_BOTS = 1000;
 // 1000 + 1000 + humans still fits. Above BOT_COUNT_WARNING the lobby shows a
 // small "may be unstable" note: big counts slow the simulation down.
 export const MAX_TRIBES = MAX_BOTS;
-export const MAX_NATIONS = 1000;
+// TeamStats.Pro: 3500 for TeamStats Test Limit (World 10000); the engine
+// holds at most 4095 players in all (12-bit tile owner)
+export const MAX_NATIONS = 3500;
 export const BOT_COUNT_WARNING = 400;
 
 // A built-in map, or a TeamStats map of the teamstats.pro Map Gallery
@@ -406,6 +408,9 @@ export const GameConfigSchema = z.compile(
       .optional(),
     /** Improved Teams: smart team bots on each of the two teams. */
     improvedTeamsBotsPerTeam: zb.uint().nullable().optional(),
+    // TeamStats.Pro "TeamStats Test Limit": World 10000 only, up to 1000
+    // nations, the engine skips work to stay smooth (game/TestLimitMode.ts)
+    testLimit: z.boolean().nullable().optional(),
     randomSpawn: z.boolean(),
     // The onboarding tutorial (docs/OnboardingTutorial.md): nations and tribes
     // only grow into free land, and the game ends once the human is alone.

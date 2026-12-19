@@ -34,7 +34,7 @@ const REQUIRED_TEXTURE_SIZE = getPaletteSize();
 
 // Renderer strings reported by software WebGL backends. Mirrors the detection
 // in utilities/Diagnostic.ts.
-const SOFTWARE_RENDERER = /swiftshader|llvmpipe|software/i;
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render driver/i;
 
 /**
  * Acquire a GPU-accelerated WebGL2 context on `canvas`.

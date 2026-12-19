@@ -315,6 +315,14 @@ export class Config {
     if (!this.zilkaMode()) return null;
     return zilkaOf(player as ZilkaHolder);
   }
+  /** TeamStats.Pro TeamStats Test Limit (game/TestLimitMode.ts). */
+  testLimit(): boolean {
+    // Single player or a private lobby (never public games)
+    return (
+      (this._gameConfig.testLimit ?? false) &&
+      this._gameConfig.gameType !== GameType.Public
+    );
+  }
   /** TeamStats.Pro Boss Mode (game/BossMode.ts). */
   bossMode(): boolean {
     return this._gameConfig.bossMode ?? false;
@@ -669,6 +677,19 @@ export class Config {
         return { inner: 12, outer: 30 };
       case UnitType.HydrogenBomb:
         return { inner: 80, outer: 100 };
+    }
+    throw new Error(`Unknown nuke type: ${unitType}`);
+  }
+
+  nukeSpeed(unitType: UnitType): number {
+    switch (unitType) {
+      case UnitType.AtomBomb:
+      case UnitType.HydrogenBomb:
+        return 10;
+      case UnitType.MIRV:
+        return 15;
+      case UnitType.MIRVWarhead:
+        return 22;
     }
     throw new Error(`Unknown nuke type: ${unitType}`);
   }

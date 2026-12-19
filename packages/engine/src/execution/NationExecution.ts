@@ -55,6 +55,7 @@ import {
   StrongNationBehavior,
 } from "./nation/StrongNationBehavior";
 import { TimeEchoExecution } from "./TimeEchoExecution";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 
 // TeamStats.Pro OpenFront 4D: a nation echoes once it lost this share of its
 // land within the last NATION_ECHO_LOOKBACK_S seconds (and had at least
@@ -135,6 +136,9 @@ export class NationExecution implements Execution {
     }
   }
 
+  // Regular decisions made (TeamStats Test Limit thins some of them out)
+  private decisions = 0;
+
   // Land samples once a second for the Time Echo decision (oldest first)
   private readonly landSamples: number[] = [];
 
@@ -163,6 +167,14 @@ export class NationExecution implements Execution {
   }
 
   private getAttackRate(): number {
+    // TeamStats Test Limit: nations think less often (game/TestLimitMode.ts)
+    const rate = this.baseAttackRate();
+    return this.mg.config().testLimit()
+      ? rate * TEST_LIMIT.nationRateMult
+      : rate;
+  }
+
+  private baseAttackRate(): number {
     const { difficulty } = this.mg.config().gameConfig();
     switch (difficulty) {
       case Difficulty.Easy:
@@ -179,8 +191,12 @@ export class NationExecution implements Execution {
   }
 
   tick(ticks: number) {
+    const testLimit = this.mg.config().testLimit();
     // Ship tracking
     if (
+      (!testLimit ||
+        ticks % TEST_LIMIT.shipTrackingEvery ===
+          this.attackTick % TEST_LIMIT.shipTrackingEvery) &&
       this.behaviorsInitialized &&
       this.pirateBehavior === null &&
       this.player !== null &&
@@ -302,6 +318,7 @@ export class NationExecution implements Execution {
     this.attackBehavior.followUpLandings();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
+    this.structureBehavior.upgradeSamsAgainstHydros();
 
     if (ticks % this.attackRate !== this.attackTick) {
       // Call handleStructures twice between regular attack ticks (at 1/3 and 2/3 of the interval)
@@ -324,17 +341,26 @@ export class NationExecution implements Execution {
       return;
     }
 
-    this.emojiBehavior.maybeSendCasualEmoji();
-    this.updateRelationsFromEmbargos();
+    // TeamStats Test Limit: no casual emojis or MIRV plans, and the embargo
+    // bookkeeping (a loop over every player) only on every Nth decision
+    this.decisions++;
+    const embargoTurn =
+      !testLimit || this.decisions % TEST_LIMIT.embargoEvery === 0;
+    if (!testLimit || TEST_LIMIT.nationEmojis) {
+      this.emojiBehavior.maybeSendCasualEmoji();
+    }
+    if (embargoTurn) this.updateRelationsFromEmbargos();
     this.allianceBehavior.handleAllianceRequests();
     this.allianceBehavior.handleAllianceExtensionRequests();
-    this.mirvBehavior.considerMIRV();
+    if (!testLimit || TEST_LIMIT.nationMirvs) {
+      this.mirvBehavior.considerMIRV();
+    }
     // Strong nations: the nuke fund bomber saves its gold for the H-bomb
     if (this.strongBehavior?.savingForNuke() !== true) {
       this.structureBehavior.handleStructures();
       this.warshipBehavior.maybeSpawnWarship();
     }
-    this.handleEmbargoesToHostileNations();
+    if (embargoTurn) this.handleEmbargoesToHostileNations();
     if (this.strongBehavior !== null) {
       this.strongBehavior.tick();
     } else {
@@ -552,6 +578,7 @@ export class NationExecution implements Execution {
       embargoMalusApplied: [...this.embargoMalusApplied],
       spawnExecAdded: this.spawnExecAdded,
       landSamples: [...this.landSamples],
+      decisions: this.decisions,
       behaviors: this.behaviorsInitialized
         ? {
             emoji: this.emojiBehavior.snapshot(w),
@@ -594,6 +621,7 @@ export class NationExecution implements Execution {
     this.pirateBehavior = null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (this as any).landSamples = [...(s.landSamples ?? [])];
+    this.decisions = s.decisions ?? 0;
     this.behaviorsInitialized = s.behaviors !== null;
     const b = s.behaviors;
     const player = this.player;
@@ -662,6 +690,8 @@ const NationStateSchema = z.object({
     .nullable(),
   /** TeamStats.Pro OpenFront 4D: land per second for nation echoes. */
   landSamples: z.array(zInt()).optional(),
+  /** TeamStats.Pro Test Limit: regular decisions made. */
+  decisions: zInt().optional(),
 });
 type NationState = z.infer<typeof NationStateSchema>;
 

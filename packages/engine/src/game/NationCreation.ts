@@ -13,6 +13,9 @@ import { nationPickForGame } from "@openfront/engine-lib/game/NationCount";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { IMPROVED_TEAMS } from "./ImprovedTeams";
 
+/** Largest player smallID a tile can store (GameMapImpl.PLAYER_ID_MASK). */
+const MAX_PLAYER_SMALL_ID = 0xfff;
+
 /**
  * Creates the nations array for a game, picked by nationPickForGame
  * (engine-lib NationCount.ts).
@@ -91,7 +94,15 @@ export function createNationsForGame(
       return manifestNations.map(toNation);
     case "random":
       return createRandomNations(
-        pick.count,
+        // A tile stores its owner in 12 bits: at most 4095 players in all
+        // (TeamStats.Pro: up to 3500 nations in TeamStats Test Limit)
+        Math.min(
+          pick.count,
+          Math.max(
+            0,
+            MAX_PLAYER_SMALL_ID - numHumans - (gameStart.config.bots ?? 0),
+          ),
+        ),
         manifestNations,
         additionalNations,
         toNation,
