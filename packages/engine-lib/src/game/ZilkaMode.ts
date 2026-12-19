@@ -165,10 +165,9 @@ export const COMMANDERS = {
     ultAttackTimePercent: 150,
   },
   pirate: {
-    /** Warships and submarines cost this (Zilka 12-19, was 150k). */
+    /** Every warship, submarine and warship upgrade costs this, however many
+     *  the Pirate owns (Bembe 12-20; was a price that grew with each ship). */
     shipCost: 250_000,
-    /** Each ship you own adds shipCost to the next one, up to this (Bembe 12-16). */
-    shipMaxCost: 500_000,
     portCostPercent: 50,
     /** +50% gold from captured trade ships. */
     piracyGoldPercent: 150,
@@ -313,8 +312,6 @@ export function zilkaCost(
   z: ZilkaView | null,
   type: UnitType,
   cost: bigint,
-  // ships of that kind the player already has (Pirate price steps)
-  owned = 0,
 ): bigint {
   if (z === null || cost <= 0n) return cost;
   switch (z.commander) {
@@ -335,14 +332,7 @@ export function zilkaCost(
       }
       return cost;
     case Commander.Pirate:
-      if (SHIPS.has(type)) {
-        return BigInt(
-          Math.min(
-            COMMANDERS.pirate.shipMaxCost,
-            (owned + 1) * COMMANDERS.pirate.shipCost,
-          ),
-        );
-      }
+      if (SHIPS.has(type)) return BigInt(COMMANDERS.pirate.shipCost);
       if (type === UnitType.Port) {
         return (cost * BigInt(COMMANDERS.pirate.portCostPercent)) / 100n;
       }

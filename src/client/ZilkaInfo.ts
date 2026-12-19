@@ -192,7 +192,6 @@ export function commanderInfo(c: number): CommanderInfo | null {
         perks: [
           translateText("zilka.pirate_ships", {
             cost: k(pirate.shipCost),
-            max: k(pirate.shipMaxCost),
           }),
           translateText("zilka.pirate_ports", {
             percent: 100 - pirate.portCostPercent,

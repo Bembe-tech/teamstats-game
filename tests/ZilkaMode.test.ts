@@ -108,12 +108,14 @@ describe("Commanders & Buffs (Zilka)", () => {
     const cityB = game.unitInfo(UnitType.City).cost(game, b);
     expect(cityA * 2n).toBe(cityB);
     expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(250_000n);
-    // Pirate ships: 250k, then 500k at most
-    const pz = b.zilka();
-    const ship = (n: number) => zilkaCost(pz, UnitType.Warship, 250_000n, n);
-    expect(ship(1)).toBe(500_000n);
-    expect(ship(3)).toBe(500_000n);
-    expect(ship(20)).toBe(500_000n);
+    // ...and the price stays 250k with ships owned, also for an upgrade
+    b.addGold(10_000_000n);
+    const sea = b.spawnTile()!;
+    const first = b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    b.upgradeUnit(first);
+    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(250_000n);
+    expect(game.unitInfo(UnitType.Submarine).cost(game, b)).toBe(250_000n);
     // both pay half for a port (Banker: building, Pirate: port)
     expect(game.unitInfo(UnitType.Port).cost(game, b)).toBe(
       game.unitInfo(UnitType.Port).cost(game, a),

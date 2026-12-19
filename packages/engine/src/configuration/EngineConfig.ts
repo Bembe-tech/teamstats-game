@@ -494,7 +494,7 @@ export class EngineConfig extends Config {
       const cost = BigInt(costFn(numUnits + extraUnits));
       // TeamStats.Pro Commanders & Buffs: Banker / Scientist / Pirate discounts
       return types.length > 0
-        ? zilkaCost(this.zv(player), types[0], cost, numUnits + extraUnits)
+        ? zilkaCost(this.zv(player), types[0], cost)
         : cost;
     };
   }
