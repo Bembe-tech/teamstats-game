@@ -2465,7 +2465,10 @@ export class ScenarioEditor extends LitElement {
   /** The unit types the document's settings allow. */
   private unitTypes(doc: ScenarioDocument): UnitPick[] {
     const disabled = doc.config.disabledUnits ?? [];
-    const types: UnitPick[] = [...Structures.types, UnitType.Warship];
+    const types: UnitPick[] = [
+      ...Structures.types.filter((t) => t !== UnitType.Radar),
+      UnitType.Warship,
+    ];
     return types.filter((t) => !disabled.includes(t));
   }
 

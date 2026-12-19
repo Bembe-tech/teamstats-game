@@ -19,7 +19,10 @@ import {
 export type StructureType = ScenarioStructure["type"];
 
 /** The types the tool places. */
-export type UnitPick = StructureType | UnitType.Warship;
+// (the Radar is TeamStats.Pro Fog of War only, no scenario has it)
+export type UnitPick =
+  | Exclude<StructureType, UnitType.Radar>
+  | UnitType.Warship;
 
 /** Why a click places nothing. */
 export type UnitProblem =

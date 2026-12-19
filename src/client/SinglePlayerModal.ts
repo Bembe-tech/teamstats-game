@@ -189,7 +189,8 @@ const DEFAULT_OPTIONS = {
   troopsAndWorkers: false,
   bossMode: false,
   testLimit: false,
-  zilkaMode: false,
+  commanders: false,
+  buffSites: false,
   strongNations: false,
   improvedTeams: false,
   kingOfTheHill: false,
@@ -295,7 +296,8 @@ export class SinglePlayerModal extends BaseModal {
   @state() private troopsAndWorkers: boolean = DEFAULT_OPTIONS.troopsAndWorkers;
   @state() private bossMode: boolean = DEFAULT_OPTIONS.bossMode;
   @state() private testLimit: boolean = DEFAULT_OPTIONS.testLimit;
-  @state() private zilkaMode: boolean = DEFAULT_OPTIONS.zilkaMode;
+  @state() private commanders: boolean = DEFAULT_OPTIONS.commanders;
+  @state() private buffSites: boolean = DEFAULT_OPTIONS.buffSites;
   @state() private strongNations: boolean = DEFAULT_OPTIONS.strongNations;
   @state() private improvedTeams: boolean = DEFAULT_OPTIONS.improvedTeams;
   @state() private improvedTeamsBotsPerTeam: number =
@@ -798,9 +800,13 @@ export class SinglePlayerModal extends BaseModal {
                     checked: this.testLimit,
                   },
                   {
-                    // Commanders & Buffs, created by Zilka
-                    labelKey: "game_settings.zilka_mode",
-                    checked: this.zilkaMode,
+                    // Commanders and Buffs, created by Zilka
+                    labelKey: "game_settings.commanders_mode",
+                    checked: this.commanders,
+                  },
+                  {
+                    labelKey: "game_settings.buffs_mode",
+                    checked: this.buffSites,
                   },
                   {
                     // Nations play as a team with the strong team AI
@@ -925,7 +931,8 @@ export class SinglePlayerModal extends BaseModal {
       this.troopsAndWorkers !== DEFAULT_OPTIONS.troopsAndWorkers ||
       this.bossMode !== DEFAULT_OPTIONS.bossMode ||
       this.testLimit !== DEFAULT_OPTIONS.testLimit ||
-      this.zilkaMode !== DEFAULT_OPTIONS.zilkaMode ||
+      this.commanders !== DEFAULT_OPTIONS.commanders ||
+      this.buffSites !== DEFAULT_OPTIONS.buffSites ||
       this.strongNations !== DEFAULT_OPTIONS.strongNations ||
       this.improvedTeams !== DEFAULT_OPTIONS.improvedTeams ||
       this.kingOfTheHill !== DEFAULT_OPTIONS.kingOfTheHill ||
@@ -1079,7 +1086,8 @@ export class SinglePlayerModal extends BaseModal {
     this.troopsAndWorkers = DEFAULT_OPTIONS.troopsAndWorkers;
     this.bossMode = DEFAULT_OPTIONS.bossMode;
     this.testLimit = DEFAULT_OPTIONS.testLimit;
-    this.zilkaMode = DEFAULT_OPTIONS.zilkaMode;
+    this.commanders = DEFAULT_OPTIONS.commanders;
+    this.buffSites = DEFAULT_OPTIONS.buffSites;
     this.strongNations = DEFAULT_OPTIONS.strongNations;
     this.improvedTeams = DEFAULT_OPTIONS.improvedTeams;
     this.improvedTeamsBotsPerTeam = IMPROVED_TEAMS.defaultBotsPerTeam;
@@ -1439,8 +1447,11 @@ export class SinglePlayerModal extends BaseModal {
         this.testLimit = checked;
         if (checked) void this.switchToTestLimitMap();
         break;
-      case "game_settings.zilka_mode":
-        this.zilkaMode = checked;
+      case "game_settings.commanders_mode":
+        this.commanders = checked;
+        break;
+      case "game_settings.buffs_mode":
+        this.buffSites = checked;
         break;
       case "game_settings.strong_nations":
         this.strongNations = checked;
@@ -1852,7 +1863,8 @@ export class SinglePlayerModal extends BaseModal {
             ...(this.troopsAndWorkers ? { troopsAndWorkers: true } : {}),
             ...(this.bossMode ? { bossMode: true } : {}),
             ...(this.testLimit ? { testLimit: true } : {}),
-            ...(this.zilkaMode ? { zilkaMode: true } : {}),
+            ...(this.commanders ? { commanders: true } : {}),
+            ...(this.buffSites ? { buffSites: true } : {}),
             ...(this.strongNations ? { strongNations: true } : {}),
             ...(this.improvedTeams
               ? {

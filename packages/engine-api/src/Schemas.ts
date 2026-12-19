@@ -379,7 +379,11 @@ export const GameConfigSchema = z.compile(
     // TeamStats.Pro "King of the Hill": crown time decides the winner after 30 min
     kingOfTheHill: z.boolean().nullable().optional(),
     // TeamStats.Pro "Commanders & Buffs" (created by Zilka): buff sites + commanders (game/ZilkaMode.ts)
+    // (the old single switch: both parts at once)
     zilkaMode: z.boolean().nullable().optional(),
+    // The two parts as separate modes (Zilka 12-19): commanders only / buff sites only
+    commanders: z.boolean().nullable().optional(),
+    buffSites: z.boolean().nullable().optional(),
     kingOfTheHillMinutes: zb.uint().nullable().optional(),
     // TeamStats.Pro "King of the Hill 2": the powered throne (game/Throne.ts).
     // Reign minutes needed to win and the garrison share of the army (%)

@@ -29,6 +29,7 @@ import {
   ZILKA,
   zilkaCost,
 } from "@openfront/engine-lib/game/ZilkaMode";
+import { RADAR } from "@openfront/engine-lib/game/Radar";
 import type { EngineUnitInfo, Game, Player, Unit } from "../game/Game";
 
 export interface AttackLogicInput {
@@ -431,6 +432,8 @@ export class EngineConfig extends Config {
           UnitType.Factory,
           UnitType.Port,
         );
+      case UnitType.Radar:
+        return this.costWrapper(() => RADAR.cost, UnitType.Radar);
       case UnitType.TransportShip:
       case UnitType.Shell:
       case UnitType.SAMMissile:

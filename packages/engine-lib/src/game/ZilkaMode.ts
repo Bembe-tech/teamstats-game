@@ -1,4 +1,6 @@
-// TeamStats.Pro "Commanders & Buffs" (GameConfig.zilkaMode). Created by Zilka.
+// TeamStats.Pro "Commanders & Buffs". Created by Zilka. Two lobby modes since
+// 12-19: GameConfig.buffSites (part 1) and GameConfig.commanders (part 2); the
+// old GameConfig.zilkaMode switches both on.
 //
 // 1. BUFF SITES (neutral buildings, capture the flag). The first wave is on
 //    the map from the start of the spawn phase (gray, not active yet) so
@@ -115,13 +117,14 @@ export const COMMANDERS = {
     /** +10% attack speed. */
     attackSpeedPercent: 110,
     ultCityLevel: 5,
-    /** 250k troops shown in game. */
-    ultTroops: 2_500_000,
+    /** 100k troops shown in game (Zilka 12-19, was 250k). */
+    ultTroops: 1_000_000,
   },
   banker: {
     /** +50% from own trains and trade ships. */
     tradeTrainGoldPercent: 150,
-    /** -50% building costs (structures, not ships or nukes). */
+    /** -50% on cities, ports and factories. Not on SAMs, silos, defense
+     *  posts and radars (Zilka 12-19), ships or nukes. */
     buildingCostPercent: 50,
     /** +20% gold from conquering tribes, nations and players. */
     conquestGoldPercent: 120,
@@ -133,34 +136,37 @@ export const COMMANDERS = {
     interestMax: 1_000_000,
   },
   scientist: {
-    nukeSpeedMult: 2,
+    /** Zilka 12-19: was x2. */
+    nukeSpeedMult: 4,
     /** Buffed 12-15 (was the weakest): -40% nukes (was -25%), +25% blast (was +10%), -50% silos.
      *  The blast bonus counts for atom bombs, hydrogen bombs and MIRV warheads. */
     nukeCostPercent: 60,
     nukeSizePercent: 125,
     siloCostPercent: 50,
+    /** SAMs half price (Zilka 12-19). */
+    samCostPercent: 50,
     /** Silo level 3 unlocks the ultimate (was 5). */
     ultSiloLevel: 3,
-    /** Target cannot grow troops, receive troops or earn gold for this long (was 10 s). */
-    freezeSec: 15,
+    /** Target cannot grow troops, receive troops or earn gold for this long (Zilka 12-19, was 15 s). */
+    freezeSec: 3,
   },
   tank: {
     /** Defense posts twice as strong. */
     defensePostMult: 2,
     /** +10k shown in game per defense post (Zilka's 5k + 5k buff). */
     defensePostTroops: 100_000,
-    /** Defense posts cost 50% less and cover twice the ground (Zilka 12-16, was +50%). */
-    defensePostCostPercent: 50,
+    /** Defense posts cover twice the ground (12-16, was +50%), at the normal price since 12-19. */
     defensePostRangePercent: 200,
     /** Defense posts join the rail network like cities (a factory in range). */
     defensePostRail: true,
-    /** Passive ultimate from 10 defense posts: attacks against the tank are x2 slower. */
+    /** Passive ultimate from 10 defense posts: attacks against the tank
+     *  take x1.5 as long, "50% slower" (Zilka 12-19 "x2 -> x0.5"). */
     ultDefensePosts: 10,
-    ultAttackSlowPercent: 50,
+    ultAttackTimePercent: 150,
   },
   pirate: {
-    /** Warships and submarines cost this (Zilka 12-16, was 100k). */
-    shipCost: 150_000,
+    /** Warships and submarines cost this (Zilka 12-19, was 150k). */
+    shipCost: 250_000,
     /** Each ship you own adds shipCost to the next one, up to this (Bembe 12-16). */
     shipMaxCost: 500_000,
     portCostPercent: 50,
@@ -263,13 +269,13 @@ export function zilkaAttackSpeedPercent(
     }
     if (attacker.stateOn) pct *= ZILKA.stateAttackSpeedMult;
   }
-  // Tank passive ultimate (10 defense posts): attacks against it x2 slower
+  // Tank passive ultimate (10 defense posts): attacks against it take longer
   if (
     defender !== null &&
     defender.commander === Commander.Tank &&
     defender.ultUnlocked
   ) {
-    pct = (pct * COMMANDERS.tank.ultAttackSlowPercent) / 100;
+    pct = (pct * 100) / COMMANDERS.tank.ultAttackTimePercent;
   }
   return pct;
 }
@@ -289,13 +295,11 @@ export function zilkaNukeSizePercent(z: ZilkaView | null): number {
     : 100;
 }
 
-const STRUCTURES = new Set<UnitType>([
+/** What the Banker builds at a discount. */
+const BANKER_BUILDINGS = new Set<UnitType>([
   UnitType.City,
   UnitType.Port,
   UnitType.Factory,
-  UnitType.DefensePost,
-  UnitType.SAMLauncher,
-  UnitType.MissileSilo,
 ]);
 const NUKES = new Set<UnitType>([
   UnitType.AtomBomb,
@@ -315,7 +319,7 @@ export function zilkaCost(
   if (z === null || cost <= 0n) return cost;
   switch (z.commander) {
     case Commander.Banker:
-      if (STRUCTURES.has(type)) {
+      if (BANKER_BUILDINGS.has(type)) {
         return (cost * BigInt(COMMANDERS.banker.buildingCostPercent)) / 100n;
       }
       return cost;
@@ -326,10 +330,8 @@ export function zilkaCost(
       if (type === UnitType.MissileSilo) {
         return (cost * BigInt(COMMANDERS.scientist.siloCostPercent)) / 100n;
       }
-      return cost;
-    case Commander.Tank:
-      if (type === UnitType.DefensePost) {
-        return (cost * BigInt(COMMANDERS.tank.defensePostCostPercent)) / 100n;
+      if (type === UnitType.SAMLauncher) {
+        return (cost * BigInt(COMMANDERS.scientist.samCostPercent)) / 100n;
       }
       return cost;
     case Commander.Pirate:

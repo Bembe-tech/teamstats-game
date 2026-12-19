@@ -73,6 +73,7 @@ export const OF_ICONS = {
   // TeamStats.Pro modes
   airport: { file: "AirplaneIconWhite.svg" },
   fighter: { file: "FighterIconWhite.svg" },
+  radar: { file: "RadarIconWhite.svg" },
   crown: { file: "CrownIcon.svg", multicolor: true },
 } as const satisfies Record<string, IconFile>;
 

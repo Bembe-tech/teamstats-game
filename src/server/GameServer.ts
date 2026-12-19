@@ -710,8 +710,13 @@ export class GameServer {
   ): IntentOutcome {
     if (this.hasStarted())
       return { status: 409, error: "game already started" };
-    if (this.gameConfig.zilkaMode !== true) {
+    const g = this.gameConfig;
+    const commandersOn = g.zilkaMode === true || g.commanders === true;
+    if (!commandersOn && g.buffSites !== true) {
       return { status: 409, error: "Commanders & Buffs is off" };
+    }
+    if (commander !== undefined && !commandersOn) {
+      return { status: 409, error: "Commanders is off" };
     }
     const connected = new Set(this.clients.players().map((c) => c.clientID));
     const live = <T extends { clientID: string }>(list: T[] | undefined) =>

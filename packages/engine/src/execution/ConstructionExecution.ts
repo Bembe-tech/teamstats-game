@@ -237,6 +237,9 @@ export class ConstructionExecution implements Execution {
       case UnitType.Factory:
         this.mg.addExecution(structureExecution(this.structure!));
         break;
+      case UnitType.Radar:
+        // Nothing to run: the owner's client shows what it sees (FogOfWar.ts)
+        break;
       default:
         console.warn(
           `unit type ${this.constructionType} cannot be constructed`,
@@ -253,6 +256,7 @@ export class ConstructionExecution implements Execution {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Radar:
         return true;
       default:
         return false;

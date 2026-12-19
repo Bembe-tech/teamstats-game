@@ -1829,6 +1829,15 @@
         padding-right: env(safe-area-inset-right);
       "
     >
+      <!-- TeamStats.Pro: who made this, always on screen (also on streams).
+           From lg in the free column at the bottom left, below lg a line
+           just above the control panel. -->
+      <div
+        class="max-lg:hidden lg:col-start-1 lg:row-start-1 min-w-0 w-fit max-w-80 m-1.5 px-1.5 py-1 text-[11px] leading-tight text-white/85 bg-black/55 rounded pointer-events-none select-none"
+        data-i18n="main.unofficial_note"
+      >
+        TeamStats.Pro is an unofficial fan project. Not affiliated with or endorsed by OpenFront.
+      </div>
       <!-- HUD: <sm contents (children join outer flex), sm+ flex-col 460px, lg+ col-2 -->
       <div
         class="contents sm:flex sm:flex-col sm:pointer-events-none w-full sm:w-[500px] lg:w-fit lg:min-w-[500px] lg:col-start-2 sm:z-10"
@@ -1842,6 +1851,12 @@
         <tutorial-panel
           class="hidden w-full lg:w-0 lg:min-w-full order-3 sm:order-none z-20 max-sm:side-bar:pe-8"
         ></tutorial-panel>
+        <div
+          class="lg:hidden order-3 sm:order-none w-fit px-1.5 py-0.5 text-[11px] leading-tight text-white/85 bg-black/55 rounded pointer-events-none select-none max-lg:text-[9px]"
+          data-i18n="main.unofficial_note"
+        >
+          TeamStats.Pro is an unofficial fan project. Not affiliated with or endorsed by OpenFront.
+        </div>
         <!-- The unit bar is a row below the control panel from lg up, a row
              above it on landscape phones, and a column fixed to the right edge
              below lg in portrait (side-bar). The blur is off there: a

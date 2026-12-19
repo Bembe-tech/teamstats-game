@@ -110,7 +110,7 @@ export function useUltimate(
   p: Player,
   target: Player | null,
 ): boolean {
-  if (!mg.config().zilkaMode() || mg.inSpawnPhase() || !p.isAlive()) {
+  if (!mg.config().commandersMode() || mg.inSpawnPhase() || !p.isAlive()) {
     return false;
   }
   const z = p.zilka();
@@ -147,6 +147,22 @@ export function useUltimate(
         frozenUntil: now + COMMANDERS.scientist.freezeSec * TICKS_PER_SEC,
       });
       patchZilka(p, { ultReadyTick: ready });
+      // Tell both sides: the Scientist saw nothing happen before
+      const secs = COMMANDERS.scientist.freezeSec;
+      mg.displayMessage(
+        "events_display.zilka_stunned",
+        MessageType.ATTACK_REQUEST,
+        p.id(),
+        undefined,
+        { name: target.displayName(), secs },
+      );
+      mg.displayMessage(
+        "events_display.zilka_stunned_by",
+        MessageType.ATTACK_REQUEST,
+        target.id(),
+        undefined,
+        { name: p.displayName(), secs },
+      );
       return true;
     }
     default:
@@ -185,7 +201,7 @@ export class ZilkaExecution implements Execution {
       return;
     }
     this.planStartPoints();
-    this.firstWave(mg.ticks());
+    if (mg.config().buffsMode()) this.firstWave(mg.ticks());
   }
 
   /**
@@ -248,7 +264,7 @@ export class ZilkaExecution implements Execution {
     this.lobbyCommandersDone = true;
     const mg = this.mg;
     const picks = mg.config().gameConfig().zilkaCommanders ?? [];
-    if (picks.length === 0) return;
+    if (picks.length === 0 || !mg.config().commandersMode()) return;
     const byClient = new Map(picks.map((p) => [p.clientID, p.commander]));
     for (const p of mg.allPlayers()) {
       const id = p.clientID();
@@ -341,9 +357,23 @@ export class ZilkaExecution implements Execution {
     this.expireTimers(ticks);
     this.pirateSams(ticks);
     if ((ticks - this.startTick) % TICKS_PER_SEC !== 0) return;
-    this.updateSites(ticks);
+    if (mg.config().buffsMode()) this.updateSites(ticks);
     this.updatePlayers(ticks);
     this.railDefensePosts();
+  }
+
+  /** The mode's random source, from the players and the map. */
+  private seededRandom(): PseudoRandom {
+    if (this.random === null) {
+      const players = this.mg
+        .allPlayers()
+        .filter((p) => p.type() !== PlayerType.Bot);
+      this.random = new PseudoRandom(
+        simpleHash(players.map((p) => p.id()).join(",")) +
+          this.mg.map().width(),
+      );
+    }
+    return this.random;
   }
 
   /**
@@ -353,9 +383,7 @@ export class ZilkaExecution implements Execution {
   private firstWave(ticks: number): void {
     const mg = this.mg;
     const players = mg.allPlayers().filter((p) => p.type() !== PlayerType.Bot);
-    this.random = new PseudoRandom(
-      simpleHash(players.map((p) => p.id()).join(",")) + mg.map().width(),
-    );
+    this.seededRandom();
     const perKind = Math.max(
       1,
       Math.min(
@@ -380,14 +408,16 @@ export class ZilkaExecution implements Execution {
     this.started = true;
     this.startTick = ticks;
     // Nations get a random commander, humans keep what they picked
+    const random = this.seededRandom();
     for (const p of mg.players()) {
       if (p.type() === PlayerType.Bot) continue;
       if (p.zilka() === null) p.setZilka(emptyZilkaView());
       if (
+        mg.config().commandersMode() &&
         p.type() === PlayerType.Nation &&
         p.zilka()!.commander === Commander.None
       ) {
-        const c = COMMANDER_IDS[this.random!.nextInt(0, COMMANDER_IDS.length)];
+        const c = COMMANDER_IDS[random.nextInt(0, COMMANDER_IDS.length)];
         patchZilka(p, { commander: c });
       }
     }
@@ -582,7 +612,9 @@ export class ZilkaExecution implements Execution {
 
   /**
    * Contested: the side on the site's tile and another side that is not its
-   * friend (team mate or ally) both own land in the zone.
+   * friend (team mate or ally) both own land in the zone. THE STATE goes to
+   * one player only, so there allies contest each other too (Zilka 12-19: two
+   * allies shared it and one of them got everything); team mates do not.
    */
   private isContested(site: ZilkaSite, centerOwner: Player | null): boolean {
     if (centerOwner === null) return false;
@@ -596,7 +628,12 @@ export class ZilkaExecution implements Execution {
       if (o === 0 || o === me || checked.has(o)) continue;
       checked.add(o);
       const other = this.side(o);
-      if (other !== null && !centerOwner.isFriendly(other)) return true;
+      if (other === null) continue;
+      const shares =
+        site.kind === "state"
+          ? centerOwner.isOnSameTeam(other)
+          : centerOwner.isFriendly(other);
+      if (!shares) return true;
     }
     return false;
   }

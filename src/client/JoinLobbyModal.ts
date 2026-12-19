@@ -455,7 +455,9 @@ export class JoinLobbyModal extends BaseModal {
                   ${this.gameConfig ? this.renderGameConfig() : html``}
                   ${this.showStoreRow ? html`<lobby-store-row></lobby-store-row>` : nothing}
                   ${
-                    this.gameConfig?.zilkaMode === true &&
+                    (this.gameConfig?.zilkaMode === true ||
+                      this.gameConfig?.commanders === true ||
+                      this.gameConfig?.buffSites === true) &&
                     this.gameConfig.randomSpawn !== true
                       ? html`<zilka-start-points
                           class="block"
@@ -463,6 +465,10 @@ export class JoinLobbyModal extends BaseModal {
                           .mapSize=${this.gameConfig.gameMapSize}
                           .picks=${this.gameConfig.zilkaSpawnSlots ?? []}
                           .commanders=${this.gameConfig.zilkaCommanders ?? []}
+                          .withCommanders=${
+                            this.gameConfig.zilkaMode === true ||
+                            this.gameConfig.commanders === true
+                          }
                           .clients=${this.players}
                           .myClientID=${this.currentClientID}
                           .lobbyCreatorClientID=${hostClientID}

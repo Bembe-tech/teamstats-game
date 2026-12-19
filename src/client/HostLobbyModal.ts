@@ -58,7 +58,9 @@ import "./components/LobbyPresetControls";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
 import "./components/TspLobbyProfile";
+import { ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
 import "./components/ZilkaStartPoints";
+import { buffsDescription } from "./ZilkaInfo";
 import { modalHeader } from "./components/ui/ModalHeader";
 import { fetchCosmetics, InsufficientCurrency } from "./Cosmetics";
 import { gamePortal } from "./GamePortal";
@@ -177,7 +179,8 @@ export class HostLobbyModal extends BaseModal {
   @state() private troopsAndWorkers: boolean = false;
   @state() private bossMode: boolean = false;
   @state() private testLimit: boolean = false;
-  @state() private zilkaMode: boolean = false;
+  @state() private commanders: boolean = false;
+  @state() private buffSites: boolean = false;
   // Commanders & Buffs: start points the players picked (server's copy)
   @state() private zilkaSpawnSlots: { clientID: string; slot: number }[] = [];
   @state() private zilkaCommanders: { clientID: string; commander: number }[] =
@@ -796,7 +799,8 @@ export class HostLobbyModal extends BaseModal {
           this.fogOfWar,
           "🌫",
           "Fog of War",
-          "You only see around your land and units. Warships, SAMs and ports see further, so scout. Bigger countries, upgraded buildings and your railroads see further too. Spawns are hidden while players pick a spot. Your own nuke lights up its flight and the blast for a few seconds.",
+          "You only see around your land and units. Warships, SAMs and ports see further, so scout. Bigger countries, upgraded buildings and your railroads see further too. Spawns are hidden while players pick a spot. Your own nuke lights up its flight and the blast for a few seconds. " +
+            translateText("zilka.fog_rules", { cost: "3M" }),
           () => {
             this.fogOfWar = !this.fogOfWar;
             this.putGameConfig();
@@ -899,12 +903,25 @@ export class HostLobbyModal extends BaseModal {
               : nothing,
           )}
           ${card(
-            this.zilkaMode,
+            this.commanders,
             "🎖️",
-            "Commanders & Buffs",
-            "Pick a commander before you spawn: Warlord (cities hold 35k troops instead of 25k, +0.25% growth, faster attacks), Banker (half price buildings, more trade, train and conquest gold), Scientist (2x faster, 40% cheaper nukes, 25% bigger atom, hydrogen and MIRV blasts, half price silos), Tank (2x stronger, cheaper defense posts with 2x range, +10k troops each, linked to the railway) or Pirate (ships from 150k, +150k for each one owned up to 500k, cheap ports, more gold from captured trade ships). Ultimates (5 min cooldown) unlock for good with a level 5 city / level 5 port or factory / level 3 silo; the Tank's passive ultimate (10 defense posts) makes attacks on it 2x slower, the Pirate's (level 5 port) turns its warships into SAMs. The first buff sites are shown gray on the map from the spawn phase (no spawning right next to them) and turn active after 5 min: hold the tile for 10 s to capture an Oil Refinery (3x gold income) or Mercenary Barracks (+0.25% growth, +100k max troops). An enemy with land in the zone makes it contested: nobody gets the buff. After 3 min a site moves, the next one shows up gray and turns active 5 min later. From minute 20 THE STATE appears between the two biggest players (announced 1 min before; nobody can take it while two enemies border it): $10M and 5 min of +50% attack speed, 2x nukes, 2x vision and +250k troops. With Fog of War everyone sees twice as far, and the fog stays for dead players and spectators until their whole team is dead (the host spectating their own lobby sees everything).",
+            "Commanders",
+            translateText("zilka.commanders_desc", {
+              min: ZILKA.ultimateCooldownSec / 60,
+            }),
             () => {
-              this.zilkaMode = !this.zilkaMode;
+              this.commanders = !this.commanders;
+              this.putGameConfig();
+            },
+            html`<span class="ts-mode-hint">✍️ Created by <b>Zilka</b></span>`,
+          )}
+          ${card(
+            this.buffSites,
+            "🛢️",
+            "Buffs",
+            buffsDescription(),
+            () => {
+              this.buffSites = !this.buffSites;
               this.putGameConfig();
             },
             html`<span class="ts-mode-hint">✍️ Created by <b>Zilka</b></span>`,
@@ -1602,7 +1619,7 @@ export class HostLobbyModal extends BaseModal {
                 : this.tab}
             ></game-config-settings>
 
-            ${this.zilkaMode && this.tab === "players" && !this.useRandomMap
+            ${(this.commanders || this.buffSites) && this.tab === "players" && !this.useRandomMap
               ? html`<zilka-start-points
                   class="mb-4 block"
                   .gameMap=${this.selectedMap}
@@ -1611,6 +1628,7 @@ export class HostLobbyModal extends BaseModal {
                     : GameMapSize.Normal}
                   .picks=${this.zilkaSpawnSlots}
                   .commanders=${this.zilkaCommanders}
+                  .withCommanders=${this.commanders}
                   .clients=${this.clients}
                   .myClientID=${this.currentClientID}
                   .lobbyCreatorClientID=${this.lobbyCreatorClientID}
@@ -1982,7 +2000,8 @@ export class HostLobbyModal extends BaseModal {
     this.troopsAndWorkers = false;
     this.bossMode = false;
     this.testLimit = false;
-    this.zilkaMode = false;
+    this.commanders = false;
+    this.buffSites = false;
     this.strongNations = false;
     this.improvedTeams = false;
     this.improvedTeamsSides = "red_left";
@@ -2962,7 +2981,9 @@ export class HostLobbyModal extends BaseModal {
       troopsAndWorkers: this.troopsAndWorkers ? true : null,
       bossMode: this.bossMode ? true : null,
       testLimit: this.testLimit ? true : null,
-      zilkaMode: this.zilkaMode ? true : null,
+      zilkaMode: null,
+      commanders: this.commanders ? true : null,
+      buffSites: this.buffSites ? true : null,
       strongNations: this.strongNations ? true : null,
       improvedTeams: this.improvedTeams ? true : null,
       improvedTeamsSides: this.improvedTeams ? this.improvedTeamsSides : null,

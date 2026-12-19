@@ -11,7 +11,7 @@ import {
   zilkaSpawnBanRadius,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { FogOfWar } from "./FogOfWar";
-import { SITE_INFO, siteHelp } from "./hud/layers/ZilkaPanel";
+import { SITE_INFO, siteHelp } from "./ZilkaInfo";
 import type { GameView, PlayerView } from "./view";
 
 interface Hit {

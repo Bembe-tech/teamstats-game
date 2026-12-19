@@ -141,6 +141,38 @@ describe("Fog of War", () => {
     expect(out.railroadState[ref(150, 150)]).toBe(0);
   });
 
+  test("own radar: level 1 shows all neighbours' land, level 2 the whole map", () => {
+    const radar = (level: number, ownerID = ME, underConstruction = false) => ({
+      unitType: "Radar",
+      ownerID,
+      pos: ref(5, 5),
+      level,
+      underConstruction,
+    });
+    const tiles = world();
+    const NEIGHBOUR = 4;
+    // a neighbour with a far-away end, and a stranger at (150, 150)
+    for (let x = 10; x < 190; x++) tiles[ref(x, 5)] = NEIGHBOUR;
+    const far = ref(180, 5);
+    const see = (u: object) => {
+      const fog = new FogOfWar(W, H);
+      fog.filter(view(false), frame(1, tiles, [u]));
+      return fog;
+    };
+    for (const none of [radar(2, ALLY), radar(2, ME, true)]) {
+      expect(see(none).hidesTile(far)).toBe(true);
+    }
+    const one = see(radar(1));
+    expect(one.hidesTile(far)).toBe(false);
+    expect(one.hidesPlayer(NEIGHBOUR)).toBe(false);
+    expect(one.hidesTile(ref(150, 150))).toBe(true);
+    const two = see(radar(2));
+    expect(two.hidesTile(ref(150, 150))).toBe(false);
+    expect(two.hidesTile(ref(100, 100))).toBe(false);
+    // their numbers stay hidden
+    expect(two.hidesStatsOf(ENEMY)).toBe(true);
+  });
+
   test("enemy numbers are hidden, an ally's are not", () => {
     const fog = new FogOfWar(W, H);
     fog.filter(view(false), frame(1, world()));

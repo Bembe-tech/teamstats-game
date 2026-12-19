@@ -17,6 +17,7 @@ import {
   zilkaAttackSpeedPercent,
   zilkaTeamSpawnAreas,
   zilkaCost,
+  zilkaNukeSpeedMult,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
@@ -106,18 +107,28 @@ describe("Commanders & Buffs (Zilka)", () => {
     const cityA = game.unitInfo(UnitType.City).cost(game, a);
     const cityB = game.unitInfo(UnitType.City).cost(game, b);
     expect(cityA * 2n).toBe(cityB);
-    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(150_000n);
-    // Pirate ships get dearer with each one owned: 150k, 300k, 450k, 500k
+    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(250_000n);
+    // Pirate ships: 250k, then 500k at most
     const pz = b.zilka();
     const ship = (n: number) => zilkaCost(pz, UnitType.Warship, 250_000n, n);
-    expect(ship(1)).toBe(300_000n);
-    expect(ship(2)).toBe(450_000n);
+    expect(ship(1)).toBe(500_000n);
     expect(ship(3)).toBe(500_000n);
     expect(ship(20)).toBe(500_000n);
     // both pay half for a port (Banker: building, Pirate: port)
     expect(game.unitInfo(UnitType.Port).cost(game, b)).toBe(
       game.unitInfo(UnitType.Port).cost(game, a),
     );
+    // Banker: no discount on SAMs, silos, defense posts and radars (12-19)
+    const bz = a.zilka();
+    for (const t of [
+      UnitType.SAMLauncher,
+      UnitType.MissileSilo,
+      UnitType.DefensePost,
+      UnitType.Radar,
+    ]) {
+      expect(zilkaCost(bz, t, 1_000_000n)).toBe(1_000_000n);
+    }
+    expect(zilkaCost(bz, UnitType.Factory, 1_000_000n)).toBe(500_000n);
     patchZilka(a, { commander: Commander.Scientist });
     expect(game.unitInfo(UnitType.AtomBomb).cost(game, a)).toBe(450_000n);
     expect(game.unitInfo(UnitType.AtomBomb).cost(game, b)).toBe(750_000n);
@@ -249,6 +260,62 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(a.zilka()!.stateOn).toBe(true);
   });
 
+  test("The State: allies who share it contest each other, team mates do not", async () => {
+    const { game, a, b } = await makeGame(true);
+    a.createAllianceRequest(b)!.accept();
+    // (the alliance would run out before minute 20)
+    const friends = vi.spyOn(a, "isFriendly").mockReturnValue(true);
+    executeTicks(game, ZILKA.stateFirstSec * 10 + 30);
+    const st = a.zilkaSites()!.find((s) => s.kind === "state")!;
+    expect(st.active).toBe(true);
+    let edge = -1;
+    for (let dx = -st.radius + 1; dx < st.radius && edge < 0; dx++) {
+      const t = game.ref(st.x + dx, st.y + 2);
+      if (game.isLand(t)) edge = t;
+    }
+    a.conquer(st.tile);
+    b.conquer(edge);
+    executeTicks(game, (ZILKA.stateCaptureHoldSec + 3) * 10);
+    expect(a.zilka()!.stateOn).toBe(false);
+    expect(b.zilka()!.stateOn).toBe(false);
+    expect(a.zilkaSites()!.find((s) => s.id === st.id)!.contested).toBe(true);
+    // the same two as team mates: the one on the tile takes it
+    vi.spyOn(a, "isOnSameTeam").mockReturnValue(true);
+    executeTicks(game, (ZILKA.stateCaptureHoldSec + 3) * 10);
+    expect(a.zilka()!.stateOn).toBe(true);
+    friends.mockRestore();
+  });
+
+  test("Commanders and Buffs are separate modes, zilkaMode is both", async () => {
+    const start = async (cfg: object) => {
+      const game = await setup("plains", cfg, [], undefined, undefined, false);
+      const ia = new PlayerInfo("a", PlayerType.Human, null, "a");
+      const n = new PlayerInfo("n", PlayerType.Nation, null, "n");
+      for (const i of [ia, n]) game.addPlayer(i);
+      game.addExecution(new ZilkaExecution());
+      game.addExecution(new SpawnExecution(gameID, ia, game.ref(20, 50)));
+      game.addExecution(new SpawnExecution(gameID, n, game.ref(80, 50)));
+      while (game.inSpawnPhase()) game.executeNextTick();
+      executeTicks(game, 15);
+      return { game, a: game.player("a"), n: game.player("n") };
+    };
+    const c = await start({ commanders: true });
+    expect(c.a.zilkaSites() ?? []).toHaveLength(0);
+    expect(c.n.zilka()!.commander).not.toBe(Commander.None);
+    expect(pickCommander(c.game, c.a, Commander.Tank)).toBe(true);
+    executeTicks(c.game, ZILKA.stateFirstSec * 10 + 30);
+    expect(c.a.zilkaSites() ?? []).toHaveLength(0);
+
+    const s = await start({ buffSites: true });
+    expect(s.a.zilkaSites()!.length).toBeGreaterThanOrEqual(2);
+    expect(s.n.zilka()!.commander).toBe(Commander.None);
+    expect(pickCommander(s.game, s.a, Commander.Tank)).toBe(false);
+
+    const both = await start({ zilkaMode: true });
+    expect(both.a.zilkaSites()!.length).toBeGreaterThanOrEqual(2);
+    expect(both.n.zilka()!.commander).not.toBe(Commander.None);
+  });
+
   test("nobody may spawn right next to a buff site", async () => {
     const game = await setup(
       "plains",
@@ -273,25 +340,30 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(game.player("a").hasSpawned()).toBe(false);
   });
 
-  test("Tank: cheaper defense posts, Scientist: cheaper silos", async () => {
+  test("Tank: normal price defense posts, Scientist: cheaper silos and SAMs", async () => {
     const { game, a, b } = await makeGame(true, {
       a: Commander.Tank,
       b: Commander.Scientist,
     });
-    expect(game.unitInfo(UnitType.DefensePost).cost(game, a) * 2n).toBe(
+    expect(game.unitInfo(UnitType.DefensePost).cost(game, a)).toBe(
       game.unitInfo(UnitType.DefensePost).cost(game, b),
     );
+    expect(game.unitInfo(UnitType.SAMLauncher).cost(game, b) * 2n).toBe(
+      game.unitInfo(UnitType.SAMLauncher).cost(game, a),
+    );
+    expect(zilkaNukeSpeedMult(b.zilka())).toBe(4);
     expect(game.unitInfo(UnitType.MissileSilo).cost(game, b) * 2n).toBe(
       game.unitInfo(UnitType.MissileSilo).cost(game, a),
     );
   });
 
-  test("Warlord ultimate: locked until a level 5 city, then +250k, then cooldown", async () => {
+  test("Warlord ultimate: locked until a level 5 city, then +100k, then cooldown", async () => {
     const { game, a } = await makeGame(true, { a: Commander.Warlord });
     expect(useUltimate(game, a, null)).toBe(false);
     giveCity(game, a, 20, 50, 5);
     executeTicks(game, 30);
     expect(a.zilka()!.ultUnlocked).toBe(true);
+    expect(COMMANDERS.warlord.ultTroops).toBe(1_000_000); // 100k shown
     const before = a.troops();
     expect(useUltimate(game, a, null)).toBe(true);
     expect(a.troops() - before).toBeGreaterThanOrEqual(
@@ -302,9 +374,10 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(useUltimate(game, a, null)).toBe(true);
   });
 
-  test("Scientist ultimate freezes the target for 10 s", async () => {
+  test("Scientist ultimate stuns the target for 3 s", async () => {
     const { game, a, b } = await makeGame(true, { a: Commander.Scientist });
     patchZilka(a, { ultUnlocked: true });
+    expect(COMMANDERS.scientist.freezeSec).toBe(3);
     // keep the unlock (no silo): test the effect only
     const freeze = () => useUltimate(game, a, b);
     // the per-second unlock check would lock it again: fire right away
@@ -325,13 +398,13 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(b.gold()).toBe(g2 + 1000n);
   });
 
-  test("Tank ultimate: passive, attacks against it x2 slower", async () => {
+  test("Tank ultimate: passive, attacks against it take x1.5 as long", async () => {
     const { game, a, b } = await makeGame(true, { a: Commander.Tank });
     const z = { ...a.zilka()! };
     expect(zilkaAttackSpeedPercent(b.zilka(), z)).toBe(100);
     patchZilka(a, { ultUnlocked: true });
     expect(useUltimate(game, a, null)).toBe(false); // no button
-    expect(zilkaAttackSpeedPercent(b.zilka(), a.zilka())).toBe(50);
+    expect(zilkaAttackSpeedPercent(b.zilka(), a.zilka())).toBeCloseTo(66.67, 1);
   });
 
   test("Tank: defense posts join the railway when a factory is in range", async () => {
@@ -374,7 +447,9 @@ describe("Commanders & Buffs (Zilka)", () => {
     b.addGold(10_000_000n);
     // (buildUnit doesn't check the terrain: any tile works for the price test)
     const water = a.spawnTile()!;
-    const ship = a.buildUnit(UnitType.Warship, water, { patrolTile: water });
+    const ship = a.buildUnit(UnitType.Warship, water, {
+      patrolTile: water,
+    });
     expect(ship.level()).toBe(1);
     expect(a.canUpgradeUnit(ship)).toBe(true);
     const gold = a.gold();

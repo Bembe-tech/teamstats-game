@@ -223,6 +223,8 @@ export enum UnitType {
   MIRVWarhead = "MIRV Warhead",
   Train = "Train",
   Factory = "Factory",
+  /** TeamStats.Pro Fog of War only (engine-lib game/Radar.ts). */
+  Radar = "Radar",
 }
 
 export enum TrainType {
@@ -253,6 +255,7 @@ export const Structures = unitTypeGroup([
   UnitType.MissileSilo,
   UnitType.Port,
   UnitType.Factory,
+  UnitType.Radar,
 ] as const);
 
 export const BuildMenus = unitTypeGroup([

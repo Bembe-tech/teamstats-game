@@ -174,6 +174,7 @@ export class UnitDisplay extends LitElement implements Controller {
   private _missileSilo = 0;
   private _port = 0;
   private _defensePost = 0;
+  private _radar = 0;
   private _samLauncher = 0;
   private allDisabled = false;
   private enabledUnitCount = 0;
@@ -778,6 +779,7 @@ export class UnitDisplay extends LitElement implements Controller {
     this._missileSilo = player.totalUnitLevels(UnitType.MissileSilo);
     this._port = player.totalUnitLevels(UnitType.Port);
     this._defensePost = player.totalUnitLevels(UnitType.DefensePost);
+    this._radar = player.totalUnitLevels(UnitType.Radar);
     this._samLauncher = player.totalUnitLevels(UnitType.SAMLauncher);
     this._factories = player.totalUnitLevels(UnitType.Factory);
     this._warships = player.totalUnitLevels(UnitType.Warship);
@@ -812,6 +814,7 @@ export class UnitDisplay extends LitElement implements Controller {
       this._defensePost,
       this._missileSilo,
       this._samLauncher,
+      this._radar,
       this._warships,
       ...BuildMenus.types.map((type) => this.buildState(type, needs)),
     ].join();
@@ -938,6 +941,14 @@ export class UnitDisplay extends LitElement implements Controller {
               UnitType.MIRV,
               "mirv",
               this.getHotkey("buildMIRV", "Digit0"),
+              needs,
+            )}
+            ${this.renderUnitItem(
+              "radar",
+              this._radar,
+              UnitType.Radar,
+              "radar",
+              this.getHotkey("buildRadar", "KeyV"),
               needs,
             )}
           </div>

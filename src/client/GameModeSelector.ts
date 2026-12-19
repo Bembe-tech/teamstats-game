@@ -737,6 +737,11 @@ export class GameModeSelector extends LitElement {
             Unofficial fan project. Not affiliated with or endorsed by
             OpenFront.
           </p>
+          <p
+            class="mx-auto mt-4 w-fit max-w-full rounded-md border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-center text-sm font-semibold text-amber-200"
+          >
+            🎥 ${translateText("main.streamer_note")}
+          </p>
         </section>
         <div class="ts-actions">
           ${!/(?:^|; )tsp_host_ui=1/.test(document.cookie) &&
@@ -780,6 +785,8 @@ export class GameModeSelector extends LitElement {
         <div class="ts-modes">
           <span class="ts-modes-label">Lobby modes</span>
           <span class="ts-chip">Fog of War</span>
+          <span class="ts-chip">Commanders</span>
+          <span class="ts-chip">Buffs</span>
           <span class="ts-chip">King of the Hill</span>
           <span class="ts-chip">King of the Hill 2</span>
           <span class="ts-chip">4D Time Warp</span>

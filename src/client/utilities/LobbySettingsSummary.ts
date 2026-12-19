@@ -64,6 +64,7 @@ export const DISABLED_UNIT_KEYS: Record<string, string> = {
   "Atom Bomb": "unit_type.atom_bomb",
   "Hydrogen Bomb": "unit_type.hydrogen_bomb",
   MIRV: "unit_type.mirv",
+  Radar: "unit_type.radar",
   "Trade Ship": "player_stats_table.unit.trade",
   Transport: "player_stats_table.unit.trans",
   "MIRV Warhead": "player_stats_table.unit.mirvw",
@@ -181,9 +182,15 @@ export function notableLobbySettings(
       label: translateText("game_settings.king_of_the_hill_2"),
       value: `${c.kingOfTheHill2Minutes ?? 5} min, ${c.kingOfTheHill2ArmyShare ?? 30}%`,
     });
-  if (c.zilkaMode)
+  // (zilkaMode = the old single switch for both)
+  if (c.zilkaMode || c.commanders)
     items.push({
-      label: translateText("game_settings.zilka_mode"),
+      label: translateText("game_settings.commanders_mode"),
+      value: enabled,
+    });
+  if (c.zilkaMode || c.buffSites)
+    items.push({
+      label: translateText("game_settings.buffs_mode"),
       value: enabled,
     });
   if (c.bossMode)

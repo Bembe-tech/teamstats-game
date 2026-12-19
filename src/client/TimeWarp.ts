@@ -65,6 +65,7 @@ const SNAP_TYPES = new Set<string>([
   UnitType.SAMLauncher,
   UnitType.MissileSilo,
   UnitType.Factory,
+  UnitType.Radar,
 ]);
 
 interface TickGroup {

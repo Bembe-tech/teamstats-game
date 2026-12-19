@@ -13,14 +13,14 @@ import {
   Commander,
   ZILKA_RANDOM_SLOT,
   ZilkaSpawnSlot,
-  commanderKey,
   withZilkaSpawnAreas,
   zilkaSpawnSlots,
 } from "@openfront/engine-lib/game/ZilkaMode";
-import { assetUrl } from "@openfront/shared/AssetUrls";
 import { ClientInfo } from "@openfront/shared/WireSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { translateText } from "../Utils";
+import { commanderBanner, commanderInfo } from "../ZilkaInfo";
 import {
   loadCachedTerrainMap,
   terrainMapFileLoader,
@@ -39,14 +39,6 @@ const SLOT_COLORS = [
   "#14b8a6",
   "#ec4899",
 ];
-
-const COMMANDERS: Record<number, { name: string; color: string }> = {
-  [Commander.Warlord]: { name: "Warlord", color: "#f87171" },
-  [Commander.Banker]: { name: "Banker", color: "#facc15" },
-  [Commander.Scientist]: { name: "Scientist", color: "#84cc16" },
-  [Commander.Tank]: { name: "Tank", color: "#60a5fa" },
-  [Commander.Pirate]: { name: "Pirate", color: "#e5e7eb" },
-};
 
 const TEAM_COLORS: Record<string, string> = {
   Red: "#ef4444",
@@ -67,6 +59,8 @@ export class ZilkaStartPoints extends LitElement {
   @property({ attribute: false }) clients: ClientInfo[] = [];
   @property({ attribute: false }) myClientID = "";
   @property({ attribute: false }) lobbyCreatorClientID = "";
+  /** The Commanders mode is on (with Buffs alone there is nothing to pick). */
+  @property({ attribute: false }) withCommanders = true;
   /** Team games: show the team column (the server's preview teams). */
   @property({ attribute: false }) teams = false;
   /** Team games with a number of teams: each team gets its own points. */
@@ -76,6 +70,8 @@ export class ZilkaStartPoints extends LitElement {
   @state() private mapW = 2;
   @state() private mapH = 1;
   @state() private error = "";
+  /** The commander whose description is open (null: your own pick). */
+  @state() private shown: number | null = null;
   private loadedFor = "";
 
   createRenderRoot() {
@@ -171,6 +167,7 @@ export class ZilkaStartPoints extends LitElement {
         class="w-full rounded-md border border-white/20 bg-slate-800 px-2 py-1 text-sm text-white"
         @change=${(e: Event) => {
           const v = (e.target as HTMLSelectElement).value;
+          this.shown = null;
           this.send({ commander: v === "" ? null : Number(v) });
         }}
       >
@@ -179,7 +176,7 @@ export class ZilkaStartPoints extends LitElement {
         ${COMMANDER_IDS.map(
           (id) =>
             html`<option value=${id} ?selected=${c === id}>
-              ${COMMANDERS[id].name}
+              ${commanderInfo(id)?.name}
             </option>`,
         )}
       </select>`;
@@ -189,16 +186,83 @@ export class ZilkaStartPoints extends LitElement {
     if (c === 0) return html`<span class="text-white/80">? Random</span>`;
     return html`<span
       class="inline-flex items-center gap-1 font-semibold"
-      style="color:${COMMANDERS[c]?.color ?? "#fff"}"
+      style="color:${commanderInfo(c)?.text ?? "#fff"}"
     >
       <img
-        src=${assetUrl(
-          `images/zilka/banner-${commanderKey(c as Commander)}.png`,
-        )}
+        src=${commanderBanner(c as Commander)}
         class="h-5 w-4 object-contain"
         alt=""
-      />${COMMANDERS[c]?.name ?? "?"}
+      />${commanderInfo(c)?.name ?? "?"}
     </span>`;
+  }
+
+  /**
+   * What each commander does (Zilka 12-19: players want to know before they
+   * pick). A tab per commander, the description of the open one under it; the
+   * button takes that commander.
+   */
+  private renderCommanderInfo() {
+    const mine = this.commanderOf(this.myClientID);
+    const open = this.shown ?? (mine !== null && mine > 0 ? mine : null);
+    const info = open === null ? null : commanderInfo(open);
+    const inLobby = this.players().some((c) => c.clientID === this.myClientID);
+    return html`<div class="mb-3 rounded-lg bg-black/25 p-2">
+      <div class="flex flex-wrap gap-1.5">
+        ${COMMANDER_IDS.map((id) => {
+          const i = commanderInfo(id)!;
+          return html`<button
+            type="button"
+            data-commander=${id}
+            class="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-sm font-bold ${
+              open === id ? "" : "opacity-70 hover:opacity-100"
+            }"
+            style="color:${i.text};background:${i.dark};border-color:${
+              open === id ? i.color : "transparent"
+            }"
+            @click=${() => (this.shown = id)}
+          >
+            <img
+              src=${commanderBanner(id)}
+              class="h-5 w-4 object-contain"
+              alt=""
+            />${i.name}${mine === id ? " ✓" : ""}
+          </button>`;
+        })}
+      </div>
+      ${
+        info === null || open === null
+          ? html`<div class="mt-2 text-sm text-white/70">
+              ${
+                mine === 0
+                  ? translateText("zilka.random_info")
+                  : translateText("zilka.lobby_hint")
+              }
+            </div>`
+          : html`<div class="mt-2 text-sm leading-snug text-white/90">
+              <div>${info.about}</div>
+              <ul class="mt-1 list-disc pl-5">
+                ${info.perks.map((p) => html`<li>${p}</li>`)}
+              </ul>
+              <div class="mt-1 text-amber-200">
+                <b>${translateText("zilka.ultimate")}:</b> ${info.ultimate}
+              </div>
+              <div class="text-white/60">
+                ${translateText("zilka.unlock", { condition: info.unlock })}
+              </div>
+              ${
+                inLobby && mine !== open
+                  ? html`<button
+                      type="button"
+                      class="mt-2 rounded-md bg-amber-500 px-3 py-1 text-sm font-bold text-black hover:bg-amber-400"
+                      @click=${() => this.send({ commander: open })}
+                    >
+                      ${translateText("zilka.choose", { name: info.name })}
+                    </button>`
+                  : nothing
+              }
+            </div>`
+      }
+    </div>`;
   }
 
   private renderSlot(slot: number | null, mine: boolean) {
@@ -335,19 +399,29 @@ export class ZilkaStartPoints extends LitElement {
     >
       <div class="mb-1 flex items-baseline justify-between gap-2">
         <div class="text-sm font-bold uppercase tracking-wider text-amber-300">
-          🎖️ Commanders &amp; start points
+          ${this.withCommanders ? "🎖️ Commanders & start points" : "🛢️ Start points"}
         </div>
         <div class="text-[11px] text-white/50">
-          Commanders &amp; Buffs · by Zilka
+          Created by Zilka
         </div>
       </div>
       <div class="mb-2 text-xs text-white/70">
-        Set your row: your <b>commander</b> and your <b>start point</b> (or
-        click a number on the map). In team games each team has its own numbers
+        ${
+          this.withCommanders
+            ? html`Set your row: your <b>commander</b> and your
+                <b>start point</b>`
+            : html`Set your <b>start point</b>`
+        }
+        (or click a number on the map). In team games each team has its own numbers
         on its side of the map. <b>?</b> = random. <b>Map</b> = you pick your
-        spot in the spawn phase as usual. You can still change the commander in
-        the spawn phase.
+        spot in the spawn phase as usual.
+        ${
+          this.withCommanders
+            ? "You can still change the commander in the spawn phase."
+            : nothing
+        }
       </div>
+      ${this.withCommanders ? this.renderCommanderInfo() : nothing}
       <div class="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div class="overflow-x-auto">
           <table class="w-full border-separate border-spacing-y-1 text-sm">
@@ -356,7 +430,11 @@ export class ZilkaStartPoints extends LitElement {
                 class="text-left text-[10px] uppercase tracking-widest text-white/50"
               >
                 <th class="px-2">Player</th>
-                <th class="px-2">Commander</th>
+                ${
+                  this.withCommanders
+                    ? html`<th class="px-2">Commander</th>`
+                    : nothing
+                }
                 <th class="px-2">Start</th>
                 ${this.teams ? html`<th class="px-2">Team</th>` : nothing}
               </tr>
@@ -382,9 +460,16 @@ export class ZilkaStartPoints extends LitElement {
                         : nothing
                     }
                   </td>
-                  <td class="px-2 py-1">
-                    ${this.renderCommander(this.commanderOf(c.clientID), mine)}
-                  </td>
+                  ${
+                    this.withCommanders
+                      ? html`<td class="px-2 py-1">
+                          ${this.renderCommander(
+                            this.commanderOf(c.clientID),
+                            mine,
+                          )}
+                        </td>`
+                      : nothing
+                  }
                   <td class="${this.teams ? "" : "rounded-r-md"} px-2 py-1">
                     ${this.renderSlot(this.slotOf(c.clientID), mine)}
                   </td>

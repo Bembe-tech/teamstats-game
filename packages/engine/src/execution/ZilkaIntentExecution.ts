@@ -11,7 +11,7 @@ import { COMMANDER_IDS, Commander } from "@openfront/engine-lib/game/ZilkaMode";
 import { patchZilka, useUltimate } from "./ZilkaExecution";
 
 export function pickCommander(mg: Game, p: Player, c: number): boolean {
-  if (!mg.config().zilkaMode() || p.type() === PlayerType.Bot) return false;
+  if (!mg.config().commandersMode() || p.type() === PlayerType.Bot) return false;
   if (!(COMMANDER_IDS as readonly number[]).includes(c)) return false;
   const current = p.zilka()?.commander ?? Commander.None;
   if (!mg.inSpawnPhase() && current !== Commander.None) return false;

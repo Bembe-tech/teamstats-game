@@ -27,6 +27,7 @@ import {
   zilkaRegenBp,
   ZILKA,
 } from "../game/ZilkaMode";
+import { RADAR } from "../game/Radar";
 import { WORKFORCE } from "../game/WorkforceRules";
 import { assertNever } from "../Util";
 
@@ -236,6 +237,8 @@ export class Config {
   isUnitDisabled(unitType: UnitType): boolean {
     // Submarines exist only in the Improved Teams mode
     if (unitType === UnitType.Submarine && !this.improvedTeams()) return true;
+    // The radar looks through the fog: no fog, no radar
+    if (unitType === UnitType.Radar && !this.fogOfWar()) return true;
     return this._gameConfig.disabledUnits?.includes(unitType) ?? false;
   }
   instantBuild(): boolean {
@@ -308,7 +311,20 @@ export class Config {
   }
   /** TeamStats.Pro Commanders & Buffs, created by Zilka (game/ZilkaMode.ts). */
   zilkaMode(): boolean {
-    return this._gameConfig.zilkaMode ?? false;
+    return this.commandersMode() || this.buffsMode();
+  }
+  /** Commanders and their ultimates (one half of Commanders & Buffs). */
+  commandersMode(): boolean {
+    return (
+      this._gameConfig.zilkaMode === true ||
+      this._gameConfig.commanders === true
+    );
+  }
+  /** Buff sites and THE STATE (the other half of Commanders & Buffs). */
+  buffsMode(): boolean {
+    return (
+      this._gameConfig.zilkaMode === true || this._gameConfig.buffSites === true
+    );
   }
   /** Commanders & Buffs view of a player (null outside the mode). */
   protected zv(player: PlayerLike): ZilkaView | null {
@@ -426,6 +442,14 @@ export class Config {
           constructionDuration: this.instantBuild()
             ? 0
             : SAM_CONSTRUCTION_TICKS,
+          upgradable: true,
+        };
+        break;
+      case UnitType.Radar:
+        info = {
+          constructionDuration: this.instantBuild()
+            ? 0
+            : RADAR.constructionTicks,
           upgradable: true,
         };
         break;

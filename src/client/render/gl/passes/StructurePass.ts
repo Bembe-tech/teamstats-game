@@ -21,6 +21,7 @@ import {
   UT_FACTORY,
   UT_MISSILE_SILO,
   UT_PORT,
+  UT_RADAR,
   UT_SAM_LAUNCHER,
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
@@ -54,23 +55,61 @@ const STRUCTURE_ORDER = [
   UT_DEFENSE_POST,
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
+  UT_RADAR,
 ] as const;
 
 const ATLAS_COLS = STRUCTURE_ORDER.length;
 
-/** Icon atlas copy with the given column redrawn as a white airplane. */
-function withAirportIcon(img: HTMLImageElement, col: number): TexImageSource {
+/** Columns of the atlas image on disk; the radar's is drawn here at load. */
+const FILE_ATLAS_COLS = 6;
+
+/**
+ * The icon atlas plus the Radar's column (TeamStats.Pro Fog of War): a radar
+ * screen with its sweep, in white like the others.
+ */
+function withRadarIcon(img: HTMLImageElement): HTMLCanvasElement {
+  const cell = img.width / FILE_ATLAS_COLS;
   const canvas = document.createElement("canvas");
-  canvas.width = img.width;
+  canvas.width = cell * ATLAS_COLS;
   canvas.height = img.height;
   const ctx = canvas.getContext("2d");
-  if (ctx === null) return img;
+  if (ctx === null) return canvas;
   ctx.drawImage(img, 0, 0);
-  const cell = img.width / ATLAS_COLS;
-  ctx.clearRect(col * cell, 0, cell, img.height);
   ctx.save();
-  ctx.translate(col * cell + cell / 2, img.height / 2);
+  ctx.translate(
+    STRUCTURE_ORDER.indexOf(UT_RADAR) * cell + cell / 2,
+    img.height / 2,
+  );
   ctx.scale(cell / 64, img.height / 64);
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = 5;
+  for (const r of [26, 14]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  return canvas;
+}
+
+/** Redraws the given column of the icon atlas as a white airplane. */
+function withAirportIcon(
+  canvas: HTMLCanvasElement,
+  col: number,
+): TexImageSource {
+  const ctx = canvas.getContext("2d");
+  if (ctx === null) return canvas;
+  const cell = canvas.width / ATLAS_COLS;
+  ctx.clearRect(col * cell, 0, cell, canvas.height);
+  ctx.save();
+  ctx.translate(col * cell + cell / 2, canvas.height / 2);
+  ctx.scale(cell / 64, canvas.height / 64);
   ctx.rotate(-Math.PI / 4);
   ctx.fillStyle = "#ffffff";
   ctx.fill(airplanePath(), "nonzero");
@@ -306,9 +345,10 @@ export class StructurePass {
     img.crossOrigin = "anonymous";
     img.src = iconAtlasUrl;
     await img.decode();
+    const atlas = withRadarIcon(img);
     const source: TexImageSource = this.airportIcon
-      ? withAirportIcon(img, STRUCTURE_ORDER.indexOf(UT_PORT))
-      : img;
+      ? withAirportIcon(atlas, STRUCTURE_ORDER.indexOf(UT_PORT))
+      : atlas;
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);

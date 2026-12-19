@@ -102,6 +102,7 @@ import {
 } from "./TransportShipUtils";
 import { findTroopRoute } from "./TroopRoute";
 import { Commander } from "@openfront/engine-lib/game/ZilkaMode";
+import { RADAR } from "@openfront/engine-lib/game/Radar";
 import { UnitImpl } from "./UnitImpl";
 import { WORKFORCE, type WorkforceView } from "./Workforce";
 import type { ZilkaSite, ZilkaView } from "@openfront/engine-lib/game/ZilkaMode";
@@ -1322,6 +1323,11 @@ export class PlayerImpl implements Player {
     ) {
       return false;
     }
+    // Fog of War (Zilka 12-19): you only trade with allies and team mates
+    // (nobody trades with a country they do not know)
+    if (this.mg.config().fogOfWar() && !this.isFriendly(other, true)) {
+      return false;
+    }
     const embargo =
       other.hasEmbargoAgainst(this) || this.hasEmbargoAgainst(other);
     return !embargo && other.id() !== this.id();
@@ -1773,6 +1779,9 @@ export class PlayerImpl implements Player {
     if (unit.owner() !== this) {
       return false;
     }
+    if (unit.type() === UnitType.Radar && unit.level() >= RADAR.maxLevel) {
+      return false;
+    }
     return true;
   }
 
@@ -1929,6 +1938,7 @@ export class PlayerImpl implements Player {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Radar:
         return this.landBasedStructureSpawn(targetTile, validTiles);
       default:
         assertNever(unitType);

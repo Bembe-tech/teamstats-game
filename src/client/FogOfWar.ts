@@ -21,6 +21,9 @@
 //   - a player attacking you (land attack on you right now) shows only
 //     their troop count in the HUD (hover box, player panel, attacks list);
 //     gold, buildings and their land stay hidden;
+//   - a finished Radar of the player's own (engine-lib game/Radar.ts): level 1
+//     shows the whole land of every neighbour, level 2 the whole map. Gold,
+//     troops and buildings of others stay hidden in the HUD;
 //   - the player's OWN nukes (not allies') light up the sky around them in
 //     flight, and the blast area stays visible for a few seconds after the
 //     detonation, then goes back under the fog.
@@ -28,6 +31,7 @@
 // Buffs: there it stays until the game ends).
 
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { RADAR } from "@openfront/engine-lib/game/Radar";
 import { FALLOUT_BIT, OWNER_MASK } from "./render/gl/utils/TileCodec";
 import type {
   AttackRingInput,
@@ -72,6 +76,7 @@ const UNIT_VISION: Record<string, number> = {
   [UnitType.MissileSilo]: 35,
   [UnitType.City]: 35,
   [UnitType.Factory]: 30,
+  [UnitType.Radar]: 75,
 };
 
 // Own nukes: vision around the missile in flight, and around the blast for
@@ -128,6 +133,10 @@ export class FogOfWar {
   private sinceCounts = 0;
   private friendKey = "";
   private sinceSeen = 0;
+  // Own Radar: 0 none, else its best level; cells of the neighbours' land
+  private radarLevel = 0;
+  private readonly radarVis: Uint8Array;
+  private sinceRadar = 0;
   // Which enemy structures were shown last update (count + id sum), so the
   // renderer rebuilds structures only when that set changes.
   private shownStructCount = -1;
@@ -166,6 +175,7 @@ export class FogOfWar {
     this.prevVis = new Uint8Array(n);
     this.landVis = new Uint8Array(n);
     this.dist = new Uint16Array(n);
+    this.radarVis = new Uint8Array(n);
     this.railCell = new Uint8Array(n);
     this.railQueue = new Int32Array(n);
     this.railHas = new Uint8Array(n);
@@ -632,10 +642,64 @@ export class FogOfWar {
     }
     this.vis.set(this.landVis);
     this.stampUnits(frame);
+    this.applyRadar(frame);
     // The leaderboard only needs to know who is in sight once a second.
     if (this.sinceSeen === 0 || ++this.sinceSeen >= SEEN_EVERY) {
       this.sinceSeen = 1;
       this.computeSeenPlayers(tiles);
+    }
+  }
+
+  /** Level 1: the neighbours' land (found again once a second), 2: everything. */
+  private applyRadar(frame: FrameData): void {
+    let level = 0;
+    for (const u of frame.units.values()) {
+      if (
+        u.unitType === UnitType.Radar &&
+        (u.ownerID & OWNER_MASK) === this.mySmallID &&
+        !u.underConstruction &&
+        u.level > level
+      ) {
+        level = u.level;
+      }
+    }
+    const changed = level !== this.radarLevel;
+    this.radarLevel = level;
+    if (level === 0) return;
+    if (level >= RADAR.fullMapLevel) {
+      this.vis.fill(1);
+      return;
+    }
+    if (changed || ++this.sinceRadar >= SEEN_EVERY) {
+      this.sinceRadar = 0;
+      this.findNeighbourLand(frame.tileState);
+    }
+    for (let i = 0; i < this.vis.length; i++) {
+      if (this.radarVis[i] === 1) this.vis[i] = 1;
+    }
+  }
+
+  private findNeighbourLand(tiles: FrameData["tileState"]): void {
+    const { w, h, cw, mySmallID: me, radarVis } = this;
+    const neighbour = new Uint8Array(OWNER_MASK + 1);
+    const n = w * h;
+    for (let i = 0; i < n; i++) {
+      if ((tiles[i] & OWNER_MASK) !== me) continue;
+      const x = i % w;
+      if (x > 0) neighbour[tiles[i - 1] & OWNER_MASK] = 1;
+      if (x < w - 1) neighbour[tiles[i + 1] & OWNER_MASK] = 1;
+      if (i >= w) neighbour[tiles[i - w] & OWNER_MASK] = 1;
+      if (i + w < n) neighbour[tiles[i + w] & OWNER_MASK] = 1;
+    }
+    neighbour[0] = 0; // free land and water
+    radarVis.fill(0);
+    for (let y = 0; y < h; y++) {
+      const rowCell = ((y / CELL) | 0) * cw;
+      const rowTile = y * w;
+      for (let x = 0; x < w; x++) {
+        if (neighbour[tiles[rowTile + x] & OWNER_MASK] === 1)
+          radarVis[rowCell + ((x / CELL) | 0)] = 1;
+      }
     }
   }
 

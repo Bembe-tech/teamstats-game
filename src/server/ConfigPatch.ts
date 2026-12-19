@@ -63,6 +63,8 @@ const NULLABLE_KEYS = [
   "homeEconomy",
   "kingOfTheHill",
   "zilkaMode",
+  "commanders",
+  "buffSites",
   "kingOfTheHillMinutes",
   "kingOfTheHill2",
   "kingOfTheHill2Minutes",
