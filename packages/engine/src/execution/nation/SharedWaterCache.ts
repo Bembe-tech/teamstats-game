@@ -77,24 +77,31 @@ export class SharedWaterCache {
   get(player: Player): Set<number> | null {
     const tick = this.game.ticks();
     // TeamStats Test Limit: rebuilt less often (game/TestLimitMode.ts)
+    // and spread out: each build re-scans the coasts of only one slice of
+    // the players, so no single tick pays for all ~1000 of them.
     const ttl = this.game.config().testLimit()
-      ? TEST_LIMIT.sharedWaterTicks
+      ? TEST_LIMIT.sharedWaterTicks / TEST_LIMIT.sharedWaterSlices
       : TTL_TICKS;
     if (this.byPlayer === null || tick - this.tick >= ttl) {
-      this.byPlayer = this.build();
+      this.byPlayer = this.build(tick);
       this.tick = tick;
     }
     return this.byPlayer.get(player) ?? null;
   }
 
-  private waterFor(player: Player, waterVersion: number): PlayerWater {
+  private waterFor(
+    player: Player,
+    waterVersion: number,
+    allowStale = false,
+  ): PlayerWater {
     const game = this.game;
     const tileVersion = player.tileChangeVersion();
     const cached = this.playerWater.get(player);
     if (
       cached !== undefined &&
-      cached.tileVersion === tileVersion &&
-      cached.waterVersion === waterVersion
+      (allowStale ||
+        (cached.tileVersion === tileVersion &&
+          cached.waterVersion === waterVersion))
     ) {
       return cached;
     }
@@ -120,8 +127,15 @@ export class SharedWaterCache {
     return entry;
   }
 
-  private build(): Map<Player, Set<number> | null> {
+  private build(tick: number): Map<Player, Set<number> | null> {
     const game = this.game;
+    // TeamStats Test Limit: only players in this build's slice are re-scanned
+    // (each player still at least every TEST_LIMIT.sharedWaterTicks).
+    const slices = game.config().testLimit() ? TEST_LIMIT.sharedWaterSlices : 1;
+    const slice =
+      slices > 1
+        ? Math.floor(tick / (TEST_LIMIT.sharedWaterTicks / slices)) % slices
+        : 0;
 
     // Pass 1: for each non-bot player, record which water bodies they touch
     // and which lakes have them as a candidate trade partner. Bots are skipped
@@ -137,7 +151,11 @@ export class SharedWaterCache {
     for (const player of game.players()) {
       if (player.type() === PlayerType.Bot) continue;
 
-      const { hasOcean, lakes } = this.waterFor(player, waterVersion);
+      const { hasOcean, lakes } = this.waterFor(
+        player,
+        waterVersion,
+        slices > 1 && player.smallID() % slices !== slice,
+      );
       playerToWater.set(player, { hasOcean, lakes });
 
       for (const c of lakes) {

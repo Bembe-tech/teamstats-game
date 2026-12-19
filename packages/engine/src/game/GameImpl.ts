@@ -1249,6 +1249,7 @@ export class GameImpl implements Game {
       previousOwner._tileChangeVersion++;
       previousOwner._tiles.delete(tile);
       previousOwner._borderTiles.delete(tile);
+      this.clearBorderBit(tile);
     }
     this._territoryVersion++;
     this._map.setOwnerID(tile, owner.smallID());
@@ -1274,6 +1275,7 @@ export class GameImpl implements Game {
     previousOwner._tileChangeVersion++;
     previousOwner._tiles.delete(tile);
     previousOwner._borderTiles.delete(tile);
+    this.clearBorderBit(tile);
 
     this._territoryVersion++;
     this._map.setOwnerID(tile, 0);
@@ -1292,15 +1294,48 @@ export class GameImpl implements Game {
     }
   }
 
+  // One bit per tile: is the tile in its owner's _borderTiles? Most border
+  // re-checks after a conquest change nothing, and this answers them without
+  // probing the owner's (often multi-MB) border hash table.
+  private borderBits: Uint8Array | null = null;
+
+  // Built on first use from the players' border sets (also after a restore).
+  private borderBitsArray(): Uint8Array {
+    if (this.borderBits === null) {
+      const bits = new Uint8Array(
+        ((this._map.width() * this._map.height()) >>> 3) + 1,
+      );
+      for (const p of this._playersBySmallID) {
+        if (p === undefined) continue;
+        for (const t of (p as PlayerImpl)._borderTiles) {
+          bits[t >>> 3] |= 1 << (t & 7);
+        }
+      }
+      this.borderBits = bits;
+    }
+    return this.borderBits;
+  }
+
+  private clearBorderBit(t: TileRef): void {
+    this.borderBitsArray()[t >>> 3] &= ~(1 << (t & 7));
+  }
+
   private updateBorderStatus(t: TileRef): void {
     if (!this._map.hasOwner(t)) {
       return;
     }
-    const owner = this.owner(t) as PlayerImpl;
+    const bits = this.borderBitsArray();
+    const byte = t >>> 3;
+    const bit = 1 << (t & 7);
+    const inSet = (bits[byte] & bit) !== 0;
     if (this._map.isBorder(t)) {
-      owner._borderTiles.add(t);
+      if (inSet) return;
+      bits[byte] |= bit;
+      (this.owner(t) as PlayerImpl)._borderTiles.add(t);
     } else {
-      owner._borderTiles.delete(t);
+      if (!inSet) return;
+      bits[byte] &= ~bit;
+      (this.owner(t) as PlayerImpl)._borderTiles.delete(t);
     }
   }
 
@@ -2020,6 +2055,7 @@ export class GameImpl implements Game {
    * every player, unit and execution has been restored.
    */
   restoreState(s: GameState, r: SnapshotReader): void {
+    this.borderBits = null;
     this._ticks = s.ticks;
     this.startTick = s.startTick;
     this.execs = s.execs.map((i) => r.exec(i));

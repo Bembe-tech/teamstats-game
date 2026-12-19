@@ -21,7 +21,10 @@ import {
   within,
 } from "@openfront/engine-lib/Util";
 import { BOSS_MODE } from "@openfront/engine-lib/game/BossMode";
-import { IMPROVED_TEAMS, SUBMARINE } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import {
+  IMPROVED_TEAMS,
+  SUBMARINE,
+} from "@openfront/engine-lib/game/ImprovedTeamsRules";
 import { WORKFORCE } from "@openfront/engine-lib/game/WorkforceRules";
 import {
   COMMANDERS,
@@ -102,15 +105,28 @@ const LARGE_ATTACKER_SPEED_DEPTH = 0.73;
  * 1 - depth for huge ones, halfway at LARGE_TERRITORY_MIDPOINT.
  */
 function largeTerritoryBonus(numTiles: number, depth: number): number {
-  return (
-    1 -
-    depth *
-      sigmoid(
-        log(numTiles),
-        LARGE_TERRITORY_STEEPNESS,
-        log(LARGE_TERRITORY_MIDPOINT),
-      )
+  return 1 - depth * largeTerritorySigmoid(numTiles);
+}
+
+// Two-entry cache: an attack asks for the same attacker and defender sizes
+// many times in a row (pure function, so results are unchanged).
+let ltsKeyA = -1;
+let ltsValA = 0;
+let ltsKeyB = -1;
+let ltsValB = 0;
+function largeTerritorySigmoid(numTiles: number): number {
+  if (numTiles === ltsKeyA) return ltsValA;
+  if (numTiles === ltsKeyB) return ltsValB;
+  const v = sigmoid(
+    log(numTiles),
+    LARGE_TERRITORY_STEEPNESS,
+    log(LARGE_TERRITORY_MIDPOINT),
   );
+  ltsKeyB = ltsKeyA;
+  ltsValB = ltsValA;
+  ltsKeyA = numTiles;
+  ltsValA = v;
+  return v;
 }
 
 function terrainAttackBase(terrain: TerrainType): {

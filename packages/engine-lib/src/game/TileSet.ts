@@ -47,8 +47,8 @@ export class TileSet implements ReadonlyTileSet {
   }
 
   private static hash(value: number): number {
-    const h = Math.imul(value, 0x9e3779b1);
-    return (h ^ (h >>> 15)) >>> 0;
+    const h = Math.imul(value >>> 2, 0x9e3779b1);
+    return (((h ^ (h >>> 15)) << 2) | (value & 3)) >>> 0;
   }
 
   has(value: TileRef): boolean {

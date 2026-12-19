@@ -27,10 +27,19 @@ export const TEST_LIMIT = {
   nationMirvs: false,
   /** Which nations share a sea (port planning) rebuilt every N ticks (normal 30). */
   sharedWaterTicks: 150,
+  /** ...re-scanned in this many slices of players, one slice per build. */
+  sharedWaterSlices: 10,
   /** Nations send no casual emojis. */
   nationEmojis: false,
 
   // ── Territory (PlayerExecution) ──
+  /**
+   * Land attacks take land in aligned blocks of this many tiles per side
+   * (2 = 2x2): one queue entry, neighbour scan and battle calculation per
+   * block instead of per tile. Losses and speed scale with the tiles taken,
+   * so attacks move and cost the same as tile by tile.
+   */
+  conquestBlock: 2,
   /** Surrounded-land check (flood fill of the whole territory) every N ticks (normal 20). */
   clusterCalcTicks: 100,
   /** Small players (< 100 tiles) are checked every N ticks instead of every tick. */

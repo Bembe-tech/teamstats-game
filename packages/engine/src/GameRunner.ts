@@ -61,6 +61,7 @@ import { createGame } from "./game/GameImpl";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
 import { createNationsForGame } from "./game/NationCreation";
+import { warmRailPathfinder } from "./pathfinding/PathFinder";
 import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import {
   readSnapshotHeader,
@@ -123,6 +124,9 @@ export async function createGameRunner(
     editor ? map.manifest : null,
   );
   if (!editor) gr.init();
+  // TeamStats Test Limit: pay the rail pathfinder's full-map setup while the
+  // game loads, not as a ~0.4 s freeze when the first station is built.
+  if (!editor && game.config().testLimit()) warmRailPathfinder(game);
   return gr;
 }
 

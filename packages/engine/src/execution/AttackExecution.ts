@@ -21,6 +21,7 @@ import {
   zTile,
   zTiles,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { assertNever } from "@openfront/engine-lib/Util";
 import { z } from "zod";
 import { AttackLogicInput } from "../configuration/EngineConfig";
@@ -63,6 +64,8 @@ export class AttackExecution implements Execution {
   // Reusable neighbor buffers to avoid closures/allocation in hot loops.
   private nbuf: TileRef[] = [0, 0, 0, 0];
   private nbuf2: TileRef[] = [0, 0, 0, 0];
+  private blockTiles: TileRef[] = [0, 0, 0, 0];
+  private blockReps: TileRef[] = [];
 
   constructor(
     private startTroops: number | null = null,
@@ -163,7 +166,8 @@ export class AttackExecution implements Execution {
     );
 
     if (this.sourceTile !== null) {
-      this.addNeighbors(this.sourceTile);
+      if (this.useBlocks()) this.addNeighborBlocks(this.sourceTile);
+      else this.addNeighbors(this.sourceTile);
     } else {
       this.refreshToConquer();
     }
@@ -251,7 +255,11 @@ export class AttackExecution implements Execution {
     this.toConquer.clear();
     this.attack.clearBorder();
     // forEach over the dense storage — the values() generator showed up in long-game profiles
-    this._owner.borderTiles().forEach((tile) => this.addNeighbors(tile));
+    if (this.useBlocks()) {
+      this._owner.borderTiles().forEach((tile) => this.addNeighborBlocks(tile));
+    } else {
+      this._owner.borderTiles().forEach((tile) => this.addNeighbors(tile));
+    }
   }
 
   private retreat(malusPercent = 0) {
@@ -331,6 +339,22 @@ export class AttackExecution implements Execution {
     }
 
     const borderSize = this.attack.borderSize() + this.random.nextInt(0, 5);
+    // TeamStats Test Limit: territory sizes are read once per tick, not per
+    // conquered tile (lets the large-territory bonus be cached).
+    const testLimit = this.mg.config().testLimit();
+    const tickAttackerTiles = testLimit ? this._owner.numTilesOwned() : null;
+    const tickDefenderTiles =
+      testLimit && targetPlayer ? targetPlayer.numTilesOwned() : null;
+    if (this.useBlocks()) {
+      this.tickBlocks(
+        troopCount,
+        targetPlayer,
+        tickAttackerTiles,
+        tickDefenderTiles,
+      );
+      return;
+    }
+
     // Each tile consumes a fraction of the tick; conquer until it is spent.
     let tickBudget = 1;
 
@@ -372,6 +396,8 @@ export class AttackExecution implements Execution {
         troopCount,
         tileToConquer,
         borderSize,
+        tickAttackerTiles,
+        tickDefenderTiles,
       );
       const logic = this.mg.config().attackLogic(logicInput);
       const defenderTroopLoss = logic.defenderTroopLoss;
@@ -399,10 +425,241 @@ export class AttackExecution implements Execution {
     }
   }
 
+  /** TeamStats Test Limit: land is taken in 2x2 blocks (TEST_LIMIT.conquestBlock). */
+  private useBlocks(): boolean {
+    return this.mg.config().testLimit() && TEST_LIMIT.conquestBlock === 2;
+  }
+
+  /** Top-left tile of the aligned 2x2 block holding `tile`. */
+  private blockRep(tile: TileRef): TileRef {
+    const map = this.map;
+    return map.ref(map.x(tile) & ~1, map.y(tile) & ~1);
+  }
+
+  /** The tiles of the block whose top-left tile is `rep`. */
+  private blockOf(rep: TileRef): number {
+    const map = this.map;
+    const x = map.x(rep);
+    const y = map.y(rep);
+    const right = x + 1 < map.width();
+    const down = y + 1 < map.height();
+    const out = this.blockTiles;
+    let n = 0;
+    out[n++] = rep;
+    if (right) out[n++] = map.ref(x + 1, y);
+    if (down) out[n++] = map.ref(x, y + 1);
+    if (right && down) out[n++] = map.ref(x + 1, y + 1);
+    return n;
+  }
+
+  /**
+   * TeamStats Test Limit: one tick of block conquest. Same budget rules as
+   * the tile loop in tick(), but each step takes every tile of one 2x2 block
+   * the target holds, paying (time and troops) per tile taken.
+   */
+  private tickBlocks(
+    startTroops: number,
+    targetPlayer: Player | null,
+    attackerTiles: number | null,
+    defenderTiles: number | null,
+  ): void {
+    const attack = this.attack!;
+    const map = this.map;
+    let troopCount = startTroops;
+    // The attack's border holds blocks; ~2 border tiles per border block.
+    const borderSize = attack.borderSize() * 2 + this.random.nextInt(0, 5);
+    const take: TileRef[] = [];
+    let tickBudget = 1;
+
+    while (tickBudget > 0) {
+      if (troopCount < 1) {
+        attack.delete();
+        this.active = false;
+        return;
+      }
+      if (this.toConquer.size() === 0) {
+        this.refreshToConquer();
+        this.retreat();
+        return;
+      }
+
+      const rep = this.toConquer.dequeue();
+      attack.removeBorderTile(rep);
+
+      take.length = 0;
+      let onBorder = false;
+      const n = this.blockOf(rep);
+      for (let i = 0; i < n; i++) {
+        const t = this.blockTiles[i];
+        if (
+          map.ownerID(t) !== this.targetSmallID ||
+          !map.isLand(t) ||
+          map.isImpassable(t)
+        ) {
+          continue;
+        }
+        take.push(t);
+        if (!onBorder) {
+          const nn = map.neighbors4(t, this.nbuf);
+          for (let j = 0; j < nn; j++) {
+            if (map.ownerID(this.nbuf[j]) === this.ownerSmallID) {
+              onBorder = true;
+              break;
+            }
+          }
+        }
+      }
+      if (take.length === 0 || !onBorder) continue;
+
+      const logicInput = this.attackLogicInput(
+        troopCount,
+        take[0],
+        borderSize,
+        attackerTiles,
+        defenderTiles,
+      );
+      const logic = this.mg.config().attackLogic(logicInput);
+      let attackerTroopLoss = logic.attackerTroopLoss;
+      let tickFraction = logic.tickFraction;
+      if (this.mg.config().zilkaMode()) {
+        const adj = zilkaAttackAdjust(
+          this._owner,
+          targetPlayer ?? null,
+          logicInput.defenderHasDefensePost,
+        );
+        tickFraction *= adj.costMult;
+        attackerTroopLoss *= adj.lossMult;
+      }
+      const count = take.length;
+      tickBudget -= tickFraction * count;
+      troopCount -= attackerTroopLoss * count;
+      attack.setTroops(troopCount);
+      if (targetPlayer) {
+        targetPlayer.removeTroops(logic.defenderTroopLoss * count);
+      }
+      for (let i = 0; i < count; i++) {
+        this._owner.conquer(take[i]);
+      }
+      this.addBlocksAround(rep);
+      this.handleDeadDefender();
+      if (!this.active) return;
+    }
+  }
+
+  /**
+   * After a block is taken: queues the four blocks beside it (left, right,
+   * above, below) where the target still holds land.
+   */
+  private addBlocksAround(rep: TileRef): void {
+    const attack = this.attack!;
+    const map = this.map;
+    const tickNow = this.mg.ticks();
+    const x = map.x(rep);
+    const y = map.y(rep);
+    for (let d = 0; d < 4; d++) {
+      const nx = d === 0 ? x - 2 : d === 1 ? x + 2 : x;
+      const ny = d === 2 ? y - 2 : d === 3 ? y + 2 : y;
+      if (nx < 0 || ny < 0 || nx >= map.width() || ny >= map.height()) {
+        continue;
+      }
+      const nrep = map.ref(nx, ny);
+      const n = this.blockOf(nrep);
+      let found = -1;
+      for (let i = 0; i < n; i++) {
+        const t = this.blockTiles[i];
+        if (
+          map.ownerID(t) === this.targetSmallID &&
+          map.isLand(t) &&
+          !map.isImpassable(t)
+        ) {
+          found = t;
+          break;
+        }
+      }
+      if (found === -1) continue;
+      attack.addBorderTile(nrep);
+      let mag: number;
+      switch (map.terrainType(found)) {
+        case TerrainType.Plains:
+          mag = 1;
+          break;
+        case TerrainType.Highland:
+          mag = 1.5;
+          break;
+        case TerrainType.Mountain:
+          mag = 2;
+          break;
+        default:
+          mag = 0;
+          break;
+      }
+      // A freshly exposed block touches the attacker along one side.
+      const priority =
+        (this.random.nextInt(0, 7) + 10) * (0.5 + mag / 2) + tickNow;
+      this.toConquer.enqueue(nrep, priority);
+    }
+  }
+
+  /**
+   * Block version of addNeighbors(): queues the blocks of the target's land
+   * next to `tile` (each block once per call), prioritised like a tile.
+   */
+  private addNeighborBlocks(tile: TileRef): void {
+    const attack = this.attack!;
+    const map = this.map;
+    const tickNow = this.mg.ticks();
+    const reps = this.blockReps;
+    reps.length = 0;
+    const nn = map.neighbors4(tile, this.nbuf);
+    for (let i = 0; i < nn; i++) {
+      const neighbor = this.nbuf[i];
+      if (
+        map.isWater(neighbor) ||
+        map.isImpassable(neighbor) ||
+        map.ownerID(neighbor) !== this.targetSmallID
+      ) {
+        continue;
+      }
+      const rep = this.blockRep(neighbor);
+      if (reps.includes(rep)) continue;
+      reps.push(rep);
+      attack.addBorderTile(rep);
+
+      let numOwnedByMe = 0;
+      const numInner = map.neighbors4(neighbor, this.nbuf2);
+      for (let j = 0; j < numInner; j++) {
+        if (map.ownerID(this.nbuf2[j]) === this.ownerSmallID) {
+          numOwnedByMe++;
+        }
+      }
+      let mag: number;
+      switch (map.terrainType(neighbor)) {
+        case TerrainType.Plains:
+          mag = 1;
+          break;
+        case TerrainType.Highland:
+          mag = 1.5;
+          break;
+        case TerrainType.Mountain:
+          mag = 2;
+          break;
+        default:
+          mag = 0;
+          break;
+      }
+      const priority =
+        (this.random.nextInt(0, 7) + 10) * (1 - numOwnedByMe * 0.5 + mag / 2) +
+        tickNow;
+      this.toConquer.enqueue(rep, priority);
+    }
+  }
+
   private attackLogicInput(
     attackTroops: number,
     tile: TileRef,
     borderSize: number,
+    attackerTiles: number | null = null,
+    defenderTiles: number | null = null,
   ): AttackLogicInput {
     const defender = this.target.isPlayer() ? this.target : null;
     // Same test as scanning nearbyUnits() for a post owned by the defender
@@ -411,6 +668,8 @@ export class AttackExecution implements Execution {
     // attack on the map.
     const defenderHasDefensePost =
       defender !== null &&
+      // No posts at all (most players) answers it without a grid lookup.
+      defender.unitCount(UnitType.DefensePost) > 0 &&
       this.mg.hasUnitNearby(
         tile,
         zilkaDefensePostRange(defender, this.mg.config().defensePostRange()),
@@ -422,14 +681,14 @@ export class AttackExecution implements Execution {
       attackTroops,
       attacker: {
         type: this._owner.type(),
-        numTiles: this._owner.numTilesOwned(),
+        numTiles: attackerTiles ?? this._owner.numTilesOwned(),
       },
       defender:
         defender === null
           ? null
           : {
               type: defender.type(),
-              numTiles: defender.numTilesOwned(),
+              numTiles: defenderTiles ?? defender.numTilesOwned(),
               // Commanders & Buffs: the Tank's shield troops defend too
               troops: defender.troops() + zilkaShieldTroops(defender),
               isTraitor: defender.isTraitor(),

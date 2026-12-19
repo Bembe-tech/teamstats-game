@@ -13,6 +13,12 @@ export class AStarRail implements PathFinder<number> {
     this.components = new RailComponents(gameMap);
   }
 
+  /** Builds the component labels now (a full-map pass) instead of on the
+   * first rail search, which would stall that tick on huge maps. */
+  warm(): void {
+    this.components.mayConnect(0, 0);
+  }
+
   findPath(from: number | number[], to: number): number[] | null {
     // A search with no path explores everything the start reaches before it
     // fails: a few milliseconds each on a large map, and a scenario's first

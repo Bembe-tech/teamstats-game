@@ -170,17 +170,30 @@ function sharedWaterChain(game: Game, memoized = false): PathFinder<TileRef> {
 // minimap's terrainVersion() themselves.) Stamp-based scratch invalidation
 // and the single-threaded worker make sharing safe, as for the water chain.
 const _railChainCache = new WeakMap<Game, PathFinder<TileRef>>();
+const _railEngineCache = new WeakMap<Game, AStarRail>();
 
 function sharedRailChain(game: Game): PathFinder<TileRef> {
   let chain = _railChainCache.get(game);
   if (chain === undefined) {
     const miniMap = game.miniMap();
-    chain = PathFinderBuilder.create(new AStarRail(miniMap))
+    const engine = new AStarRail(miniMap);
+    chain = PathFinderBuilder.create(engine)
       .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
       .build();
     _railChainCache.set(game, chain);
+    _railEngineCache.set(game, engine);
   }
   return chain;
+}
+
+/**
+ * Does the rail pathfinder's one-off setup (search scratch + component
+ * labels) now. On World 10000 that is ~0.4 s, otherwise paid mid-game by
+ * whichever tick connects the first train station.
+ */
+export function warmRailPathfinder(game: Game): void {
+  sharedRailChain(game);
+  _railEngineCache.get(game)?.warm();
 }
 
 /**

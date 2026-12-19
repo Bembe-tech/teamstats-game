@@ -313,7 +313,9 @@ async function main(): Promise<void> {
     gameMap: opts.map,
     gameMapSize: GameMapSize.Normal,
     gameMode: GameMode.FFA,
-    gameType: GameType.Public,
+    gameType:
+      process.env.TEST_LIMIT === "1" ? GameType.Private : GameType.Public,
+    ...(process.env.TEST_LIMIT === "1" ? { testLimit: true } : {}),
     difficulty: Difficulty.Medium,
     nations: opts.nations,
     donateGold: false,

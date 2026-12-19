@@ -32,6 +32,7 @@
  * (0 = right after the spawn phase) for offline attribution; summarize them
  * with tests/perf/fullgame/HeapSnapshotSummary.ts.
  */
+import { warmRailPathfinder } from "@openfront/engine/pathfinding/PathFinder";
 import {
   Difficulty,
   GameMapSize,
@@ -277,6 +278,15 @@ async function main(): Promise<void> {
     config,
     terrain.teamGameSpawnAreas,
   );
+
+  // As createGameRunner() does for the TeamStats Test Limit mode.
+  if (config.testLimit()) {
+    const tw = performance.now();
+    warmRailPathfinder(game);
+    console.log(
+      `Rail pathfinder warm-up: ${(performance.now() - tw).toFixed(0)}ms`,
+    );
+  }
 
   const execProfiler = new ExecutionProfiler();
   if (opts.execProfile) {
