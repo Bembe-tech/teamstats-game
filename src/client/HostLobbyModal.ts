@@ -1488,6 +1488,7 @@ export class HostLobbyModal extends BaseModal {
                   onlyMapsHint:
                     "This stress test is played only on World 10000. Turn the mode off to pick another map.",
                 },
+                testLimit: this.testLimit,
                 difficulty: {
                   selected: this.selectedDifficulty,
                   disabled: this.nations === 0,
@@ -2268,12 +2269,14 @@ export class HostLobbyModal extends BaseModal {
     void this.handleSelectRandomMap();
   };
 
-  /** TeamStats Test Limit: World 10000 with 1000 nations. */
+  /** TeamStats Test Limit: World 10000, 400 tribes, 1000 Hard nations. */
   private async switchToTestLimitMap() {
     this.clearCustomMap();
     const pick = this.customMapPicks;
     this.selectedMap = TEST_LIMIT.map;
     this.useRandomMap = false;
+    this.bots = TEST_LIMIT.defaultTribes;
+    this.selectedDifficulty = TEST_LIMIT.defaultDifficulty;
     await this.loadNationCount();
     this.nations = TEST_LIMIT.defaultNations;
     void this.putGameConfig(pick);

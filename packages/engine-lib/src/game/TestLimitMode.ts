@@ -7,7 +7,11 @@
 // SinglePlayerModal option; server ConfigPatch locks the map) sets the nation
 // count; the numbers below decide how much work the
 // simulation skips. Everything here is deterministic (same on every client).
-import { GameMapSize, GameMapType } from "@openfront/engine-api/game/GameTypes";
+import {
+  Difficulty,
+  GameMapSize,
+  GameMapType,
+} from "@openfront/engine-api/game/GameTypes";
 
 export const TEST_LIMIT = {
   /** The only map of the mode. */
@@ -15,6 +19,9 @@ export const TEST_LIMIT = {
   mapSize: GameMapSize.Normal,
   /** Nations when the host leaves the count on default. */
   defaultNations: 1000,
+  /** Tribes and nation difficulty set when the mode is turned on (Bembe 12-20). */
+  defaultTribes: 400,
+  defaultDifficulty: Difficulty.Hard,
 
   // ── Nation AI (NationExecution) ──
   /** Nations think this many times slower (attack/build decisions). */

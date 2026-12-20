@@ -28,6 +28,37 @@ const settings: GameConfigSettingsData = {
   unitTypes: { titleKey: "game_settings.disable_units", disabledUnits: [] },
 };
 
+describe("Tribes and Nations note", () => {
+  const text = async (testLimit: boolean, bots: number) => {
+    const el = document.createElement(
+      "game-config-settings",
+    ) as GameConfigSettings;
+    el.settings = {
+      ...settings,
+      testLimit,
+      options: {
+        ...settings.options,
+        bots: { ...settings.options.bots, value: bots },
+      },
+    };
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const out = el.textContent ?? "";
+    el.remove();
+    return out;
+  };
+
+  it("warns about big counts, but Test Limit cheers them on instead", async () => {
+    expect(await text(false, 1000)).toContain("bots_unstable_warning");
+    expect(await text(false, 400)).not.toContain("bots_unstable_warning");
+    for (const bots of [400, 1000]) {
+      const t = await text(true, bots);
+      expect(t).toContain("test_limit_nudge");
+      expect(t).not.toContain("bots_unstable_warning");
+    }
+  });
+});
+
 // TeamStats.Pro: our settings layout has no collapsed "advanced" part.
 describe.skip("GameConfigSettings advanced settings", () => {
   let el: GameConfigSettings;

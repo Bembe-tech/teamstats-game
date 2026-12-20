@@ -211,6 +211,8 @@ export interface GameConfigSettingsData {
     onlyMapsTitle?: string;
     onlyMapsHint?: string;
   };
+  /** TeamStats Test Limit is on: a nudge to turn the counts up, no warning. */
+  testLimit?: boolean;
   difficulty: {
     selected: Difficulty;
     disabled: boolean;
@@ -562,8 +564,14 @@ export class GameConfigSettings extends LitElement {
           : nothing}
         ${it ? this.renderImprovedTeamsNations(it) : nothing}
       </div>
-      ${unstable
+      ${settings.testLimit
         ? html`<div
+            class="ts-bot-nudge mt-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-sm font-medium text-cyan-200"
+          >
+            🚀 ${translateText("host_modal.test_limit_nudge")}
+          </div>`
+        : unstable
+          ? html`<div
             class="ts-bot-warning mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300"
             role="status"
           >

@@ -416,7 +416,8 @@ export class SinglePlayerModal extends BaseModal {
   };
 
   private renderNotLoggedInBanner(): TemplateResult {
-    if (gamePortal.isOnGamePortal()) {
+    // TeamStats Test Limit has nothing to do with achievements
+    if (gamePortal.isOnGamePortal() || this.testLimit) {
       return html``;
     }
     return html`<button
@@ -461,7 +462,9 @@ export class SinglePlayerModal extends BaseModal {
   protected renderHeaderSlot() {
     const signedIn = responseHasLinkedIdentity(this.userMeResponse);
     return modalHeader({
-      title: translateText("main.solo") || "Solo",
+      title: this.testLimit
+        ? translateText("game_settings.test_limit")
+        : translateText("main.solo") || "Solo",
       onBack: () => this.close(),
       ariaLabel: translateText("common.back"),
       rightContent: html`<div class="flex flex-wrap items-center gap-2">
@@ -474,7 +477,7 @@ export class SinglePlayerModal extends BaseModal {
             @preset-delete=${this.handlePresetDelete}
           ></lobby-preset-controls>
           ${
-            signedIn
+            signedIn && !this.testLimit
               ? html`<button
                   @click=${this.toggleAchievements}
                   class="flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition-all shrink-0 ${
@@ -498,7 +501,7 @@ export class SinglePlayerModal extends BaseModal {
               : this.renderNotLoggedInBanner()
           }
         </div>
-        ${signedIn && this.showAchievements ? this.renderMedalOverview() : null}`,
+        ${signedIn && this.showAchievements && !this.testLimit ? this.renderMedalOverview() : null}`,
     });
   }
 
@@ -710,6 +713,7 @@ export class SinglePlayerModal extends BaseModal {
                 onlyMapsHint:
                   "This stress test is played only on World 10000. Turn the mode off to pick another map.",
               },
+              testLimit: this.testLimit,
               difficulty: {
                 selected: this.selectedDifficulty,
                 disabled: this.nations === 0,
@@ -877,6 +881,7 @@ export class SinglePlayerModal extends BaseModal {
         >
           ${
             responseHasLinkedIdentity(this.userMeResponse) &&
+            !this.testLimit &&
             this.scenarioSelection === null &&
             this.hasOptionsChanged()
               ? html`<div
@@ -1102,7 +1107,12 @@ export class SinglePlayerModal extends BaseModal {
 
   protected onOpen(args?: Record<string, unknown>): void {
     // Home page "TeamStats Test Limit" card (or #modal=single-player&testLimit=1)
-    if (args?.testLimit === true || args?.testLimit === "1") {
+    // ("true" is what the address bar says once the card opened it)
+    if (
+      args?.testLimit === true ||
+      args?.testLimit === "1" ||
+      args?.testLimit === "true"
+    ) {
       this.testLimit = true;
       void this.switchToTestLimitMap();
     }
@@ -2152,8 +2162,9 @@ export class SinglePlayerModal extends BaseModal {
     this.selectedMap = TEST_LIMIT.map;
     this.useRandomMap = false;
     if (this.compactMap) this.handleCompactMapChange(false);
+    this.bots = TEST_LIMIT.defaultTribes;
+    this.selectedDifficulty = TEST_LIMIT.defaultDifficulty;
     await this.loadNationCount();
-    this.nations = TEST_LIMIT.defaultNations;
   }
 
   private async loadNationCount() {
@@ -2174,6 +2185,11 @@ export class SinglePlayerModal extends BaseModal {
 
   private setNationCount(count: number) {
     this.defaultNationCount = count;
+    if (this.testLimit) {
+      // Whichever load ends last: the mode's own count, not the map's
+      this.nations = TEST_LIMIT.defaultNations;
+      return;
+    }
     this.nations = this.compactMap
       ? Math.max(0, Math.floor(count * 0.25))
       : count;
