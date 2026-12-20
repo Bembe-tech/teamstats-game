@@ -61,6 +61,18 @@ export class ShowSettingsModalEvent {
  * the non-inline `#game-settings` instance so both entry points render the
  * same UI.
  */
+// TeamStats.Pro (Bembe 2026-12-20): the game menu as a text menu, like the home page.
+const TSP_MENU_STYLE = `
+.tsp-game-menu{border-radius:6px;background:#0b101c}
+.tsp-game-menu > :first-child{height:auto;padding:18px 12px 6px 24px;border:0}
+.tsp-game-menu h2{font:700 34px/1.1 "Rajdhani","Inter",sans-serif;letter-spacing:0;text-transform:none}
+.tsp-game-menu button .text-sm.font-semibold{font:700 23px/1.15 "Rajdhani","Inter",sans-serif;letter-spacing:0}
+.tsp-game-menu button:hover .text-sm.font-semibold{color:#57e6ff}
+.tsp-game-menu button .text-xs{color:#a3afc2}
+.tsp-game-menu button{border-radius:4px}
+.tsp-game-menu button:focus-visible{outline:2px solid #57e6ff;outline-offset:-2px}
+`;
+
 @customElement("settings-modal")
 export class SettingsModal extends LitElement implements Controller {
   public eventBus: EventBus;
@@ -679,12 +691,15 @@ export class SettingsModal extends LitElement implements Controller {
     const { isSplitView } = this.getModifierData();
 
     return html`
+      <style>
+        ${TSP_MENU_STYLE}
+      </style>
       <div
         class="modal-overlay fixed inset-0 z-2000 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs"
         @contextmenu=${(e: Event) => e.preventDefault()}
       >
         <div
-          class="hud-modal flex max-h-[calc(86dvh/var(--hud-zoom,1))] w-full ${
+          class="hud-modal tsp-game-menu flex max-h-[calc(86dvh/var(--hud-zoom,1))] w-full ${
             isSplitView ? "max-w-[420px] sm:max-w-3xl" : "max-w-[420px]"
           } flex-col overflow-hidden text-white animate-hud-rise motion-reduce:animate-none"
           role="dialog"

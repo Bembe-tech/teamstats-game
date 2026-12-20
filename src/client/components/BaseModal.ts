@@ -19,6 +19,8 @@ export interface ModalConfig {
   maxWidth?: string;
   sidePanel?: boolean;
   hideTabs?: boolean;
+  /** TeamStats.Pro: home page look, tabs as a text menu (OModal.menuLook). */
+  menuLook?: boolean;
   showScrollToTop?: boolean;
 }
 
@@ -153,6 +155,7 @@ export abstract class BaseModal extends LitElement {
         maxWidth=${cfg.maxWidth ?? ""}
         ?sidePanel=${cfg.sidePanel ?? false}
         ?showScrollToTop=${cfg.showScrollToTop ?? false}
+        ?menuLook=${cfg.menuLook ?? false}
         .tabs=${cfg.hideTabs ? [] : tabs}
         .activeTab=${this.activeTab}
         .onTabChange=${(key: string) => this.setActiveTab(key)}

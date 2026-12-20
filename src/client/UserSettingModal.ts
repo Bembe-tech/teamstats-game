@@ -19,8 +19,8 @@ import { SettingSelect } from "./components/baseComponents/setting/SettingSelect
 import "./components/baseComponents/setting/SettingSlider";
 import "./components/baseComponents/setting/SettingToggle";
 import { BaseModal } from "./components/BaseModal";
-import "./components/GraphicsPresetSelector";
 import "./components/GraphicsPresetTools";
+import "./components/TspGraphics";
 import "./components/GraphicsSettingsModal";
 import type { GraphicsSettingsModal } from "./components/GraphicsSettingsModal";
 import { hudOpacitySetting } from "./components/ui/HudOpacitySetting";
@@ -103,6 +103,35 @@ function isHalloweenSeason(): boolean {
   return document.body.dataset.halloweenSeason !== undefined;
 }
 
+// TeamStats.Pro (Bembe 2026-12-20): settings as plain rows with a line between
+// them, like the home page, instead of a card per setting.
+const TSP_SETTINGS_STYLE = `
+.tsp-set{display:flex;flex-direction:column;padding:8px 20px 24px}
+.tsp-set > *{border-bottom:1px solid #1f2a3e}
+.tsp-set > *:last-child{border-bottom:0}
+.tsp-set :is(setting-toggle,setting-slider,setting-select,setting-number,setting-keybind,setting-color,graphics-preset-tools,graphics-advanced-settings) .rounded-xl,
+.tsp-set > .rounded-xl{padding:16px 0;border:0;border-radius:0;background:none}
+.tsp-set graphics-preset-tools > *,.tsp-set graphics-advanced-settings > * > *{border-bottom:1px solid #1f2a3e!important}
+.tsp-set graphics-preset-tools > *:last-child{border-bottom:0!important}
+.tsp-set setting-toggle > label:hover .text-base,.tsp-set button.rounded-xl:hover .text-base{color:#57e6ff}
+.tsp-set .text-base{font-size:16px;font-weight:600}
+.tsp-set [class~="text-white/50"]{color:#a3afc2}
+.tsp-set setting-toggle input + span{border:0;border-radius:4px;background:#26324a}
+.tsp-set setting-toggle input + span::before{border-radius:2px;background:#a3afc2}
+.tsp-set setting-toggle input:checked + span{background:#57e6ff}
+.tsp-set setting-toggle input:checked + span::before{background:#05222a}
+.tsp-set setting-toggle input:focus-visible + span{outline:2px solid #fff;outline-offset:3px}
+.tsp-set select{font-family:inherit;font-weight:600;border:0;border-radius:4px;background:#1a2438}
+.tsp-set select:focus-visible{outline:2px solid #57e6ff}
+.tsp-set input[type="range"]{--color-malibu-blue:#57e6ff;--shadow-malibu-blue-ring-sm:none}
+@media (min-width:1024px){
+  .tsp-set{padding:20px 36px 32px}
+  .tsp-set setting-select > div{flex-direction:row;align-items:center;justify-content:space-between;gap:32px}
+  .tsp-set setting-select > div > :first-child{flex:1}
+  .tsp-set setting-select > div > :last-child{width:260px;flex:none}
+}
+`;
+
 @customElement("user-setting")
 export class UserSettingModal extends BaseModal {
   private keyboardLayout = new KeyboardLayoutController(this);
@@ -132,8 +161,7 @@ export class UserSettingModal extends BaseModal {
 
   /** Callback to toggle layer visibility on the renderer. */
   public onLayerVisibilityChange:
-    | ((layerId: string, visible: boolean) => void)
-    | null = null;
+    ((layerId: string, visible: boolean) => void) | null = null;
 
   /** Callback to set layer alpha on the renderer. */
   public onLayerAlphaChange: ((layerId: string, alpha: number) => void) | null =
@@ -819,6 +847,7 @@ export class UserSettingModal extends BaseModal {
 
   protected modalConfig() {
     return {
+      menuLook: true,
       tabs: [
         { key: "gameplay", label: translateText("user_setting.tab_gameplay") },
         { key: "graphics", label: translateText("user_setting.tab_graphics") },
@@ -867,7 +896,7 @@ export class UserSettingModal extends BaseModal {
       title: translateText("user_setting.title"),
       onBack: () => this.close(),
       ariaLabel: translateText("common.back"),
-      showDivider: true,
+      showDivider: false,
     });
   }
 
@@ -940,7 +969,10 @@ export class UserSettingModal extends BaseModal {
         body = this.renderGameplaySettings();
     }
     return html`
-      <div class="flex flex-col gap-2 p-4 lg:p-[1.4rem]">${body}</div>
+      <style>
+        ${TSP_SETTINGS_STYLE}
+      </style>
+      <div class="tsp-set">${body}</div>
     `;
   }
 
@@ -1960,25 +1992,13 @@ export class UserSettingModal extends BaseModal {
    */
   private renderGraphicsSettings() {
     return html`
+      <!-- TeamStats.Pro: templates with a map sample, the same as on the home
+           page (it replaces the preset dropdown). -->
+      <tsp-graphics view="settings"></tsp-graphics>
       ${reduceMotionSetting(this.userSettings)}
       ${hudOpacitySetting(this.userSettings)}
       ${hudScaleSetting(this.userSettings)}
       ${notificationScaleSetting(this.userSettings)}
-      <!-- 🎨 Graphics preset -->
-      <div
-        class="flex flex-col w-full p-4 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all gap-3"
-      >
-        <div class="flex flex-col min-w-0">
-          <div class="text-white font-bold text-base block mb-1">
-            ${translateText("user_setting.graphics_preset_label")}
-          </div>
-          <div class="text-white/50 text-sm leading-snug">
-            ${translateText("user_setting.graphics_preset_desc")}
-          </div>
-        </div>
-        <graphics-preset-selector></graphics-preset-selector>
-      </div>
-
       <!-- 💾 Save / share the whole configuration. Top level, not inside
            Advanced: a player who never expands the fold should still find it. -->
       <graphics-preset-tools></graphics-preset-tools>

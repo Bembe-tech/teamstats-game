@@ -5,9 +5,171 @@
     "overrides": {}
   },
   {
+    "nameKey": "graphics_setting.preset_teamstats",
+    "descKey": "graphics_setting.preset_teamstats_desc",
+    "overrides": {
+      "palette": "teamstats",
+      "mapOverlay": {
+        "territorySaturation": 1,
+        "territoryAlpha": 0.36
+      },
+      "smallPlayerGlow": {
+        "strength": 0.2
+      },
+      "terrain": {
+        "backgroundColor": "#060a16",
+        "oceanColor": "#0c2144",
+        "sandColor": "#26304d",
+        "plainsColor": "#1e2842",
+        "highlandColor": "#2a3557",
+        "mountainColor": "#3b4870"
+      },
+      "lighting": {
+        "ambient": 0.9,
+        "falloffPower": 1
+      },
+      "mapLayerAlpha": {
+        "w2kland": 0.12,
+        "w4kland": 0.12,
+        "w10kland": 0.12,
+        "eyeland": 0.12,
+        "w2kwater": 0.1,
+        "w4kwater": 0.1,
+        "w10kwater": 0.1,
+        "eyewater": 0.1
+      },
+      "structure": {
+        "classicIcons": false
+      },
+      "name": {
+        "darkNames": false
+      }
+    }
+  },
+  {
+    "nameKey": "graphics_setting.preset_dougyjr",
+    "descKey": "graphics_setting.preset_dougyjr_desc",
+    "overrides": {
+      "classicBotColors": true,
+      "name": {
+        "nameScaleFactor": 0.25,
+        "cullThreshold": 0.003,
+        "darkNames": true,
+        "hoverGlowWidth": 1,
+        "hoverGlowAlpha": 0.3
+      },
+      "structure": {
+        "iconSize": 40,
+        "classicIcons": true,
+        "classicNumbers": true,
+        "showDots": true
+      },
+      "mapOverlay": {
+        "highlightFillBrighten": 0.15,
+        "highlightBrighten": 0.15,
+        "highlightThicken": 1,
+        "territorySaturation": 0.65,
+        "territoryAlpha": 0.35,
+        "coordinateGridOpacity": 0.1
+      },
+      "altView": {
+        "fillAlpha": 0.25
+      },
+      "smallPlayerGlow": {
+        "strength": 0.3
+      },
+      "terrain": {
+        "backgroundColor": "#383838",
+        "oceanColor": "#082740"
+      },
+      "lighting": {
+        "ambient": 0.76,
+        "falloffPower": 2.4
+      },
+      "cosmetics": {
+        "territorySkins": true
+      }
+    }
+  },
+  {
+    "nameKey": "graphics_setting.preset_old_map",
+    "descKey": "graphics_setting.preset_old_map_desc",
+    "overrides": {
+      "mapOverlay": {
+        "territorySaturation": 0.55,
+        "territoryAlpha": 0.5
+      },
+      "terrain": {
+        "backgroundColor": "#8d7a55",
+        "oceanColor": "#a8bdb0",
+        "sandColor": "#ecdcb4",
+        "plainsColor": "#e2d09f",
+        "highlandColor": "#cdb481",
+        "mountainColor": "#b0946a"
+      },
+      "mapLayerAlpha": {
+        "w2kland": 0.25,
+        "w4kland": 0.25,
+        "w10kland": 0.25,
+        "eyeland": 0.25,
+        "w2kwater": 0.15,
+        "w4kwater": 0.15,
+        "w10kwater": 0.15,
+        "eyewater": 0.15
+      }
+    }
+  },
+  {
+    "nameKey": "graphics_setting.preset_winter",
+    "descKey": "graphics_setting.preset_winter_desc",
+    "overrides": {
+      "mapOverlay": {
+        "territoryAlpha": 0.5
+      },
+      "terrain": {
+        "backgroundColor": "#1d3346",
+        "oceanColor": "#2f5f86",
+        "sandColor": "#d5e0e8",
+        "plainsColor": "#eef4f8",
+        "highlandColor": "#c6d6e3",
+        "mountainColor": "#ffffff"
+      },
+      "mapLayerAlpha": {
+        "w2kland": 0.22,
+        "w4kland": 0.22,
+        "w10kland": 0.22,
+        "eyeland": 0.22,
+        "w2kwater": 0.2,
+        "w4kwater": 0.2,
+        "w10kwater": 0.2,
+        "eyewater": 0.2
+      }
+    }
+  },
+  {
+    "nameKey": "graphics_setting.preset_performance",
+    "descKey": "graphics_setting.preset_performance_desc",
+    "overrides": {
+      "cosmetics": {
+        "showFrom": "none"
+      },
+      "smallPlayerGlow": {
+        "strength": 0
+      },
+      "passEnabled": {
+        "fx": false,
+        "fallout": false
+      }
+    }
+  },
+  {
     "nameKey": "graphics_setting.preset_night",
     "descKey": "graphics_setting.preset_night_desc",
-    "overrides": { "lighting": { "ambient": 0.36 } }
+    "overrides": {
+      "lighting": {
+        "ambient": 0.36
+      }
+    }
   },
   {
     "nameKey": "graphics_setting.preset_evans_pick",

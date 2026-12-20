@@ -118,6 +118,8 @@ export function initNavigation() {
       // unsaved card draft).
       if (visibleModal?.id === pageId) {
         closeMobileSidebar();
+        // TeamStats.Pro: the gear is a switch, a second click closes settings.
+        if (pageId === "page-settings") visibleModal.close?.();
         return;
       }
       if (

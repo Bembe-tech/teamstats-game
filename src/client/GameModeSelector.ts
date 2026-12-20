@@ -50,8 +50,8 @@ import {
 import type { SinglePlayerModal } from "./SinglePlayerModal";
 import { lastUserMeResponse } from "./UserMeBroadcast";
 import { UsernameInput } from "./UsernameInput";
-// TeamStats.Pro: "Your look" panel (skin and effects) on the home page.
-import "./components/TspHomeLook";
+// TeamStats.Pro: the home page (title-screen menu and its panels).
+import "./components/TspHomeMenu";
 import {
   calculateServerTimeOffset,
   getGameModeLabel,
@@ -686,126 +686,34 @@ export class GameModeSelector extends LitElement {
     }
   }
 
-  // TeamStats.Pro home: a hero line, then big action cards (create a lobby,
-  // join one, solo vs bots, tutorial) and the lobby modes we added. The
-  // OpenFront home (public lobby cards, ranked) stays below as
-  // renderOpenFrontHome() but is not shown.
+  // TeamStats.Pro home: TspHomeMenu.ts. The OpenFront home (public lobby cards,
+  // ranked) stays below as renderOpenFrontHome() but is not shown.
   public setLobbiesForTest(lobbies: PublicGames | null): void {
     this.lobbies = lobbies;
     this.requestUpdate();
   }
 
   render() {
-    const icon = (d: string) =>
-      html`<svg
-        class="ts-ico"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d=${d}></path>
-      </svg>`;
-    const card = (
-      cls: string,
-      title: string,
-      text: string,
-      ico: TemplateResult,
-      onClick: () => void,
-    ) =>
-      html`<button type="button" class="ts-action ${cls}" @click=${onClick}>
-        <span class="ts-action-ico">${ico}</span>
-        <span class="ts-action-body">
-          <span class="ts-action-title">${title}</span>
-          <span class="ts-action-text">${text}</span>
-        </span>
-        <span class="ts-action-arrow">›</span>
-      </button>`;
+    const canHost =
+      /(?:^|; )tsp_host_ui=1/.test(document.cookie) ||
+      // Local dev has no teamstats.pro login page to set tsp_host_ui, so
+      // hosting is always available on localhost.
+      ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
     return html`
-      <div class="ts-home">
-        <section class="ts-hero">
-          <div class="ts-kicker">Private lobbies</div>
-          <h1 class="ts-brand">TEAMSTATS<span>.PRO</span></h1>
-          <h2 class="ts-title">Play together with <span>your viewers</span></h2>
-          <p class="ts-sub">
-            Create a lobby, pick the map and the rules, send the link. Everyone
-            with the link joins your game.
-          </p>
-          <p class="ts-unofficial-note">
-            Unofficial fan project. Not affiliated with or endorsed by
-            OpenFront.
-          </p>
-          <p
-            class="mx-auto mt-4 w-fit max-w-full rounded-md border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-center text-sm font-semibold text-amber-200"
-          >
-            🎥 ${translateText("main.streamer_note")}
-          </p>
-        </section>
-        <div class="ts-actions">
-          ${!/(?:^|; )tsp_host_ui=1/.test(document.cookie) &&
-          // Local dev has no teamstats.pro login page to set tsp_host_ui, so
-          // hosting is always available on localhost.
-          !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-            ? card(
-                "ts-primary",
-                "Host a lobby",
-                "Log in to create your own lobby and invite players",
-                icon(
-                  "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3",
-                ),
-                () => location.assign("/host"),
-              )
-            : card(
-                "ts-primary",
-                translateText("main.create"),
-                "Pick a map and options, then invite players with a link",
-                icon("M12 5v14M5 12h14"),
-                this.openHostLobby,
-              )}
-          ${card(
-            "",
-            translateText("main.join"),
-            "Got an invite link or lobby code? Jump in",
-            icon(
-              "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3",
-            ),
-            this.openJoinLobby,
-          )}
-          ${card(
-            "",
-            "TeamStats Test Limit",
-            "Stress test alone: World 10000 with 1000 AI nations",
-            icon("M3 3v18h18M7 15l4-4 3 3 5-6"),
-            () => this.openSinglePlayer({ testLimit: true }),
-          )}
-        </div>
-        <tsp-home-look></tsp-home-look>
-        <div class="ts-modes">
-          <span class="ts-modes-label">Lobby modes</span>
-          <span class="ts-chip">Fog of War</span>
-          <span class="ts-chip">Commanders</span>
-          <span class="ts-chip">Buffs</span>
-          <span class="ts-chip">King of the Hill</span>
-          <span class="ts-chip">King of the Hill 2</span>
-          <span class="ts-chip">4D Time Warp</span>
-          <span class="ts-chip">Select Silo mode</span>
-          <span class="ts-chip">Airports and Planes</span>
-          <span class="ts-chip">Self Economy</span>
-          <span class="ts-chip">Troops and Workers</span>
-          <span class="ts-chip">Boss Mode</span>
-          <span class="ts-chip">Manual teams</span>
-        </div>
-        <tsp-public-lobbies></tsp-public-lobbies>
-        <tsp-last-games></tsp-last-games>
-        ${this.showTrustRequired
-          ? trustRequiredDialog(
-              this.viewerSignedIn,
-              () => (this.showTrustRequired = false),
-            )
-          : nothing}
-      </div>
+      <tsp-home-menu
+        .canHost=${canHost}
+        .onCreate=${canHost
+          ? this.openHostLobby
+          : () => location.assign("/host")}
+        .onJoin=${this.openJoinLobby}
+        .onTestLimit=${() => this.openSinglePlayer({ testLimit: true })}
+      ></tsp-home-menu>
+      ${this.showTrustRequired
+        ? trustRequiredDialog(
+            this.viewerSignedIn,
+            () => (this.showTrustRequired = false),
+          )
+        : nothing}
     `;
   }
 

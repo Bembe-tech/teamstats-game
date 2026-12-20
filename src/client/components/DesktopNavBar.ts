@@ -57,7 +57,11 @@ export class DesktopNavBar extends LitElement {
       <nav
         class="hidden lg:flex w-full bg-zinc-900/90 backdrop-blur-md items-center justify-center gap-8 py-4 shrink-0 z-50 relative compact:[zoom:0.75]"
       >
-        <div class="flex flex-col items-center justify-center">
+        <!-- TeamStats.Pro: the name leads back to the home page. -->
+        <div
+          class="nav-menu-item ts-nav-brand flex flex-col items-center justify-center cursor-pointer"
+          data-page="page-play"
+        >
           <div class="h-8">
             <img
               class="block h-full aspect-[1364/259]"

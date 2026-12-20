@@ -619,7 +619,7 @@ describe("Graphics tab: layer state reaches the renderer with the graphics panel
     ]);
   });
 
-  it("pushes a preset's layer state when picked from the dropdown", async () => {
+  it("pushes a preset's layer state when its template is picked", async () => {
     const w = wire();
     const el = await mountGraphics({ ...w, advanced: false });
     // Hide a layer first, so the preset has something to undo.
@@ -629,11 +629,9 @@ describe("Graphics tab: layer state reaches the renderer with the graphics panel
     w.visibility.length = 0;
     w.alphas.length = 0;
 
-    const dropdown = el.querySelector<HTMLSelectElement>(
-      "graphics-preset-selector select",
-    )!;
-    dropdown.value = "builtin:graphics_setting.preset_night";
-    dropdown.dispatchEvent(new Event("change", { bubbles: true }));
+    el.querySelector<HTMLButtonElement>(
+      'tsp-graphics [data-template="builtin:graphics_setting.preset_night"]',
+    )!.click();
 
     // Night carries no layer overrides, so every layer returns to visible at
     // its manifest opacity.
@@ -679,11 +677,9 @@ describe("Graphics tab: layer state reaches the renderer with the graphics panel
     flip(el, "map-layers-toggle");
     w.visibility.length = 0;
 
-    const dropdown = el.querySelector<HTMLSelectElement>(
-      "graphics-preset-selector select",
-    )!;
-    dropdown.value = "builtin:graphics_setting.preset_night";
-    dropdown.dispatchEvent(new Event("change", { bubbles: true }));
+    el.querySelector<HTMLButtonElement>(
+      'tsp-graphics [data-template="builtin:graphics_setting.preset_night"]',
+    )!.click();
 
     expect(w.visibility).toEqual([
       ["forest", false],
@@ -765,13 +761,13 @@ describe("Graphics tab: Reduce motion", () => {
     return { toggle, input: toggle.querySelector("input")! };
   }
 
-  it("comes first in the tab and starts from the system", async () => {
+  it("comes right after the templates and starts from the system", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(prefers-reduced-motion: reduce)",
     }));
     const el = await mountGraphics({ advanced: false });
     const { toggle, input } = reduceMotionToggle(el);
-    expect(toggle.parentElement!.firstElementChild).toBe(toggle);
+    expect(toggle.previousElementSibling?.localName).toBe("tsp-graphics");
     expect(input.checked).toBe(true);
     expect(new UserSettings().reduceMotion()).toBeNull();
   });

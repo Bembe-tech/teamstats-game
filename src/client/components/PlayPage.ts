@@ -7,6 +7,7 @@ import "./NavAccountMenu";
 import "./NavUtilityIcons";
 import "./NewsBox";
 import "./StreamingNow";
+import "./TspHomeBackground";
 
 @customElement("play-page")
 export class PlayPage extends LitElement {
@@ -16,6 +17,8 @@ export class PlayPage extends LitElement {
 
   render() {
     return html`
+      <!-- TeamStats.Pro: the map behind the home page and every menu page. -->
+      <tsp-home-background></tsp-home-background>
       <div
         id="page-play"
         class="flex flex-col gap-2 w-full px-0 lg:px-4 min-h-0"
@@ -121,7 +124,6 @@ export class PlayPage extends LitElement {
         </div>
 
         <game-mode-selector></game-mode-selector>
-
       </div>
     `;
   }

@@ -3,6 +3,7 @@
 // the thing the effect recolours (a blast, a flying bomb, a boat, a warship, buildings, a train,
 // rails), animated with the effect's own colours and timing knobs. One shared
 // requestAnimationFrame loop draws every registered canvas that is on screen.
+import { assetUrl } from "@openfront/shared/AssetUrls";
 import {
   Effect,
   NukeExplosionAttributes,
@@ -562,6 +563,42 @@ function submarineScene(
   });
 }
 
+// The game's own building icons (the atlas StructurePass.ts draws from; art by OpenFront and
+// contributors, CC BY-SA 4.0), here as dark glyphs. Null until the image has loaded.
+const ICON_PX = 64;
+let buildingIcons: HTMLCanvasElement | null = null;
+let buildingIconsAsked = false;
+function loadBuildingIcons(): void {
+  if (buildingIconsAsked) return;
+  buildingIconsAsked = true;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "#0a0e14";
+    ctx.fillRect(0, 0, c.width, c.height);
+    buildingIcons = c;
+  };
+  img.onerror = () => (buildingIconsAsked = false);
+  img.src = assetUrl("atlases/icon-atlas.png");
+}
+
+// In atlas order, with the shapes of structure.frag.glsl: corners (0 = circle), the angle of the
+// first corner, and the size of the shape.
+const BUILDINGS: readonly { sides: number; rot: number; scale: number }[] = [
+  { sides: 0, rot: 0, scale: 1 }, // City
+  { sides: 5, rot: -Math.PI / 2, scale: 1.08 }, // Port
+  { sides: 6, rot: 0, scale: 1.08 }, // Factory
+  { sides: 8, rot: Math.PI / 8, scale: 1 }, // Defense Post
+  { sides: 4, rot: Math.PI / 4, scale: 1.25 }, // SAM Launcher
+  { sides: 3, rot: -Math.PI / 2, scale: 1.4 }, // Missile Silo
+];
+
 function buildingsScene(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -569,51 +606,50 @@ function buildingsScene(
   e: Effect | null,
   t: number,
 ) {
+  loadBuildingIcons();
   const tile = Math.max(3, Math.round(Math.min(w, h) / 40));
   landBackground(ctx, w, h, tile);
-  const r = Math.min(w / 8, h / 4.2);
-  const spots: [number, number, string][] = [
-    [0.22, 0.55, "city"],
-    [0.5, 0.42, "port"],
-    [0.78, 0.58, "factory"],
-  ];
-  for (const [sx, sy, kind] of spots) {
-    const cx = sx * w;
-    const cy = sy * h;
+  const base = Math.min(w / 9, h / 6.2);
+  BUILDINGS.forEach(({ sides, rot, scale }, i) => {
+    const cx = w * (0.22 + 0.28 * (i % 3));
+    const cy = h * (i < 3 ? 0.27 : 0.73);
+    const r = base * scale;
     // gradient fill across the icon diagonal
     const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
     for (let k = 0; k <= 4; k++)
       g.addColorStop(k / 4, css(iconColor(e, k / 4, t)));
     ctx.fillStyle = g;
     ctx.strokeStyle = "rgba(10,14,20,.9)";
-    ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.lineWidth = Math.max(1.5, base * 0.12);
     ctx.beginPath();
-    if (kind === "factory")
-      ctx.rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7);
-    else ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    if (sides === 0) ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    else {
+      for (let k = 0; k < sides; k++) {
+        const a = rot + (k * 2 * Math.PI) / sides;
+        ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+      }
+      ctx.closePath();
+    }
     ctx.fill();
     ctx.stroke();
-    // a simple glyph
-    ctx.fillStyle = "rgba(10,14,20,.85)";
-    const u = r / 5;
-    if (kind === "city") {
-      ctx.fillRect(cx - 2.5 * u, cy - u, 2 * u, 3.5 * u);
-      ctx.fillRect(cx - 0.3 * u, cy - 2.6 * u, 2 * u, 5.1 * u);
-      ctx.fillRect(cx + 1.9 * u, cy - 0.2 * u, 1.2 * u, 2.7 * u);
-    } else if (kind === "port") {
-      ctx.fillRect(cx - 0.4 * u, cy - 2.6 * u, 0.8 * u, 4.6 * u);
-      ctx.fillRect(cx - 2 * u, cy - 1.6 * u, 4 * u, 0.8 * u);
-      ctx.beginPath();
-      ctx.arc(cx, cy + 0.6 * u, 2.2 * u, 0, Math.PI);
-      ctx.lineWidth = 0.8 * u;
-      ctx.strokeStyle = "rgba(10,14,20,.85)";
-      ctx.stroke();
-    } else {
-      ctx.fillRect(cx - 2.6 * u, cy - 0.4 * u, 5.2 * u, 2.8 * u);
-      ctx.fillRect(cx - 2.2 * u, cy - 2.6 * u, 1.1 * u, 2.4 * u);
-      ctx.fillRect(cx + 0.2 * u, cy - 1.8 * u, 1.1 * u, 1.6 * u);
+    if (buildingIcons) {
+      const size = base * 1.45;
+      ctx.globalAlpha = 0.9;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        buildingIcons,
+        i * ICON_PX,
+        0,
+        ICON_PX,
+        ICON_PX,
+        cx - size / 2,
+        cy - size / 2,
+        size,
+        size,
+      );
+      ctx.globalAlpha = 1;
     }
-  }
+  });
 }
 
 function railPath(w: number, h: number) {

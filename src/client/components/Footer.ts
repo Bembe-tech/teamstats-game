@@ -6,6 +6,7 @@ import {
   isSteamShell,
 } from "../DesktopShell";
 import { currentGameVersion } from "../GameVersion";
+import { openLegalWindow } from "./TspLegalWindow";
 
 @customElement("page-footer")
 export class Footer extends LitElement {
@@ -64,12 +65,14 @@ export class Footer extends LitElement {
           >
             <a
               href="/terms-of-service.html"
+              @click=${openLegalWindow}
               target="_blank"
               class="hover:text-white transition-colors"
               >Terms of Service</a
             >
             <a
               href="/privacy-policy.html"
+              @click=${openLegalWindow}
               target="_blank"
               class="hover:text-white transition-colors"
               >Privacy Policy</a
@@ -83,6 +86,11 @@ export class Footer extends LitElement {
             >
             <span data-i18n="main.copyright"></span>
           </div>
+          <!-- Shown on the home page only (TspHomeMenu.ts). -->
+          <div
+            class="ts-stream-note order-first text-xs"
+            data-i18n="main.streamer_note"
+          ></div>
           <div class="ts-unofficial text-xs text-center px-4">
             Unofficial fan project by TeamStats.pro. Not affiliated with,
             endorsed by or sponsored by OpenFront.

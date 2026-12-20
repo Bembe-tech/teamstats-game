@@ -1,4 +1,4 @@
-import { LitElement, PropertyValues, html } from "lit";
+import { css, LitElement, PropertyValues, html } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import {
   onReducedMotionChange,
@@ -11,7 +11,81 @@ export type OModalTab = { key: string; label: string };
 
 @customElement("o-modal")
 export class OModal extends LitElement {
-  static styles = [documentStylesSheet()];
+  static styles = [
+    documentStylesSheet(),
+    // TeamStats.Pro menu look (menuLook), like the home page: big text tabs in
+    // a column on the left from lg up, in a row above the content below it.
+    css`
+      /* A big window the map shows through, darkened (Bembe 2026-12-20). */
+      .tsp-menu,
+      .tsp-window {
+        background: rgba(7, 10, 20, 0.8) !important;
+        border: 0 !important;
+        border-radius: 6px !important;
+        box-shadow: none !important;
+        clip-path: none !important;
+        backdrop-filter: none !important;
+      }
+      .tsp-menu::before,
+      .tsp-menu::after,
+      .tsp-window::before,
+      .tsp-window::after {
+        display: none !important;
+      }
+      .tsp-menu [role="tablist"] {
+        border-color: #1f2a3e;
+      }
+      .tsp-menu [role="tab"] {
+        font-family: "Rajdhani", "Inter", sans-serif;
+        font-size: 20px;
+        line-height: 1.2;
+        letter-spacing: 0;
+        text-transform: none;
+        color: #a3afc2;
+      }
+      .tsp-menu [role="tab"]:hover,
+      .tsp-menu [role="tab"][aria-selected="true"] {
+        color: #fff;
+      }
+      .tsp-menu [role="tab"]:focus-visible {
+        outline: 2px solid #57e6ff;
+        outline-offset: -2px;
+      }
+      .tsp-menu [role="tab"] > div {
+        background: #57e6ff;
+      }
+      @media (min-width: 1024px) {
+        .tsp-menu {
+          display: grid;
+          grid-template-columns: 250px minmax(0, 1fr);
+          grid-template-rows: auto minmax(0, 1fr);
+        }
+        .tsp-menu [role="tablist"] {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 2px;
+          padding: 8px 0 24px 32px;
+          border: 0;
+          overflow: visible auto;
+        }
+        .tsp-menu [role="tab"] {
+          margin: 0 !important;
+          padding: 8px 0;
+          font-size: 30px;
+        }
+        .tsp-menu [role="tab"] > div {
+          inset: 12px auto 12px -32px;
+          width: 8px;
+          height: auto;
+        }
+        .tsp-menu [data-modal-scroll] {
+          grid-column: 2;
+          grid-row: 1 / 3;
+          border-left: 1px solid #1f2a3e;
+        }
+      }
+    `,
+  ];
 
   @state() public isModalOpen = false;
 
@@ -45,6 +119,10 @@ export class OModal extends LitElement {
   /** A left-aligned panel that lets pointer events pass through to the map. */
   @property({ type: Boolean })
   public sidePanel = false;
+
+  /** TeamStats.Pro: the home page's look, with the tabs as a text menu. */
+  @property({ type: Boolean })
+  public menuLook = false;
 
   /** A short notice: a card as tall as its content, even on small screens. */
   @property({ type: Boolean })
@@ -278,6 +356,11 @@ export class OModal extends LitElement {
           ? "relative flex flex-col w-[calc(100%-2rem)] max-h-[calc(100%-2rem)]"
           : `relative flex flex-col w-full h-full lg:w-[90%] lg:h-auto lg:min-w-[400px] lg:max-w-[900px] lg:m-8 lg:rounded-lg lg:max-h-[calc(100vh-4rem)] ${
               this.alwaysMaximized ? "h-auto" : ""
+            } ${
+              // One height for every tab, so switching doesn't move the panel.
+              this.menuLook
+                ? "lg:h-[min(760px,calc(100vh-4rem))]! lg:max-w-[1040px]!"
+                : ""
             }`;
     const wrapperStyle =
       !this.inline && this.maxWidth ? `max-width: ${this.maxWidth};` : "";
@@ -290,7 +373,7 @@ export class OModal extends LitElement {
     // its page is open anyway.
     const sectionClass = this.sidePanel
       ? "graphics-panel-surface relative flex-1 min-h-0 flex flex-col text-white rounded-lg border overflow-hidden"
-      : `ts-panel relative flex-1 min-h-0 flex flex-col text-white bg-black/70 backdrop-blur-xl lg:rounded-2xl lg:border border-white/10 overflow-hidden ${
+      : `${this.menuLook ? "tsp-menu" : this.inline ? "tsp-window" : ""} ts-panel relative flex-1 min-h-0 flex flex-col text-white bg-black/70 backdrop-blur-xl lg:rounded-2xl lg:border border-white/10 overflow-hidden ${
           this.inline ? "compact:rounded-none! compact:border-0!" : ""
         } ${this.fitContent ? "rounded-2xl border" : ""} ${
           // On compact screens body.page-open drops its bottom padding so the

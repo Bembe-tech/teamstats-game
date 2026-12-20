@@ -2,6 +2,7 @@ import colorblindTheme from "./colorblind-theme.json";
 import defaultTheme from "./default-theme.json";
 import { PALETTE_NAMES } from "./GraphicsOverrides";
 import defaults from "./render-settings.json";
+import teamstatsTheme from "./teamstats-theme.json";
 
 /**
  * Theme data — player/team palettes and color-derivation knobs. Loaded from a
@@ -452,6 +453,7 @@ export type ThemeName = (typeof PALETTE_NAMES)[number];
 const THEMES: Record<ThemeName, ThemeSettings> = {
   default: defaultTheme,
   colorblind: colorblindTheme,
+  teamstats: teamstatsTheme,
 };
 
 /** Create fresh theme settings with defaults from the named theme JSON. */

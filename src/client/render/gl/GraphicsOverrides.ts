@@ -5,7 +5,7 @@ import { z } from "zod";
  * gl/ (registered in RenderSettings' THEMES) — extend both when adding a
  * new palette.
  */
-export const PALETTE_NAMES = ["default", "colorblind"] as const;
+export const PALETTE_NAMES = ["default", "colorblind", "teamstats"] as const;
 
 export const COSMETICS_SHOW_FROM = [
   "everyone",

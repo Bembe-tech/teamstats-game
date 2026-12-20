@@ -106,7 +106,7 @@ describe("in-game menu opens the shared settings modal", () => {
 
     // The in-game entry point still lands on Gameplay...
     expect(settings.activeTab).toBe("gameplay");
-    expect(settings.querySelector("graphics-preset-selector")).toBeNull();
+    expect(settings.querySelector("tsp-graphics")).toBeNull();
 
     // ...and Graphics is a tab the player can reach from there.
     expect(settings.modalConfig().tabs?.map((t) => t.key)).toContain(
@@ -116,7 +116,7 @@ describe("in-game menu opens the shared settings modal", () => {
     await settle();
 
     expect(settings.activeTab).toBe("graphics");
-    expect(settings.querySelector("graphics-preset-selector")).not.toBeNull();
+    expect(settings.querySelector("tsp-graphics")).not.toBeNull();
     expect(
       settings.querySelector("#performance-overlay-toggle"),
     ).not.toBeNull();

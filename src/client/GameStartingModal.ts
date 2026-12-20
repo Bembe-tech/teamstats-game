@@ -20,12 +20,20 @@ export class GameStartingModal extends LitElement {
         }"
       ></div>
       <div
-        class="fixed top-1/2 left-1/2 bg-zinc-900/90 backdrop-blur-md border border-white/10 p-6 rounded-2xl z-[9999] shadow-2xl text-white w-[400px] text-center transition-all duration-150 motion-reduce:transition-[opacity,visibility] -translate-x-1/2 ${
+        class="fixed top-1/2 left-1/2 bg-zinc-900/90 backdrop-blur-md border border-white/10 p-6 rounded-2xl z-[9999] shadow-2xl text-white w-[400px] max-w-[calc(100vw-2rem)] text-center transition-all duration-150 motion-reduce:transition-[opacity,visibility] -translate-x-1/2 ${
           isVisible
             ? "opacity-100 visible -translate-y-1/2"
             : "opacity-0 invisible -translate-y-[48%]"
         }"
       >
+        <!-- TeamStats.Pro name on top; the OpenFront credit and licence below
+             stay (AGPL). -->
+        <div
+          class="mb-5 pb-5 border-b border-white/10 text-white"
+          style='font:800 32px/1 "Orbitron","Rajdhani",sans-serif;letter-spacing:-.01em'
+        >
+          TEAMSTATS<span style="color:#57e6ff">.PRO</span>
+        </div>
         <div
           class="text-base font-medium tracking-wider uppercase text-white/40 mb-3"
         >

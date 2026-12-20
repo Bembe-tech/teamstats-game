@@ -131,7 +131,7 @@ describe("user-setting tabs", () => {
   // asserted on both tabs, so moving one back to Gameplay fails the second
   // half of the pair rather than silently passing.
   const GRAPHICS_CONTROLS = [
-    "graphics-preset-selector",
+    "tsp-graphics",
     "#emoji-toggle",
     "#performance-overlay-toggle",
   ];
