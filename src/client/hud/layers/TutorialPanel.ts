@@ -148,7 +148,9 @@ export class TutorialPanel extends LitElement implements Controller {
       this.setActive(
         !this.userSettings.tutorialDismissed() &&
           !this.game.resumedFromSave() &&
-          this.game.config().gameConfig().tutorial !== true,
+          this.game.config().gameConfig().tutorial !== true &&
+          // Commanders / Buffs: it covered the buff bar (Zilka 12-21)
+          !this.game.config().zilkaMode?.(),
       );
     }
     if (!this.active) return;

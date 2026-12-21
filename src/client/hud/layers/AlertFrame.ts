@@ -30,6 +30,8 @@ export class AlertFrame extends LitElement implements Controller {
   private animationTimeout: number | null = null;
   private seenAttackIds: Set<string> = new Set();
   private lastAlertTick: number = -1;
+  /** The Saboteur's debuff was on us last tick. */
+  private wasDebuffed = false;
   // Map of player ID -> tick when we last attacked them
   private outgoingAttackTicks: Map<number, number> = new Map();
 
@@ -127,6 +129,14 @@ export class AlertFrame extends LitElement implements Controller {
       ?.[GameUpdateType.BrokeAlliance]?.forEach((update) => {
         this.onBrokeAllianceUpdate(update as BrokeAllianceUpdate);
       });
+
+    // TeamStats.Pro Commanders: red like a betrayal when a Saboteur hits us
+    const debuffed = myPlayer.zilka?.()?.frozen === true;
+    if (debuffed && !this.wasDebuffed) {
+      this.alertType = "betrayal";
+      this.activateAlert();
+    }
+    this.wasDebuffed = debuffed;
 
     // Check for new incoming attacks
     this.checkForNewAttacks();

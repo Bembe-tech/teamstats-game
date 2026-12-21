@@ -57,6 +57,29 @@ describe("alert-frame", () => {
     expect(border()).toBeNull();
   });
 
+  it("turns red once when a Saboteur debuffs us (Commanders)", async () => {
+    let frozen = false;
+    (me as { zilka?: unknown }).zilka = () => ({ frozen });
+    const tick = async () => {
+      frame.tick();
+      await frame.updateComplete;
+    };
+    await tick();
+    expect(border()).toBeNull();
+    frozen = true;
+    await tick();
+    expect(border()!.className).toContain("betrayal");
+    border()!.dispatchEvent(new Event("animationend"));
+    await tick(); // still debuffed: no second alarm
+    expect(border()).toBeNull();
+    frozen = false;
+    await tick();
+    frozen = true;
+    await tick();
+    expect(border()).not.toBeNull();
+    delete (me as { zilka?: unknown }).zilka;
+  });
+
   it("stays hidden when the alert frame setting is off", async () => {
     new UserSettings().toggleAlertFrame();
     await betrayed();

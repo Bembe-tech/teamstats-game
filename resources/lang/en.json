@@ -4306,6 +4306,7 @@
     "youtube_tutorial": "Need some help?"
   },
   "zilka": {
+    "bad_target": "Not possible here. Click an enemy player's land",
     "banker_about": "The economy commander. Pick the Banker if you like to grow rich first: cheap cities, ports and factories, and more gold from everything you trade or conquer.",
     "banker_buildings": "Cities, ports and factories cost {percent}% less. SAMs, silos, defense posts and radars cost the normal price.",
     "banker_conquest": "You get {percent}% more gold when you conquer a tribe, a nation or a player.",
@@ -4315,13 +4316,14 @@
     "buff": "Buff",
     "buff_sites": "Buff sites",
     "buffs_desc": "Special buildings appear on the map and give a bonus to whoever holds them. You see them gray from the spawn phase and cannot spawn right next to them. They turn active after {first} minutes: own the tile for {hold} seconds to capture one. If an enemy also has land in its zone, it is contested and nobody gets the bonus. After {life} minutes it moves somewhere else.",
+    "cancel_target": "Esc or right click cancels",
     "choose": "Choose {name}",
+    "click_target": "Click an enemy on the map",
     "commanders_desc": "Everyone picks one commander for the whole game, in the lobby or before the spawn phase ends: Warlord (army), Banker (gold), Scientist (nukes), Tank (defense), Pirate (sea) or Saboteur (radars). Each has their own bonuses and an ultimate, a strong ability that you unlock with a building. An ultimate that you fire yourself can be used again after {min} minutes. The Players tab of the lobby explains every commander.",
     "debuff": "Debuff",
     "debuff_text": "Your troops do not grow, and you cannot send or receive troops or gold.",
     "fog_rules": "You can trade only with allies and team mates. New building: the Radar ({cost} gold). Level 1 shows all your neighbors, even if they are not allies, and level 2 shows the whole map.",
     "lobby_hint": "Click a commander to read what they do.",
-    "pick_target": "Choose a target",
     "pirate_about": "The sea commander. Pick the Pirate on maps with a lot of water: ports are cheap, captured trade ships pay more and your warships can be upgraded.",
     "pirate_gold": "Captured trade ships give you {percent}% more gold.",
     "pirate_ports": "Ports cost {percent}% less.",

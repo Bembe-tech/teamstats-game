@@ -5,6 +5,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { EventBus } from "@openfront/shared/EventBus";
 import {
+  PickPlayerEvent,
   AlternateViewEvent,
   AttackRatioEvent,
   AutoUpgradeEvent,
@@ -532,6 +533,38 @@ describe("InputHandler AutoUpgrade", () => {
         (call) => call[0].constructor.name,
       );
       expect(emittedTypes).toContain("ContextMenuEvent");
+    });
+  });
+
+  describe("picking a player on the map (TeamStats.Pro Commanders)", () => {
+    test.each(["mouse", "touch"])(
+      "a %s click only picks: no attack, no menu",
+      (pointerType) => {
+        inputHandler["uiState"].pickingPlayer = true;
+        beginTrackedPointer(149, 249);
+        const mockEmit = vi.spyOn(eventBus, "emit");
+        inputHandler["onPointerUp"](
+          new PointerEvent("pointerup", {
+            button: 0,
+            clientX: 150,
+            clientY: 250,
+            pointerId: 1,
+            pointerType,
+          }),
+        );
+        expect(mockEmit.mock.calls.map((c) => c[0].constructor.name)).toEqual([
+          "PickPlayerEvent",
+        ]);
+      },
+    );
+
+    test("a right click cancels instead of opening the menu", () => {
+      const mockEmit = vi.spyOn(eventBus, "emit");
+      inputHandler["uiState"].pickingPlayer = true;
+      inputHandler["onContextMenu"](new MouseEvent("contextmenu"));
+      expect(mockEmit.mock.calls.map((c) => c[0])).toEqual([
+        new PickPlayerEvent(null),
+      ]);
     });
   });
 

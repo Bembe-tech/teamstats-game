@@ -5,11 +5,15 @@ import type { TutorialPanel } from "../../src/client/hud/layers/TutorialPanel";
 import type { UserSettings } from "../../src/client/UserSettings";
 import type { GameView } from "../../src/client/view";
 
-function firstTick(resumedFromSave: boolean) {
+function firstTick(resumedFromSave: boolean, zilka = false) {
   const myPlayer = vi.fn(() => null);
   const panel = document.createElement("tutorial-panel") as TutorialPanel;
   panel.game = {
-    config: () => ({ isReplay: () => false, gameConfig: () => ({}) }),
+    config: () => ({
+      isReplay: () => false,
+      gameConfig: () => ({}),
+      zilkaMode: () => zilka,
+    }),
     myPlayer,
     resumedFromSave: () => resumedFromSave,
     setOwnSpawnRing: vi.fn(),
@@ -32,5 +36,9 @@ describe("TutorialPanel", () => {
   // until they next attack.
   it("stays off in a game resumed from a save", () => {
     expect(firstTick(true).myPlayer).not.toHaveBeenCalled();
+  });
+
+  it("stays off in Commanders / Buffs, where it would cover the buff bar", () => {
+    expect(firstTick(false, true).myPlayer).not.toHaveBeenCalled();
   });
 });

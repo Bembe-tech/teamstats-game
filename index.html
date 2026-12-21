@@ -1820,6 +1820,13 @@
          of the card and the right HUD when the card wraps or the right HUD is
          taller (--top-hud-bottom, in screen pixels, set by BottomHudTop.ts).
          The events column takes no more than that height. -->
+    <style>
+      /* Commanders: the Saboteur is choosing a target on the map */
+      .zilka-aiming,
+      .zilka-aiming * {
+        cursor: crosshair !important;
+      }
+    </style>
     <div
       id="game-bottom-hud"
       class="[body:not(.in-game)_&]:hidden! hud-zoom fixed top-[max(calc(5rem+var(--game-health-offset,0px)),calc(var(--top-hud-bottom,0px)/var(--hud-zoom,1)+0.5rem))] bottom-0 left-0 w-full z-[200] flex flex-col max-sm:justify-end pointer-events-none sm:flex-row sm:max-lg:landscape:flex-row-reverse sm:items-end lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-end min-[1200px]:px-4"

@@ -7,9 +7,13 @@ import {
   ZilkaView,
   emptyZilkaView,
 } from "@openfront/engine-lib/game/ZilkaMode";
+import { EventBus } from "@openfront/shared/EventBus";
 import fs from "fs";
 import { ZilkaStartPoints } from "../../src/client/components/ZilkaStartPoints";
 import { ZilkaBar } from "../../src/client/hud/layers/ZilkaBar";
+import { CloseViewEvent, PickPlayerEvent } from "../../src/client/InputHandler";
+import { SendZilkaUltimateEvent } from "../../src/client/Transport";
+import { UIState } from "../../src/client/UIState";
 import { zilkaAuras, zilkaUltimate } from "../../src/client/ZilkaAuras";
 import { commanderInfo } from "../../src/client/ZilkaInfo";
 
@@ -22,6 +26,7 @@ function player(id: string, type: PlayerType, tiles: number, small: number) {
     displayName: () => id,
     type: () => type,
     isAlive: () => true,
+    isPlayer: () => true,
     numTilesOwned: () => p.tiles,
     isFriendly: (o: { friend?: boolean }) => o.friend === true,
     zilka: () => ({
@@ -52,55 +57,80 @@ async function bar(zilka: Partial<ZilkaView> = {}) {
     height: () => 100,
     myPlayer: () => me,
     playerViews: () => [me, ...nations, small, other],
+    isValidCoord: (x: number) => x >= 0,
+    ref: (x: number) => x,
+    owner: (ref: number) =>
+      [me, ...nations, small, other].find((p) => p.smallID() === ref) ?? {
+        isPlayer: () => false,
+      },
   } as never;
-  el.eventBus = { emit } as never;
+  const bus = new EventBus();
+  bus.on(SendZilkaUltimateEvent, emit);
+  el.eventBus = bus;
+  const uiState = { pickingPlayer: false } as UIState;
+  el.uiState = uiState;
+  // the land at x belongs to the player with that smallID
+  el.transformHandler = {
+    screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+  } as never;
+  el.init();
   document.body.appendChild(el);
   await el.updateComplete;
-  const targets = () => [
-    ...el.querySelectorAll<HTMLButtonElement>("[data-target]"),
-  ];
+  /** Clicks the map (null: right click). */
+  const pick = async (x: number | null) => {
+    bus.emit(new PickPlayerEvent(x === null ? null : { x, y: 0 }));
+    await el.updateComplete;
+  };
+  const hint = () => el.querySelector("[role=status]")?.textContent ?? null;
   const ult = () => el.querySelector<HTMLButtonElement>("[data-ultimate]")!;
   const click = async (b: HTMLElement) => {
     b.click();
     await el.updateComplete;
   };
-  return { el, small, other, nations, emit, targets, ult, click };
+  return { el, bus, small, emit, uiState, pick, hint, ult, click };
 }
 
 afterEach(() => document.body.replaceChildren());
 
 describe("ultimate button", () => {
-  test("Saboteur: opens the targets, people before the nations, and fires at the clicked one", async () => {
-    const { el, targets, ult, click, emit, other, nations } = await bar();
+  test("Saboteur: the next click on the map is the target", async () => {
+    const { ult, click, emit, uiState, pick, hint, small } = await bar();
     expect(ult().dataset.ultimate).toBe("ready");
-    expect(targets()).toHaveLength(0);
-    await click(ult());
+    await pick(5); // not aiming yet
     expect(emit).not.toHaveBeenCalled();
-    expect(targets()).toHaveLength(62);
-    expect(
-      targets()
-        .slice(0, 2)
-        .map((b) => b.dataset.target),
-    ).toEqual(["amy", "zed"]);
-    // the list does not jump when sizes change
-    other.tiles = 5000;
-    nations[0].tiles = 1;
-    el.tick();
-    await el.updateComplete;
-    expect(targets()[1].dataset.target).toBe("zed");
-    await click(targets()[1]);
+    await click(ult());
+    expect(uiState.pickingPlayer).toBe(true);
+    expect(hint()).toContain("zilka.click_target");
+    // water, own land, off the map and a friend are no target: keep aiming
+    small.friend = true;
+    for (const x of [0, 1, -3, 5]) {
+      await pick(x);
+      expect(hint()).toContain("zilka.bad_target");
+      expect(uiState.pickingPlayer).toBe(true);
+    }
+    small.friend = false;
+    await pick(5);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit.mock.calls[0][0]).toMatchObject({ target: "zed" });
-    expect(targets()).toHaveLength(0);
+    expect(uiState.pickingPlayer).toBe(false);
+    expect(hint()).toBeNull();
   });
 
-  test("a friend is no target", async () => {
-    const { el, targets, ult, click, small } = await bar();
-    await click(ult());
-    small.friend = true;
-    el.tick();
-    await el.updateComplete;
-    expect(targets().some((b) => b.dataset.target === "zed")).toBe(false);
+  test("a right click, Esc or a second click on the button stops aiming", async () => {
+    const { el, ult, click, emit, uiState, pick, bus } = await bar();
+    for (const stop of [
+      () => pick(null),
+      () => bus.emit(new CloseViewEvent()),
+      () => click(ult()),
+      () => el.remove(),
+    ]) {
+      await click(ult());
+      expect(uiState.pickingPlayer).toBe(true);
+      await stop();
+      expect(uiState.pickingPlayer).toBe(false);
+      expect(document.documentElement.className).not.toContain("zilka-aiming");
+    }
+    expect(emit).not.toHaveBeenCalled();
   });
 
   test("Warlord fires at once; locked, cooling down and passive ones do not", async () => {

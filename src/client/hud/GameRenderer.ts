@@ -377,6 +377,8 @@ export function createRenderer(
     }
     bar.game = game;
     bar.eventBus = eventBus;
+    bar.uiState = uiState;
+    bar.transformHandler = transformHandler;
     timeWarpLayers.push(bar);
   } else {
     document.querySelector("zilka-panel")?.remove();

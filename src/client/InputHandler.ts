@@ -45,6 +45,14 @@ export class TouchEvent implements GameEvent {
  * For multi selection: units contains all selected warships, unit is null.
  * For deselection: isSelected is false.
  */
+/**
+ * A click or tap on the map while UIState.pickingPlayer is on (screen
+ * position), or null when the player backed out with a right click.
+ */
+export class PickPlayerEvent implements GameEvent {
+  constructor(public readonly at: { x: number; y: number } | null) {}
+}
+
 export class UnitSelectionEvent implements GameEvent {
   constructor(
     public readonly unit: UnitView | null,
@@ -1445,6 +1453,12 @@ export class InputHandler {
       Math.abs(event.x - this.lastPointerDownX) +
       Math.abs(event.y - this.lastPointerDownY);
     if (dist < this.DRAG_THRESHOLD_PX) {
+      if (this.uiState.pickingPlayer) {
+        this.suppressNextTap = false;
+        event.preventDefault();
+        this.eventBus.emit(new PickPlayerEvent({ x: event.x, y: event.y }));
+        return;
+      }
       if (event.pointerType === "touch") {
         if (this.suppressNextTap) {
           this.suppressNextTap = false;
@@ -1671,6 +1685,10 @@ export class InputHandler {
       return;
     }
     if (this.gameView.inSpawnPhase()) {
+      return;
+    }
+    if (this.uiState.pickingPlayer) {
+      this.eventBus.emit(new PickPlayerEvent(null));
       return;
     }
     if (this.uiState.ghostStructure !== null) {

@@ -3,8 +3,8 @@
 // and debuff is its own small window (green border = buff, red = debuff; hover
 // or tap for name and description), and the ultimate is a big round button left
 // of the control panel: gray with a lock until unlocked, a clock while it cools
-// down, clickable when it is an active one. The Saboteur picks the target from a
-// list that opens over the button.
+// down, clickable when it is an active one. The Saboteur then clicks the target's
+// land on the map (Esc or right click cancels).
 import { PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   Commander,
@@ -15,7 +15,11 @@ import { html, LitElement, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { Controller } from "../../Controller";
+import { FogOfWar } from "../../FogOfWar";
+import { CloseViewEvent, PickPlayerEvent } from "../../InputHandler";
+import { TransformHandler } from "../../TransformHandler";
 import { SendZilkaUltimateEvent } from "../../Transport";
+import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import {
@@ -36,13 +40,28 @@ const ULTIMATE = "ultimate";
 export class ZilkaBar extends LitElement implements Controller {
   public game: GameView;
   public eventBus: EventBus;
+  public uiState: UIState;
+  public transformHandler: TransformHandler;
 
   /** The window whose description is open: an aura's id or ULTIMATE. */
   private shown: string | null = null;
-  private targetsOpen = false;
+  /** Waiting for a click on the target's land. */
+  private aiming = false;
+  /** Why the last click was no target. */
+  private miss: string | null = null;
 
   createRenderRoot() {
     return this;
+  }
+
+  init() {
+    this.eventBus.on(PickPlayerEvent, (e) => this.onPick(e));
+    this.eventBus.on(CloseViewEvent, () => this.setAiming(false));
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this.uiState) this.setAiming(false);
   }
 
   getTickIntervalMs(): number {
@@ -58,27 +77,6 @@ export class ZilkaBar extends LitElement implements Controller {
     this.requestUpdate();
   }
 
-  private enemies(me: PlayerView): PlayerView[] {
-    return this.game
-      .playerViews()
-      .filter(
-        (p) =>
-          p !== me &&
-          p.isAlive() &&
-          p.type() !== PlayerType.Bot &&
-          !me.isFriendly(p),
-      )
-      .sort(
-        // People first, then by name: the list must not jump around while
-        // you aim
-        (a, b) =>
-          Number(b.type() === PlayerType.Human) -
-            Number(a.type() === PlayerType.Human) ||
-          a.displayName().localeCompare(b.displayName()) ||
-          a.smallID() - b.smallID(),
-      );
-  }
-
   private clickUltimate(u: UltimateState, c: Commander) {
     if (u.status !== "ready") {
       // Touch has no hover: a tap opens the description
@@ -86,36 +84,68 @@ export class ZilkaBar extends LitElement implements Controller {
       return;
     }
     if (ultimateNeedsTarget(c)) {
-      this.targetsOpen = !this.targetsOpen;
+      this.setAiming(!this.aiming);
       this.show(null);
       return;
     }
     this.eventBus.emit(new SendZilkaUltimateEvent(null));
   }
 
-  private fireAt(p: PlayerView) {
-    this.targetsOpen = false;
-    this.eventBus.emit(new SendZilkaUltimateEvent(p.id()));
+  /** On: the next click on the map is the target (InputHandler). */
+  private setAiming(on: boolean) {
+    if (on === this.aiming) return;
+    this.aiming = on;
+    this.miss = null;
+    this.uiState.pickingPlayer = on;
+    document.documentElement.classList.toggle("zilka-aiming", on);
     this.requestUpdate();
+  }
+
+  private onPick(e: PickPlayerEvent) {
+    if (!this.aiming) return;
+    if (e.at === null) return this.setAiming(false);
+    const target = this.playerAt(e.at.x, e.at.y);
+    if (target === null) {
+      // Keep aiming, a click next to the border must not cost the moment
+      this.miss = translateText("zilka.bad_target");
+      this.requestUpdate();
+      return;
+    }
+    this.setAiming(false);
+    this.eventBus.emit(new SendZilkaUltimateEvent(target.id()));
+  }
+
+  /** The enemy whose land is at this screen position, null for anything else. */
+  private playerAt(x: number, y: number): PlayerView | null {
+    const cell = this.transformHandler.screenToWorldCoordinates(x, y);
+    if (!this.game.isValidCoord(cell.x, cell.y)) return null;
+    const tile = this.game.ref(cell.x, cell.y);
+    if (FogOfWar.current?.hidesTile(tile)) return null;
+    const owner = this.game.owner(tile);
+    const me = this.game.myPlayer();
+    if (!owner.isPlayer() || me === null || owner === me) return null;
+    const p = owner as PlayerView;
+    if (p.type() === PlayerType.Bot || me.isFriendly(p)) return null;
+    return p;
   }
 
   render() {
     const me = this.game?.myPlayer() ?? null;
     if (me === null || !me.isAlive() || this.game.inSpawnPhase()) {
-      this.targetsOpen = false;
+      this.setAiming(false);
       return nothing;
     }
     const z = me.zilka();
     const now = this.game.ticks();
     const auras = zilkaAuras(z, now);
     const ult = zilkaUltimate(z, now);
-    if (ult?.status !== "ready") this.targetsOpen = false;
+    if (ult?.status !== "ready") this.setAiming(false);
     if (auras.length === 0 && ult === null) return nothing;
     return html`<div
       class="relative flex items-end gap-1 px-1 pb-1"
       @contextmenu=${(e: Event) => e.preventDefault()}
     >
-      ${ult === null ? nothing : this.renderUltimate(ult, z!.commander, me)}
+      ${ult === null ? nothing : this.renderUltimate(ult, z!.commander)}
       <div
         class="pointer-events-auto flex flex-wrap-reverse gap-1"
         data-zilka-auras
@@ -133,11 +163,11 @@ export class ZilkaBar extends LitElement implements Controller {
             </div>`,
         )}
       </div>
-      ${this.renderTooltip(auras, ult)}
+      ${this.aiming ? this.renderAimHint() : this.renderTooltip(auras, ult)}
     </div>`;
   }
 
-  private renderUltimate(u: UltimateState, c: Commander, me: PlayerView) {
+  private renderUltimate(u: UltimateState, c: Commander) {
     const gray = u.status === "locked" || u.status === "cooldown";
     const ring = {
       locked: "border-slate-500",
@@ -149,7 +179,6 @@ export class ZilkaBar extends LitElement implements Controller {
     return html`<div
       class="pointer-events-auto relative shrink-0 lg:absolute lg:right-[calc(100%+0.5rem)] lg:top-[calc(100%+0.25rem)]"
     >
-      ${this.targetsOpen ? this.renderTargets(me) : nothing}
       <button
         type="button"
         data-ultimate=${u.status}
@@ -187,46 +216,20 @@ export class ZilkaBar extends LitElement implements Controller {
     </div>`;
   }
 
-  private renderTargets(me: PlayerView) {
+  private renderAimHint() {
     return html`<div
-      class="absolute bottom-full left-0 z-30 mb-2 w-56 rounded-lg border border-amber-300/60 bg-slate-900/95 p-1.5 text-white shadow-2xl"
+      role="status"
+      class="pointer-events-none absolute bottom-full left-1 z-30 mb-1 w-max max-w-[90vw] rounded-lg border-2 border-amber-300 bg-slate-900/95 px-3 py-2 text-sm font-bold text-amber-100 shadow-2xl"
     >
-      <div class="mb-1 flex items-center text-xs font-bold text-amber-200">
-        ${translateText("zilka.pick_target")}
-        <button
-          type="button"
-          class="ml-auto px-1 text-white/70 hover:text-white"
-          @click=${() => {
-            this.targetsOpen = false;
-            this.requestUpdate();
-          }}
-        >
-          ✕
-        </button>
-      </div>
-      <div
-        class="max-h-56 overflow-y-auto"
-        @wheel=${(e: Event) => e.stopPropagation()}
+      🎯 ${this.miss ?? translateText("zilka.click_target")}
+      <span class="ml-1 text-xs font-normal text-white/60"
+        >${translateText("zilka.cancel_target")}</span
       >
-        ${repeat(
-          this.enemies(me),
-          (p) => p.id(),
-          (p) =>
-            html`<button
-              type="button"
-              data-target=${p.id()}
-              class="block w-full truncate rounded px-1.5 py-1 text-left text-xs hover:bg-purple-600"
-              @click=${() => this.fireAt(p)}
-            >
-              ${p.type() === PlayerType.Human ? "👤 " : ""}${p.displayName()}
-            </button>`,
-        )}
-      </div>
     </div>`;
   }
 
   private renderTooltip(auras: Aura[], ult: UltimateState | null) {
-    if (this.shown === null || this.targetsOpen) return nothing;
+    if (this.shown === null || this.aiming) return nothing;
     const box = (title: string, text: string, label: string, color: string) =>
       html`<div
         role="tooltip"

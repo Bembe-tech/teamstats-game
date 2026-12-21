@@ -6,4 +6,6 @@ export interface UIState {
   ghostStructure: PlayerBuildableUnitType | null;
   rocketDirectionUp: boolean;
   upgradeMultiplier: number;
+  /** The next click on the map picks a player (PickPlayerEvent), nothing else. */
+  pickingPlayer?: boolean;
 }
