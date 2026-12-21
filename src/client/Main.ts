@@ -181,6 +181,8 @@ import {
   type TurnstileApi,
   type TurnstileToken,
 } from "./TurnstileToken";
+// Beats for the admin Traffic card on teamstats.pro; keep it when merging OpenFront updates.
+import "./TspBeat";
 // Before the first userMeResponse, for the modals that load after it.
 import "./UserMeBroadcast";
 import { loadExperiments } from "./Experiments";
