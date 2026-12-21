@@ -1,37 +1,26 @@
 // TeamStats.Pro "Commanders & Buffs" (created by Zilka): in-game panel.
-// Spawn phase: pick a commander (big cards). Afterwards: a small folded list of
-// the buff sites on the map with their timers (your buffs and the ultimate are
-// in ZilkaBar.ts). Rules: engine-lib game/ZilkaMode.ts.
+// Pick a commander (big cards). Your buffs and the ultimate are in ZilkaBar.ts,
+// the buff sites with their timers on the map (ZilkaOverlay.ts). Rules:
+// engine-lib game/ZilkaMode.ts.
 import {
   COMMANDER_IDS,
   Commander,
   ZILKA,
-  ZilkaSite,
   zilkaSpawnBanRadius,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { EventBus } from "@openfront/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import { Controller } from "../../Controller";
-import { GoToPositionEvent } from "../../TransformHandler";
 import { SendZilkaCommanderEvent } from "../../Transport";
-import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
-import {
-  SITE_INFO,
-  commanderBanner,
-  commanderInfo,
-  secs,
-  siteHelp,
-} from "../../ZilkaInfo";
+import { commanderBanner, commanderInfo } from "../../ZilkaInfo";
 
 @customElement("zilka-panel")
 export class ZilkaPanel extends LitElement implements Controller {
   public game: GameView;
   public eventBus: EventBus;
 
-  /** The list of buff sites is unfolded. */
-  private open = false;
   private pickerHidden = false;
 
   createRenderRoot() {
@@ -72,7 +61,7 @@ export class ZilkaPanel extends LitElement implements Controller {
           this.requestUpdate();
         }}
       >
-        ${info ? html`${info.icon} ${info.name}` : html`🎖️ Pick your commander`}
+        ${info ? info.name : "Pick your commander"}
         <span class="ml-1 text-white/60">▴ show</span>
       </button>`;
     }
@@ -80,9 +69,7 @@ export class ZilkaPanel extends LitElement implements Controller {
       class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[80vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
     >
       <div class="mb-2 flex items-baseline justify-between gap-2">
-        <div class="text-lg font-bold text-amber-300">
-          🎖️ Pick your commander
-        </div>
+        <div class="text-lg font-bold text-amber-300">Pick your commander</div>
         <div class="flex items-center gap-3">
           <div class="text-xs text-slate-300">
             Created by <b>Zilka</b> · you can change it until the spawn phase
@@ -104,9 +91,9 @@ export class ZilkaPanel extends LitElement implements Controller {
       ${
         this.game.config().buffsMode?.()
           ? html`<div class="mb-2 text-xs text-slate-300">
-              🛢️🏕️ The gray icons on the map are the first buff sites (hover
-              them). They turn active ${ZILKA.firstSiteSec / 60} min after the
-              spawn phase. You can't spawn within
+              The gray icons on the map are the first buff sites (hover them).
+              They turn active ${ZILKA.firstSiteSec / 60} min after the spawn
+              phase. You can't spawn within
               ${zilkaSpawnBanRadius(this.game.width(), this.game.height())}
               tiles of them.
             </div>`
@@ -180,68 +167,6 @@ export class ZilkaPanel extends LitElement implements Controller {
     </button>`;
   }
 
-  private renderSites(sites: ZilkaSite[], me: PlayerView | null) {
-    const now = this.game.ticks();
-    if (sites.length === 0) return nothing;
-    return html`<div class="mt-1.5 space-y-0.5 border-t border-white/15 pt-1">
-      ${sites.map((s) => {
-        const info = SITE_INFO[s.kind];
-        const holder =
-          s.holder !== 0 ? this.game.playerBySmallID(s.holder) : null;
-        const holderName =
-          holder !== null && holder.isPlayer()
-            ? (holder as PlayerView).displayName()
-            : null;
-        const mine = me !== null && s.holder === me.smallID();
-        const capturing = s.capturer !== 0 && s.progress > 0;
-        const timer =
-          s.kind === "state"
-            ? s.active
-              ? `gone in ${secs(s.expireTick - now)}`
-              : `appears in ${secs(s.activeTick - now)}`
-            : !s.active
-              ? s.activeTick > 0
-                ? `active in ${secs(s.activeTick - now)}`
-                : "soon"
-              : `ends in ${secs(s.expireTick - now)}`;
-        const status = !s.active
-          ? html`<span class="text-white/50">waiting</span>`
-          : s.contested
-            ? html`<b class="text-red-300">⚔️ contested</b>`
-            : holderName !== null
-              ? html`<b class=${mine ? "text-green-300" : ""}
-                  >${mine ? "yours" : holderName}</b
-                >`
-              : capturing
-                ? html`<span class="text-amber-200"
-                    >capturing ${s.progress}/${s.need}s</span
-                  >`
-                : html`<span class="text-white/70">free</span>`;
-        return html`<div
-          class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-white/10 ${
-            !s.active ? "opacity-70" : ""
-          }"
-          title="${siteHelp(s, now)}
-(click to look)"
-          @click=${() => this.goTo(s)}
-        >
-          <span class="text-base leading-none">${info.icon}</span>
-          <div class="min-w-0 flex-1">
-            <div class="font-semibold">${info.name}</div>
-            <div class="truncate">${status}</div>
-          </div>
-          <span class="whitespace-nowrap tabular-nums text-white/60"
-            >${timer}</span
-          >
-        </div>`;
-      })}
-    </div>`;
-  }
-
-  private goTo(s: ZilkaSite) {
-    this.eventBus.emit(new GoToPositionEvent(s.x, s.y));
-  }
-
   render() {
     if (!this.game) return nothing;
     const me = this.game.myPlayer();
@@ -251,14 +176,6 @@ export class ZilkaPanel extends LitElement implements Controller {
         : this.renderPicker(me);
     }
     const z = me?.zilka() ?? null;
-    const now = this.game.ticks();
-    const sites =
-      me?.zilkaSites() ??
-      this.game
-        .playerViews()
-        .find((p) => p.zilkaSites() !== null)
-        ?.zilkaSites() ??
-      [];
     // No commander yet: pick one now (once)
     if (
       this.game.config().commandersMode?.() === true &&
@@ -269,46 +186,8 @@ export class ZilkaPanel extends LitElement implements Controller {
     ) {
       return html`${this.renderPicker(me)}`;
     }
-    // The commander, buffs and ultimate are in the bar over the control panel
-    // (ZilkaBar, Zilka 12-21). Only the list of buff sites stays here, folded.
-    if (this.game.config().buffsMode?.() !== true) return nothing;
-    const next = sites.find((s) => s.active) ?? sites[0];
-    return html`<div
-      class="hud-panel w-fit max-w-72 rounded-lg p-1.5 text-sm text-white"
-    >
-      <button
-        type="button"
-        class="flex w-full items-center gap-2 px-1 text-left text-xs font-bold hover:text-amber-200"
-        aria-expanded=${this.open}
-        @click=${() => {
-          this.open = !this.open;
-          this.requestUpdate();
-        }}
-      >
-        🛢️ ${translateText("zilka.buff_sites")}
-        ${
-          !this.open && next !== undefined
-            ? html`<span class="font-normal tabular-nums text-white/60"
-                >${secs((next.active ? next.expireTick : next.activeTick) - now)}</span
-              >`
-            : nothing
-        }
-        <span class="ml-auto text-white/60">${this.open ? "▴" : "▾"}</span>
-      </button>
-      ${
-        this.open
-          ? html`<div class="w-64">
-              ${this.renderSites(sites, me)}
-              ${
-                sites.length === 0
-                  ? html`<div class="mt-1 text-[11px] text-slate-400">
-                      THE STATE appears from minute ${ZILKA.stateFirstSec / 60}.
-                    </div>`
-                  : nothing
-              }
-            </div>`
-          : nothing
-      }
-    </div>`;
+    // Everything else is in the buff bar over the control panel (ZilkaBar) and
+    // on the map (ZilkaOverlay): no window at the top right (Zilka 12-21).
+    return nothing;
   }
 }

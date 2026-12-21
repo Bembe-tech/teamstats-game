@@ -273,10 +273,9 @@ export function commanderInfo(c: number): CommanderInfo | null {
 
 export const SITE_INFO: Record<
   ZilkaSite["kind"],
-  { icon: string; name: string; readonly buff: string }
+  { name: string; readonly buff: string }
 > = {
   refinery: {
-    icon: "🛢️",
     name: "Oil Refinery",
     get buff() {
       return translateText("zilka.refinery_buff", {
@@ -285,7 +284,6 @@ export const SITE_INFO: Record<
     },
   },
   barracks: {
-    icon: "🏕️",
     name: "Mercenary Barracks",
     get buff() {
       return translateText("zilka.barracks_buff", {
@@ -295,7 +293,6 @@ export const SITE_INFO: Record<
     },
   },
   state: {
-    icon: "🏛️",
     name: "THE STATE",
     get buff() {
       return translateText("zilka.state_buff", {
@@ -329,10 +326,10 @@ export function buffsDescription(): string {
   ].join(" ");
 }
 
-/** How a site works, for hover tooltips (map icons and the site list). */
+/** How a site works, for the hover tooltip of its map icon. */
 export function siteHelp(site: ZilkaSite, now: number): string {
   const info = SITE_INFO[site.kind];
-  const lines = [`${info.icon} ${info.name}: ${info.buff}`];
+  const lines = [`${info.name}: ${info.buff}`];
   if (site.kind === "state") {
     lines.push(
       site.active

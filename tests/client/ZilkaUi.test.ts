@@ -4,6 +4,7 @@ import { PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   COMMANDER_IDS,
   Commander,
+  ZilkaSite,
   ZilkaView,
   emptyZilkaView,
 } from "@openfront/engine-lib/game/ZilkaMode";
@@ -11,10 +12,16 @@ import { EventBus } from "@openfront/shared/EventBus";
 import fs from "fs";
 import { ZilkaStartPoints } from "../../src/client/components/ZilkaStartPoints";
 import { ZilkaBar } from "../../src/client/hud/layers/ZilkaBar";
+import { ZilkaPanel } from "../../src/client/hud/layers/ZilkaPanel";
 import { CloseViewEvent, PickPlayerEvent } from "../../src/client/InputHandler";
 import { SendZilkaUltimateEvent } from "../../src/client/Transport";
 import { UIState } from "../../src/client/UIState";
-import { zilkaAuras, zilkaUltimate } from "../../src/client/ZilkaAuras";
+import {
+  clockShade,
+  fadeShade,
+  zilkaAuras,
+  zilkaUltimate,
+} from "../../src/client/ZilkaAuras";
 import { commanderInfo } from "../../src/client/ZilkaInfo";
 
 function player(id: string, type: PlayerType, tiles: number, small: number) {
@@ -34,18 +41,19 @@ function player(id: string, type: PlayerType, tiles: number, small: number) {
       commander: Commander.Saboteur,
       ultUnlocked: true,
     }),
-    zilkaSites: () => [],
+    zilkaSites: () => [] as ZilkaSite[],
   };
   return p;
 }
 
-async function bar(zilka: Partial<ZilkaView> = {}) {
+async function bar(zilka: Partial<ZilkaView> = {}, sites: ZilkaSite[] = []) {
   const me = player("me", PlayerType.Human, 10, 1);
   const view = { ...me.zilka(), ...zilka };
   me.zilka = () => view;
   const nations = Array.from({ length: 60 }, (_, i) =>
     player(`nation${i}`, PlayerType.Nation, 1000 + i, 10 + i),
   );
+  me.zilkaSites = () => sites;
   const small = player("zed", PlayerType.Human, 1, 5);
   const other = player("amy", PlayerType.Human, 2, 6);
   const emit = vi.fn();
@@ -187,6 +195,38 @@ describe("buff bar", () => {
     const tip = el.querySelector("[role=tooltip]")!.textContent;
     expect(tip).toContain("zilka_titles.saboteur_cost");
     expect(tip).toContain("zilka.saboteur_cost");
+  });
+
+  test("a held site's buff shows how long the site stays", async () => {
+    const site = (kind: "refinery" | "barracks", holder: number, end: number) =>
+      ({ kind, holder, active: true, expireTick: end }) as ZilkaSite;
+    const { el } = await bar({ refinery: true, barracks: true }, [
+      site("refinery", 1, 100 + 750),
+      site("barracks", 5, 100 + 300), // somebody else's
+    ]);
+    const text = (id: string) =>
+      el.querySelector(`[data-aura=${id}]`)!.textContent;
+    expect(text("site_refinery")).toContain("1:15");
+    expect(text("site_barracks")!.trim()).toBe("");
+  });
+
+  test("a buff gets darker as it runs out, a cooldown brighter", () => {
+    const time = { left: 45, total: 60 };
+    expect(fadeShade(time)).toMatch(/^conic-gradient\(rgba.* 90\.0deg, trans/);
+    expect(clockShade(time)).toMatch(/^conic-gradient\(transparent 90\.0deg/);
+  });
+
+  test("no window at the top right once the game runs", async () => {
+    const { el } = await bar();
+    const panel = new ZilkaPanel();
+    panel.game = {
+      inSpawnPhase: () => false,
+      myPlayer: el.game.myPlayer,
+      config: () => ({ buffsMode: () => true, commandersMode: () => true }),
+    } as never;
+    document.body.appendChild(panel);
+    await panel.updateComplete;
+    expect(panel.textContent!.trim()).toBe("");
   });
 
   test("an icon file and a title exist for everything shown", () => {

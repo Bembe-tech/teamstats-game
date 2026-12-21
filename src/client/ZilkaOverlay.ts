@@ -1,7 +1,7 @@
 // TeamStats.Pro "Commanders & Buffs" (created by Zilka): buff sites on the
 // map. A site that is not active yet is a small gray icon with a countdown
 // (the first wave is shown from the spawn phase, with the no-spawn ring
-// around it). An active site is a round badge (oil refinery / barracks /
+// around it). An active site is a hexagon plate with its emblem (oil refinery / barracks /
 // THE STATE) with its zone, a ring in the holder's colour, a capture arc
 // while someone is taking it, a red ring while contested and a countdown.
 // Hovering an icon explains the buff. Also tells the fog how far the player
@@ -11,8 +11,10 @@ import {
   zilkaSpawnBanRadius,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { FogOfWar } from "./FogOfWar";
-import { SITE_INFO, siteHelp } from "./ZilkaInfo";
+import { translateText } from "./Utils";
 import type { GameView, PlayerView } from "./view";
+import { zilkaIcon } from "./ZilkaAuras";
+import { SITE_INFO, siteHelp } from "./ZilkaInfo";
 
 interface Hit {
   site: ZilkaSite;
@@ -27,6 +29,60 @@ function clock(ticks: number): string {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${r < 10 ? "0" : ""}${r}`;
+}
+
+const pictures = new Map<ZilkaSite["kind"], HTMLImageElement>();
+
+/** The painted emblem of a site, the same picture as in the buff bar. */
+function picture(kind: ZilkaSite["kind"]): HTMLImageElement {
+  let img = pictures.get(kind);
+  if (img === undefined) {
+    img = new Image();
+    img.src = zilkaIcon(`site_${kind}`);
+    pictures.set(kind, img);
+  }
+  return img;
+}
+
+/** A site's emblem on a hexagon plate with a coloured border. */
+function emblem(
+  ctx: CanvasRenderingContext2D,
+  kind: ZilkaSite["kind"],
+  x: number,
+  y: number,
+  r: number,
+  border: string,
+  gray: boolean,
+): void {
+  const plate = new Path2D();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 2;
+    plate.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+  }
+  plate.closePath();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = r * 0.3;
+  ctx.strokeStyle = "rgba(0,0,0,0.75)";
+  ctx.stroke(plate);
+  ctx.fillStyle = "#141c2b";
+  ctx.fill(plate);
+  const img = picture(kind);
+  // naturalWidth 0: still loading or missing, the plain plate stands in
+  if (img.complete && img.naturalWidth > 0) {
+    ctx.save();
+    ctx.clip(plate);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
+    if (gray) {
+      ctx.globalCompositeOperation = "saturation";
+      ctx.fillStyle = "#808080";
+      ctx.fill(plate);
+    }
+    ctx.restore();
+  }
+  ctx.lineWidth = r * 0.14;
+  ctx.strokeStyle = border;
+  ctx.stroke(plate);
 }
 
 export class ZilkaOverlay {
@@ -117,7 +173,7 @@ export class ZilkaOverlay {
       // Small and gray while waiting, a badge when active
       // Zilka 12-16: bigger icons
       const r = waiting
-        ? Math.max(12 * dpr, Math.min(22 * dpr, 3 * s))
+        ? Math.max(14 * dpr, Math.min(24 * dpr, 3 * s))
         : Math.max(
             (big ? 22 : 18) * dpr,
             Math.min((big ? 60 : 44) * dpr, (big ? 8 : 6) * s),
@@ -159,21 +215,8 @@ export class ZilkaOverlay {
       const holder = this.player(site.holder);
       const capturer = this.player(site.capturer);
       if (waiting) {
-        // Gray, small
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(71,85,105,0.85)";
-        ctx.fill();
-        ctx.lineWidth = Math.max(1 * dpr, r * 0.15);
-        ctx.strokeStyle = "#94a3b8";
-        ctx.stroke();
-        ctx.filter = "grayscale(1)";
-        ctx.font = `${Math.round(r * 1.2)}px sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(SITE_INFO[site.kind].icon, x, y + r * 0.05);
-        ctx.filter = "none";
+        ctx.globalAlpha = 0.9;
+        emblem(ctx, site.kind, x, y, r, "#94a3b8", true);
       } else {
         const ring = holder?.territoryColor().toHex() ?? "#e5e7eb";
         // Free site: pulsing halo
@@ -185,18 +228,19 @@ export class ZilkaOverlay {
             : `rgba(255,255,255,${0.1 + 0.12 * pulse})`;
           ctx.fill();
         }
-        // Badge
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = big ? "rgba(60,40,0,0.9)" : "rgba(15,23,42,0.88)";
-        ctx.fill();
-        ctx.lineWidth = Math.max(2 * dpr, r * 0.16);
-        ctx.strokeStyle = site.contested
-          ? "#ef4444"
-          : big && site.holder === 0
-            ? "#ffd700"
-            : ring;
-        ctx.stroke();
+        emblem(
+          ctx,
+          site.kind,
+          x,
+          y,
+          r,
+          site.contested
+            ? "#ef4444"
+            : big && site.holder === 0
+              ? "#ffd700"
+              : ring,
+          false,
+        );
         // Capture arc
         if (capturer !== null && site.progress > 0) {
           ctx.beginPath();
@@ -211,11 +255,6 @@ export class ZilkaOverlay {
           );
           ctx.stroke();
         }
-        // Icon
-        ctx.font = `${Math.round(r * 1.15)}px sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(SITE_INFO[site.kind].icon, x, y + r * 0.05);
       }
       // Countdown (and the name when zoomed in)
       const timer = waiting
@@ -227,7 +266,7 @@ export class ZilkaOverlay {
           : "";
       const label =
         (r >= 14 * dpr ? SITE_INFO[site.kind].name + " " : "") +
-        (site.contested ? "⚔️ " : "") +
+        (site.contested ? `${translateText("zilka.contested")} ` : "") +
         timer;
       if (label.trim() !== "") {
         ctx.font = `bold ${Math.round(Math.max(10 * dpr, Math.min(r * 0.45, 16 * dpr)))}px sans-serif`;

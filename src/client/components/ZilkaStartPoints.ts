@@ -401,7 +401,7 @@ export class ZilkaStartPoints extends LitElement {
     >
       <div class="mb-1 flex items-baseline justify-between gap-2">
         <div class="text-sm font-bold uppercase tracking-wider text-amber-300">
-          ${this.withCommanders ? "🎖️ Commanders & start points" : "🛢️ Start points"}
+          ${this.withCommanders ? "Commanders & start points" : "Start points"}
         </div>
         <div class="text-[11px] text-white/50">
           Created by Zilka

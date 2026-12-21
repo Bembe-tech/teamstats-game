@@ -6,6 +6,7 @@ import {
   COMMANDERS,
   Commander,
   ZILKA,
+  ZilkaSite,
   ZilkaView,
   commanderKey,
   ultimateIsPassive,
@@ -42,8 +43,15 @@ export function zilkaIcon(id: string): string {
   return assetUrl(`images/zilka/icons/${id}.webp`);
 }
 
-/** Debuffs first, then what is held or timed, then the commander's passives. */
-export function zilkaAuras(z: ZilkaView | null, now: number): Aura[] {
+/**
+ * Debuffs first, then what is held or timed, then the commander's passives.
+ * `held`: the buff sites this player holds, for the time left on their buffs.
+ */
+export function zilkaAuras(
+  z: ZilkaView | null,
+  now: number,
+  held: ZilkaSite[] = [],
+): Aura[] {
   if (z === null) return [];
   const out: Aura[] = [];
   if (z.frozen && z.frozenUntil > now) {
@@ -63,7 +71,7 @@ export function zilkaAuras(z: ZilkaView | null, now: number): Aura[] {
     kind: "buff",
     title: SITE_INFO[kind].name,
     text: SITE_INFO[kind].buff,
-    time: null,
+    time: siteTime(held, kind, now),
   });
   if (z.stateOn && z.stateUntil > now) {
     out.push({
@@ -77,6 +85,19 @@ export function zilkaAuras(z: ZilkaView | null, now: number): Aura[] {
     out.push({ ...p, kind: "buff", time: null });
   }
   return out;
+}
+
+/** Until the held site moves away; the longest one if there are several. */
+function siteTime(
+  held: ZilkaSite[],
+  kind: ZilkaSite["kind"],
+  now: number,
+): Aura["time"] {
+  const end = Math.max(
+    0,
+    ...held.filter((s) => s.kind === kind && s.active).map((s) => s.expireTick),
+  );
+  return end > now ? { left: end - now, total: ZILKA.siteLifeSec * 10 } : null;
 }
 
 /** The commander's ultimate, null without a commander. */
@@ -105,10 +126,21 @@ export function zilkaUltimate(
   };
 }
 
-/** The dark clock hand that uncovers an icon as its time runs. */
-export function clockShade(time: { left: number; total: number }): string {
+const SHADE = "rgba(8,10,16,0.62)";
+
+function doneDeg(time: { left: number; total: number }): string {
   const done = Math.max(0, Math.min(1, 1 - time.left / time.total));
-  return `conic-gradient(transparent ${(done * 360).toFixed(1)}deg, rgba(8,10,16,0.62) 0)`;
+  return `${(done * 360).toFixed(1)}deg`;
+}
+
+/** Cooldown: the dark clock hand uncovers the icon as its time runs. */
+export function clockShade(time: { left: number; total: number }): string {
+  return `conic-gradient(transparent ${doneDeg(time)}, ${SHADE} 0)`;
+}
+
+/** Buff or debuff: bright when fresh, the dark hand covers it as it runs out. */
+export function fadeShade(time: { left: number; total: number }): string {
+  return `conic-gradient(${SHADE} ${doneDeg(time)}, transparent 0)`;
 }
 
 /** The painted icon of an aura or ultimate; a plain tile if it is missing. */
@@ -139,7 +171,7 @@ export function renderAura(a: Aura, size: string): TemplateResult {
         ? nothing
         : html`<div
               class="absolute inset-0"
-              style="background:${clockShade(a.time)}"
+              style="background:${fadeShade(a.time)}"
             ></div>
             <span
               class="absolute inset-x-0 bottom-0 bg-black/60 text-center text-[10px] font-bold leading-tight tabular-nums text-white"

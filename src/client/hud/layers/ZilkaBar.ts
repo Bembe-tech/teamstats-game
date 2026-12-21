@@ -137,7 +137,10 @@ export class ZilkaBar extends LitElement implements Controller {
     }
     const z = me.zilka();
     const now = this.game.ticks();
-    const auras = zilkaAuras(z, now);
+    const held = (me.zilkaSites() ?? []).filter(
+      (s) => s.holder === me.smallID(),
+    );
+    const auras = zilkaAuras(z, now, held);
     const ult = zilkaUltimate(z, now);
     if (ult?.status !== "ready") this.setAiming(false);
     if (auras.length === 0 && ult === null) return nothing;
@@ -207,9 +210,19 @@ export class ZilkaBar extends LitElement implements Controller {
         ${
           u.status === "locked"
             ? html`<span
-                class="absolute inset-0 grid place-items-center bg-black/45 text-base lg:text-3xl"
-                >🔒</span
-              >`
+                class="absolute inset-0 grid place-items-center bg-black/45"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  class="size-5 text-slate-200 drop-shadow-[0_1px_3px_#000] lg:size-9"
+                >
+                  <path
+                    d="M6 10V7a6 6 0 0 1 12 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm3 0h6V7a3 3 0 0 0-6 0z"
+                  />
+                </svg>
+              </span>`
             : nothing
         }
       </button>
@@ -221,7 +234,7 @@ export class ZilkaBar extends LitElement implements Controller {
       role="status"
       class="pointer-events-none absolute bottom-full left-1 z-30 mb-1 w-max max-w-[90vw] rounded-lg border-2 border-amber-300 bg-slate-900/95 px-3 py-2 text-sm font-bold text-amber-100 shadow-2xl"
     >
-      🎯 ${this.miss ?? translateText("zilka.click_target")}
+      ${this.miss ?? translateText("zilka.click_target")}
       <span class="ml-1 text-xs font-normal text-white/60"
         >${translateText("zilka.cancel_target")}</span
       >
