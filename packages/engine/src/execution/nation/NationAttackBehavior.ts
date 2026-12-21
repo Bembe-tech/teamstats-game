@@ -22,20 +22,18 @@ import {
 } from "@openfront/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { Attack, Game, Player, Unit } from "../../game/Game";
-import {
-  targetTransportTile,
-} from "../../game/TransportShipUtils";
+import { targetTransportTile } from "../../game/TransportShipUtils";
 import { PathFinding } from "../../pathfinding/PathFinder";
 import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
-import { AttackExecution, INSTANT_CONQUEST_TILES } from "../AttackExecution";
-import { DonateTroopsExecution } from "../DonateTroopExecution";
 import {
   canSendTroopTransport,
   troopTransportExecution,
 } from "../AirTransport";
+import { AttackExecution, INSTANT_CONQUEST_TILES } from "../AttackExecution";
+import { DonateTroopsExecution } from "../DonateTroopExecution";
 import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { NationAllianceBehavior } from "./NationAllianceBehavior";
@@ -601,6 +599,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     const donate = (): boolean => this.donateTroops();
 
+    const buffSite = (): boolean => {
+      const target = this.findBuffSiteTarget(borderingEnemies);
+      return target !== null ? this.sendAttack(target) : false;
+    };
+
     const crown = (): boolean => {
       const leader = this.findCrownTarget(borderingEnemies);
       return (
@@ -617,20 +620,51 @@ export class NationAttackBehavior extends AiAttackBehavior {
       case Difficulty.Easy:
         // So dumb, they cant even find islanders
         // prettier-ignore
-        return [nuked, bots, retaliate, assist, betray, hated, weakest];
+        return [nuked, bots, retaliate, assist, buffSite, betray, hated, weakest];
       case Difficulty.Medium:
         // prettier-ignore
-        return [bots, nuked, assist, betray, hated, afk, traitor, crown, weakest, island, donate];
+        return [bots, buffSite, nuked, assist, betray, hated, afk, traitor, crown, weakest, island, donate];
       case Difficulty.Hard:
         // Strong veryWeak and juicy strats after the distracting hated strat, to make the nations weaker than impossible
         // prettier-ignore
-        return [bots, assist, betray, nuked, traitor, afk, hated, veryWeak, rich, juicy, victim, crown, weakest, island, donate];
+        return [bots, buffSite, assist, betray, nuked, traitor, afk, hated, veryWeak, rich, juicy, victim, crown, weakest, island, donate];
       case Difficulty.Impossible:
         // prettier-ignore
-        return [bots, veryWeak, betray, assist, victim, crown, traitor, rich, juicy, afk, nuked, hated, weakest, island, donate];
+        return [bots, buffSite, veryWeak, betray, assist, victim, crown, traitor, rich, juicy, afk, nuked, hated, weakest, island, donate];
       default:
         assertNever(difficulty);
     }
+  }
+
+  /**
+   * TeamStats.Pro Buffs (Zilka 12-21 "make nations more intelligent"): the
+   * weakest bordering enemy that keeps us from an active buff site we do not
+   * hold, because it owns the site's tile or land in its zone (contested),
+   * if it is weaker than us.
+   */
+  private findBuffSiteTarget(borderingEnemies: Player[]): Player | null {
+    const sites = this.player.zilkaSites();
+    if (sites === null || borderingEnemies.length === 0) return null;
+    const me = this.player.smallID();
+    const enemies = new Set(borderingEnemies);
+    let best: Player | null = null;
+    for (const site of sites) {
+      if (!site.active || site.holder === me) continue;
+      const r = site.radius;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const x = site.x + dx;
+          const y = site.y + dy;
+          if (!this.game.isValidCoord(x, y)) continue;
+          const owner = this.game.owner(this.game.ref(x, y));
+          if (!owner.isPlayer() || !enemies.has(owner)) continue;
+          if (owner.troops() >= this.player.troops()) continue;
+          if (best === null || owner.troops() < best.troops()) best = owner;
+        }
+      }
+    }
+    return best;
   }
 
   private hasNeighboringBotWithStructures(): boolean {

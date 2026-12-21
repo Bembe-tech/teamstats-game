@@ -110,6 +110,41 @@ export function ultimateUnlocked(p: Player, c: Commander): boolean {
  * Uses the player's ultimate. Returns false when it is not allowed (locked,
  * on cooldown, passive, bad target).
  */
+/** Share of its max troops under which a nation Warlord calls its reinforcements. */
+export const NATION_WARLORD_LOW_TROOPS = 0.5;
+
+/** Who a nation Saboteur freezes (see nationUltimate). */
+export function nationSabotageTarget(mg: Game, p: Player): Player | null {
+  const enemy = (o: Player) =>
+    o !== p && o.isAlive() && o.type() !== PlayerType.Bot && !p.isFriendly(o);
+  let best: Player | null = null;
+  let most = 0;
+  for (const a of p.incomingAttacks()) {
+    const o = a.attacker();
+    if (enemy(o) && a.troops() > most) {
+      most = a.troops();
+      best = o;
+    }
+  }
+  if (best !== null) return best;
+  for (const a of p.outgoingAttacks()) {
+    const t = a.target();
+    if (t.isPlayer() && enemy(t) && a.troops() > most) {
+      most = a.troops();
+      best = t;
+    }
+  }
+  if (best !== null) return best;
+  const near = p
+    .nearby()
+    .filter((n): n is Player => n.isPlayer() && enemy(n));
+  const pool = near.length > 0 ? near : mg.players().filter(enemy);
+  for (const o of pool) {
+    if (best === null || o.troops() > best.troops()) best = o;
+  }
+  return best;
+}
+
 export function useUltimate(
   mg: Game,
   p: Player,
@@ -862,25 +897,31 @@ export class ZilkaExecution implements Execution {
     }
   }
 
-  /** Nations fire their ultimate as soon as it is ready. */
+  /**
+   * A nation fires its ultimate when it helps (Zilka 12-21 "make nations more
+   * intelligent"): the Warlord's troops when it is attacked or low on troops,
+   * the Saboteur's freeze on whoever attacks it hardest, else on the enemy it
+   * is attacking, else on the strongest enemy next to it.
+   */
   private nationUltimate(p: Player): void {
     const z = p.zilka();
     if (z === null || !z.ultUnlocked || z.ultReadyTick > this.mg.ticks()) {
       return;
     }
     if (ultimateIsPassive(z.commander)) return;
-    let target: Player | null = null;
-    if (ultimateNeedsTarget(z.commander)) {
-      // The biggest enemy
-      for (const o of this.mg.players()) {
-        if (o === p || !o.isAlive() || o.type() === PlayerType.Bot) continue;
-        if (p.isFriendly(o)) continue;
-        if (target === null || o.numTilesOwned() > target.numTilesOwned()) {
-          target = o;
-        }
-      }
-      if (target === null) return;
+    if (z.commander === Commander.Warlord) {
+      const attacked = p
+        .incomingAttacks()
+        .some((a) => !p.isFriendly(a.attacker()));
+      const low =
+        p.troops() < this.mg.config().maxTroops(p) * NATION_WARLORD_LOW_TROOPS;
+      if (attacked || low) useUltimate(this.mg, p, null);
+      return;
     }
+    const target = ultimateNeedsTarget(z.commander)
+      ? nationSabotageTarget(this.mg, p)
+      : null;
+    if (ultimateNeedsTarget(z.commander) && target === null) return;
     useUltimate(this.mg, p, target);
   }
 

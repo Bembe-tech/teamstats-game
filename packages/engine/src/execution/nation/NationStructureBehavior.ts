@@ -9,6 +9,8 @@ import {
   Structures,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import { IMPROVED_TEAMS } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { COMMANDERS, Commander } from "@openfront/engine-lib/game/ZilkaMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -16,7 +18,6 @@ import {
   Versioned,
   zInt,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
-import { IMPROVED_TEAMS } from "@openfront/engine-lib/game/ImprovedTeamsRules";
 import { assertNever } from "@openfront/engine-lib/Util";
 import { z } from "zod";
 import { MIRV_BASE_COST } from "../../configuration/EngineConfig";
@@ -254,6 +255,57 @@ const DEFENSE_POST_RATIO_PER_POST = 0.4;
 
 /** Closest a reactive defense post goes to the attack front, in post ranges; Hard/Impossible go further back per unit of incoming-to-own troop ratio */
 const DEFENSE_POST_FRONT_MIN_DIST = 2 / 3;
+/** Commanders: cities before a nation starts on its commander's ultimate. */
+export const NATION_COMMANDER_MIN_CITIES = 2;
+
+/** What a commander's ultimate needs: a structure of this level, or this many (posts). */
+export function commanderGoal(
+  c: Commander,
+  hasCoastalTiles: boolean,
+): { type: UnitType; level: number; count: number } | null {
+  switch (c) {
+    case Commander.Warlord:
+      return {
+        type: UnitType.City,
+        level: COMMANDERS.warlord.ultCityLevel,
+        count: 1,
+      };
+    case Commander.Banker:
+      return {
+        type: hasCoastalTiles ? UnitType.Port : UnitType.Factory,
+        level: COMMANDERS.banker.ultLevel,
+        count: 1,
+      };
+    case Commander.Pirate:
+      return hasCoastalTiles
+        ? {
+            type: UnitType.Port,
+            level: COMMANDERS.pirate.ultPortLevel,
+            count: 1,
+          }
+        : null;
+    case Commander.Scientist:
+      return {
+        type: UnitType.MissileSilo,
+        level: COMMANDERS.scientist.ultSiloLevel,
+        count: 1,
+      };
+    case Commander.Tank:
+      return {
+        type: UnitType.DefensePost,
+        level: 1,
+        count: COMMANDERS.tank.ultDefensePosts,
+      };
+    case Commander.Saboteur:
+      return {
+        type: UnitType.Radar,
+        level: COMMANDERS.saboteur.ultRadarLevel,
+        count: 1,
+      };
+    default:
+      return null;
+  }
+}
 const DEFENSE_POST_FRONT_DIST_PER_RATIO = 1 / 3;
 const DEFENSE_POST_FRONT_RATIO_CAP = 2;
 /** Depth of the band a reactive defense post may go in, in post ranges */
@@ -920,6 +972,10 @@ export class NationStructureBehavior implements NukeFund {
       return true;
     }
 
+    if (this.buildForCommander(cityCount, hasCoastalTiles)) {
+      return true;
+    }
+
     // Build order for non-city structures (priority order)
     const buildOrder: UnitType[] = [
       UnitType.Port,
@@ -947,6 +1003,54 @@ export class NationStructureBehavior implements NukeFund {
     }
 
     return false;
+  }
+
+  /**
+   * TeamStats.Pro Commanders (Zilka 12-21 "make nations more intelligent"):
+   * once the economy runs (2 cities), a nation works toward its commander's
+   * ultimate like a player would: Warlord a level 5 city, Banker and Pirate a
+   * level 5 port (Banker: factory without a coast), Scientist a level 3 silo,
+   * Tank 10 defense posts facing its enemies, Saboteur a level 2 radar.
+   * One build or upgrade per call, paid like any other structure.
+   */
+  private buildForCommander(
+    cityCount: number,
+    hasCoastalTiles: boolean,
+  ): boolean {
+    // zilka?.: test doubles of a player may have none
+    const c = this.player.zilka?.()?.commander ?? Commander.None;
+    if (c === Commander.None || cityCount < NATION_COMMANDER_MIN_CITIES) {
+      return false;
+    }
+    const goal = commanderGoal(c, hasCoastalTiles);
+    if (goal === null || this.game.config().isUnitDisabled(goal.type)) {
+      return false;
+    }
+    const owned = this.player.units(goal.type);
+    if (goal.type === UnitType.DefensePost) {
+      return owned.length < goal.count && this.buildPostFacingEnemies();
+    }
+    if (owned.some((u) => u.level() >= goal.level)) return false;
+    if (this.spendableGold() < this.cost(goal.type)) return false;
+    const best = owned
+      .filter((u) => this.player.canUpgradeUnit(u))
+      .sort((a, b) => b.level() - a.level() || a.id() - b.id())[0];
+    if (best !== undefined) return this.upgradeStructure(best, 1);
+    if (owned.length > 0) return false; // still being built
+    return this.maybeSpawnStructure(goal.type);
+  }
+
+  /** The Tank's next defense post, behind the border it shares with enemies. */
+  private buildPostFacingEnemies(): boolean {
+    const enemies = new Set<Player>();
+    for (const n of this.player.nearby()) {
+      if (n.isPlayer() && !this.player.isFriendly(n)) enemies.add(n);
+    }
+    const front = this.borderTilesFacing(enemies);
+    if (front.length === 0) return false;
+    // Close behind the border: the Tank's posts reach far anyway
+    const range = this.game.config().defensePostRange();
+    return this.buildDefensePostBehind(front, range / 3, (range * 2) / 3);
   }
 
   /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */

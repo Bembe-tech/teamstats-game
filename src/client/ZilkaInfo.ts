@@ -29,6 +29,8 @@ export interface ZilkaPerk {
   id: string;
   title: string;
   text: string;
+  /** A few words for the commander picker (zilka_short.*). */
+  short: string;
 }
 
 function perk(id: string, params?: Record<string, string | number>): ZilkaPerk {
@@ -36,15 +38,19 @@ function perk(id: string, params?: Record<string, string | number>): ZilkaPerk {
     id,
     title: translateText(`zilka_titles.${id}`),
     text: translateText(`zilka.${id}`, params),
+    short: translateText(`zilka_short.${id}`, params),
   };
 }
 
 export interface CommanderInfo extends CommanderStyle {
   /** Who this commander is for, one or two sentences. */
   about: string;
+  /** One line for the picker. */
+  tagline: string;
   perks: ZilkaPerk[];
   ultimateTitle: string;
   ultimate: string;
+  ultimateShort: string;
   /** What unlocks the ultimate. */
   unlock: string;
 }
@@ -121,6 +127,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
       return {
         ...style,
         about: translateText("zilka.warlord_about"),
+        tagline: translateText("zilka_short.warlord_about"),
         perks: [
           perk("warlord_cities", {
             troops: kt(warlord.cityTroopsMult * CITY_TROOPS),
@@ -137,6 +144,9 @@ export function commanderInfo(c: number): CommanderInfo | null {
         ultimate: translateText("zilka.warlord_ultimate", {
           troops: kt(warlord.ultTroops),
         }),
+        ultimateShort: translateText("zilka_short.warlord_ultimate", {
+          troops: kt(warlord.ultTroops),
+        }),
         unlock: translateText("zilka.unlock_city", {
           level: warlord.ultCityLevel,
         }),
@@ -145,6 +155,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
       return {
         ...style,
         about: translateText("zilka.banker_about"),
+        tagline: translateText("zilka_short.banker_about"),
         perks: [
           perk("banker_buildings", {
             percent: 100 - banker.buildingCostPercent,
@@ -161,12 +172,17 @@ export function commanderInfo(c: number): CommanderInfo | null {
           spawn: banker.ultSpawnPercent - 100,
           speed: banker.ultSpeedPercent - 100,
         }),
+        ultimateShort: translateText("zilka_short.banker_ultimate", {
+          spawn: banker.ultSpawnPercent - 100,
+          speed: banker.ultSpeedPercent - 100,
+        }),
         unlock: translateText("zilka.unlock_trade", { level: banker.ultLevel }),
       };
     case Commander.Scientist:
       return {
         ...style,
         about: translateText("zilka.scientist_about"),
+        tagline: translateText("zilka_short.scientist_about"),
         perks: [
           perk("scientist_speed", {
             times: scientist.nukeSpeedMult,
@@ -190,6 +206,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
         ],
         ultimateTitle: translateText("zilka_titles.scientist_ultimate"),
         ultimate: translateText("zilka.scientist_ultimate"),
+        ultimateShort: translateText("zilka_short.scientist_ultimate"),
         unlock: translateText("zilka.unlock_silo", {
           level: scientist.ultSiloLevel,
         }),
@@ -198,6 +215,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
       return {
         ...style,
         about: translateText("zilka.tank_about"),
+        tagline: translateText("zilka_short.tank_about"),
         perks: [
           perk("tank_posts", {
             times: tank.defensePostMult,
@@ -212,6 +230,9 @@ export function commanderInfo(c: number): CommanderInfo | null {
         ultimate: translateText("zilka.tank_ultimate", {
           percent: tank.ultAttackTimePercent - 100,
         }),
+        ultimateShort: translateText("zilka_short.tank_ultimate", {
+          percent: tank.ultAttackTimePercent - 100,
+        }),
         unlock: translateText("zilka.unlock_posts", {
           count: tank.ultDefensePosts,
         }),
@@ -220,6 +241,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
       return {
         ...style,
         about: translateText("zilka.saboteur_about"),
+        tagline: translateText("zilka_short.saboteur_about"),
         perks: [
           perk("saboteur_cost", {
             percent: 100 - saboteur.radarCostPercent,
@@ -240,6 +262,9 @@ export function commanderInfo(c: number): CommanderInfo | null {
         ultimate: translateText("zilka.saboteur_ultimate", {
           secs: saboteur.freezeSec,
         }),
+        ultimateShort: translateText("zilka_short.saboteur_ultimate", {
+          secs: saboteur.freezeSec,
+        }),
         unlock: translateText("zilka.unlock_radar", {
           level: saboteur.ultRadarLevel,
         }),
@@ -248,6 +273,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
       return {
         ...style,
         about: translateText("zilka.pirate_about"),
+        tagline: translateText("zilka_short.pirate_about"),
         perks: [
           perk("pirate_ships", {
             cost: k(pirate.shipCost),
@@ -262,6 +288,9 @@ export function commanderInfo(c: number): CommanderInfo | null {
         ],
         ultimateTitle: translateText("zilka_titles.pirate_ultimate"),
         ultimate: translateText("zilka.pirate_ultimate", {
+          level: pirate.samShipLevel,
+        }),
+        ultimateShort: translateText("zilka_short.pirate_ultimate", {
           level: pirate.samShipLevel,
         }),
         unlock: translateText("zilka.unlock_port", {

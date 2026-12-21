@@ -29,7 +29,6 @@
 // ZilkaView, so the client computes the same prices and caps.
 import type { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
 import { TerrainType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { RADAR } from "./Radar";
 import type {
   SpawnArea,
   TeamGameSpawnAreas,
@@ -39,6 +38,7 @@ import type {
   ZilkaSite,
   ZilkaView,
 } from "@openfront/engine-api/game/TspViews";
+import { RADAR } from "./Radar";
 export type {
   ZilkaSiteKind,
   ZilkaSite,
@@ -64,10 +64,8 @@ export const COMMANDER_IDS = [
   Commander.Saboteur,
 ] as const;
 
-/** AI nations never build a Radar, so the Saboteur would be nothing to them. */
-export const NATION_COMMANDER_IDS = COMMANDER_IDS.filter(
-  (c) => c !== Commander.Saboteur,
-);
+/** Every commander: nations build radars for the Saboteur too (Zilka 12-21). */
+export const NATION_COMMANDER_IDS = COMMANDER_IDS;
 
 export const ZILKA = {
   // --- Buff sites ---
@@ -452,9 +450,7 @@ export function ultimateCooldownLeft(
 /** Only the Warlord and the Saboteur fire theirs, the others are passive (no button). */
 export function ultimateIsPassive(c: Commander): boolean {
   return (
-    c !== Commander.None &&
-    c !== Commander.Warlord &&
-    c !== Commander.Saboteur
+    c !== Commander.None && c !== Commander.Warlord && c !== Commander.Saboteur
   );
 }
 

@@ -210,6 +210,8 @@ export class FogOfWar {
    * max troops, buildings): fog is on and the player is not you or a friend.
    */
   hidesStatsOf(smallID: number): boolean {
+    // A radar that shows the whole map shows the numbers too (Zilka 12-21)
+    if (this.radarLevel >= this.fullMapLevel) return false;
     return this.wasActive && this.friendly[smallID & OWNER_MASK] !== 1;
   }
 

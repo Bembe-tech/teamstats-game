@@ -113,7 +113,7 @@ export class ZilkaPanel extends LitElement implements Controller {
     const glow = c === Commander.Pirate ? "#e5e7eb" : info.color;
     return html`<button
       type="button"
-      class="group relative flex flex-col items-center text-left transition duration-200 ${
+      class="group relative flex h-full flex-col items-center text-left transition duration-200 ${
         on
           ? "-translate-y-1.5"
           : "opacity-85 hover:-translate-y-1 hover:opacity-100"
@@ -151,18 +151,27 @@ export class ZilkaPanel extends LitElement implements Controller {
         ${info.name}${on ? " ✓" : ""}
       </div>
       <div
-        class="mt-1 w-full rounded-md border bg-slate-900/90 p-1.5 text-[11px] leading-snug text-slate-200"
+        class="mt-1 flex w-full flex-1 flex-col gap-1 rounded-md border bg-slate-900/90 p-1.5 text-[11px] leading-snug text-slate-200"
         style="border-color: ${on ? glow : "rgba(100,116,139,0.6)"}"
+        title=${info.about}
+        data-commander-card
       >
-        <div class="mb-1 text-slate-300">${info.about}</div>
-        <ul class="list-disc pl-3.5">
-          ${info.perks.map((p) => html`<li><b>${p.title}:</b> ${p.text}</li>`)}
-        </ul>
-        <div class="mt-1" style="color: ${glow}">
-          <b>Ultimate, ${info.ultimateTitle}:</b>
-          <span class="text-amber-100">${info.ultimate}</span>
+        <div class="font-semibold" style="color: ${info.text}">
+          ${info.tagline}
         </div>
-        <div class="mt-0.5 text-slate-400">Unlock: ${info.unlock}</div>
+        <ul class="flex-1 list-disc space-y-0.5 pl-3.5">
+          ${info.perks.map(
+            (p) => html`<li title="${p.title}: ${p.text}">${p.short}</li>`,
+          )}
+        </ul>
+        <div
+          style="color: ${glow}"
+          title="${info.ultimateTitle}: ${info.ultimate}"
+        >
+          <b>${info.ultimateTitle}:</b>
+          <span class="text-amber-100">${info.ultimateShort}</span>
+        </div>
+        <div class="text-slate-400">Unlock: ${info.unlock}</div>
       </div>
     </button>`;
   }

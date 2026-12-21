@@ -178,8 +178,10 @@ describe("Fog of War", () => {
     const fog = new FogOfWar(W, H);
     fog.filter(v as never, frame(1, tiles, [radar(1)]));
     expect(fog.hidesTile(ref(150, 150))).toBe(false);
-    // their numbers stay hidden
-    expect(two.hidesStatsOf(ENEMY)).toBe(true);
+    // a radar that shows the whole map shows their numbers too (Zilka 12-21)
+    expect(two.hidesStatsOf(ENEMY)).toBe(false);
+    expect(fog.hidesStatsOf(ENEMY)).toBe(false);
+    expect(one.hidesStatsOf(ENEMY)).toBe(true);
   });
 
   test("enemy numbers are hidden, an ally's are not", () => {

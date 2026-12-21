@@ -161,6 +161,8 @@ export class NationStructurePlacement {
       case UnitType.City:
         return this.cityValue();
       case UnitType.MissileSilo:
+      // TeamStats.Pro Commanders: the Saboteur's radar, inland like a silo
+      case UnitType.Radar:
         return this.missileSiloValue();
       case UnitType.Factory:
         return this.factoryValue();
