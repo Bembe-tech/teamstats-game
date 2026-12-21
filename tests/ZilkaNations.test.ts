@@ -86,25 +86,85 @@ describe("nations with a commander", () => {
     );
     const step = () => behavior["buildForCommander"](2, false);
     // too early with one city
-    expect(behavior["buildForCommander"](1, false)).toBe(false);
+    expect(behavior["buildForCommander"](1, false)).toBe("none");
     if (type !== UnitType.City) {
-      expect(step()).toBe(true);
+      expect(step()).toBe("built");
       const build = added().find((e) => e instanceof ConstructionExecution);
       expect(build?.["constructionType"]).toBe(type);
       nation.buildUnit(type, game.ref(45, 15), {});
     }
-    expect(step()).toBe(true);
+    expect(step()).toBe("built");
     expect(added().some((e) => e instanceof UpgradeStructureExecution)).toBe(
       true,
     );
-    // the goal reached: nothing more for the commander
+    // the goal reached: nothing more for the commander (it has its extras)
     const goal = commanderGoal(c, false)!;
     const best = nation.units(type)[0];
     while (best.level() < goal.level) best.increaseLevel();
-    expect(step()).toBe(false);
+    expect(step()).toBe("none");
   });
 
-  test("Tank: defense posts on the border with its enemies, up to 10", () => {
+  test("saves up for the commander's structure from the third city on", () => {
+    const { game, nation } = world(Commander.Saboteur);
+    const behavior = new NationStructureBehavior(
+      new PseudoRandom(3),
+      game,
+      nation,
+    );
+    expect(behavior["buildForCommander"](2, false)).toBe("none");
+    expect(behavior["buildForCommander"](3, false)).toBe("saving");
+  });
+
+  test("with the ultimate: more silos for the Scientist, a level 3 warship for the Pirate", () => {
+    const sci = world(Commander.Scientist);
+    sci.nation.addGold(1_000_000_000n);
+    const silo = sci.nation.buildUnit(
+      UnitType.MissileSilo,
+      sci.game.ref(45, 15),
+      {},
+    );
+    while (silo.level() < COMMANDERS.scientist.ultSiloLevel)
+      silo.increaseLevel();
+    const b1 = new NationStructureBehavior(
+      new PseudoRandom(3),
+      sci.game,
+      sci.nation,
+    );
+    expect(b1["buildForCommander"](4, false)).toBe("built");
+    // a new silo, or the existing one bigger where there is no room
+    const work = sci
+      .added()
+      .find(
+        (e) =>
+          e instanceof ConstructionExecution ||
+          e instanceof UpgradeStructureExecution,
+      );
+    expect(
+      work instanceof ConstructionExecution
+        ? work["constructionType"]
+        : sci.nation.units(UnitType.MissileSilo)[0].id() === work?.["unitId"],
+    ).toBeTruthy();
+
+    const pir = world(Commander.Pirate);
+    pir.nation.addGold(1_000_000_000n);
+    const port = pir.nation.buildUnit(UnitType.Port, pir.game.ref(45, 15), {});
+    while (port.level() < COMMANDERS.pirate.ultPortLevel) port.increaseLevel();
+    const ship = pir.nation.buildUnit(UnitType.Warship, pir.game.ref(50, 15), {
+      patrolTile: pir.game.ref(50, 15),
+    });
+    const b2 = new NationStructureBehavior(
+      new PseudoRandom(3),
+      pir.game,
+      pir.nation,
+    );
+    expect(b2["buildForCommander"](2, true)).toBe("built");
+    const up = pir.added().find((e) => e instanceof UpgradeStructureExecution);
+    expect(up?.["unitId"]).toBe(ship.id());
+    while (ship.level() < COMMANDERS.pirate.samShipLevel) ship.increaseLevel();
+    expect(b2["buildForCommander"](2, true)).toBe("none");
+  });
+
+  test("Tank: defense posts on the border with its enemies, 10 and one per city", () => {
     const { game, nation, added } = world(Commander.Tank);
     nation.addGold(1_000_000_000n);
     const behavior = new NationStructureBehavior(
@@ -112,16 +172,17 @@ describe("nations with a commander", () => {
       game,
       nation,
     );
-    expect(behavior["buildForCommander"](2, false)).toBe(true);
+    expect(behavior["buildForCommander"](2, false)).toBe("built");
     const post = added().find((e) => e instanceof ConstructionExecution)!;
     expect(post["constructionType"]).toBe(UnitType.DefensePost);
     const x = game.x(post["tile"]);
     // a few tiles behind one of the two borders (x 30 and 60)
     expect(Math.min(x - 30, 60 - x)).toBeGreaterThanOrEqual(5);
-    for (let i = 0; i < COMMANDERS.tank.ultDefensePosts; i++) {
+    // 10 for the ultimate, then one more per city
+    for (let i = 0; i < COMMANDERS.tank.ultDefensePosts + 2; i++) {
       nation.buildUnit(UnitType.DefensePost, game.ref(32 + i * 2, 3), {});
     }
-    expect(behavior["buildForCommander"](2, false)).toBe(false);
+    expect(behavior["buildForCommander"](2, false)).toBe("none");
   });
 
   test("Saboteur: freezes who attacks it hardest, else its own target, else the strongest neighbour", () => {

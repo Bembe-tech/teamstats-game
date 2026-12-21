@@ -1,3 +1,25 @@
+import {
+  Difficulty,
+  GameMapSize,
+  GameMode,
+  GameType,
+  PlayerType,
+} from "@openfront/engine-api/game/GameTypes";
+import {
+  GameUpdateType,
+  WinUpdate,
+} from "@openfront/engine-api/game/GameUpdates";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
+import { commanderKey } from "@openfront/engine-lib/game/ZilkaMode";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { simpleHash } from "@openfront/engine-lib/Util";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
 /**
  * TeamStats.Pro "Commanders & Buffs" (zilkaMode, created by Zilka) sim:
  * nations only (each gets a random commander), FFA. Prints buff site
@@ -8,19 +30,6 @@
  */
 import path from "path";
 import { fileURLToPath } from "url";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
-import { Executor } from "@openfront/engine/execution/ExecutionManager";
-import { Difficulty, GameMapSize, GameMode, GameType, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
-import { createGame } from "@openfront/engine/game/GameImpl";
-import { GameUpdateType, WinUpdate } from "@openfront/engine-api/game/GameUpdates";
-import { createNationsForGame } from "@openfront/engine/game/NationCreation";
-import { commanderKey } from "@openfront/engine-lib/game/ZilkaMode";
-import { GameRunner } from "@openfront/engine/GameRunner";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
-import { simpleHash } from "@openfront/engine-lib/Util";
 import { NodeGameMapLoader } from "./NodeGameMapLoader";
 
 const ROOT = path.resolve(
@@ -72,7 +81,11 @@ async function runOne(seed: string) {
     `../../../packages/engine-lib/src/game/TerrainMapLoader.ts?game=${seed}`
   )) as typeof import("@openfront/engine-lib/game/TerrainMapLoader");
   const terrain = await loadTerrainMap(
-    await loadMapFiles(new NodeGameMapLoader(path.join(ROOT, "resources/maps")), gameConfig.gameMap, gameConfig.gameMapSize),
+    await loadMapFiles(
+      new NodeGameMapLoader(path.join(ROOT, "resources/maps")),
+      gameConfig.gameMap,
+      gameConfig.gameMapSize,
+    ),
   );
   const random = new PseudoRandom(simpleHash(seed));
   const nations = createNationsForGame(
@@ -148,7 +161,24 @@ async function runOne(seed: string) {
     .sort((a, b) => b.numTilesOwned() - a.numTilesOwned())
     .map(
       (p) =>
-        `${p.displayName()}[${commanderKey(p.zilka()?.commander ?? 0)}${p.zilka()?.ultUnlocked ? "*" : ""}${p.zilka()?.pirateSam ? " SAM" : ""}] ${p.isAlive() ? p.numTilesOwned() : "dead"}`,
+        `${p.displayName()}[${commanderKey(p.zilka()?.commander ?? 0)}${p.zilka()?.ultUnlocked ? "*" : ""}${p.zilka()?.pirateSam ? " SAM" : ""}] ${p.isAlive() ? p.numTilesOwned() : "dead"} ${[
+          "City",
+          "Port",
+          "Factory",
+          "Missile Silo",
+          "SAM Launcher",
+          "Defense Post",
+          "Radar",
+          "Warship",
+        ]
+          .map((t) => {
+            const u = p.units(t as never);
+            return u.length
+              ? `${t.split(" ")[0]}${u.length}/L${Math.max(...u.map((x) => x.level()))}`
+              : "";
+          })
+          .filter(Boolean)
+          .join(" ")}`,
     );
   console.log(
     JSON.stringify(

@@ -257,6 +257,8 @@ const DEFENSE_POST_RATIO_PER_POST = 0.4;
 const DEFENSE_POST_FRONT_MIN_DIST = 2 / 3;
 /** Commanders: cities before a nation starts on its commander's ultimate. */
 export const NATION_COMMANDER_MIN_CITIES = 2;
+/** Commanders: from this many cities a nation saves up for its commander's structure. */
+export const NATION_COMMANDER_SAVE_CITIES = 3;
 
 /** What a commander's ultimate needs: a structure of this level, or this many (posts). */
 export function commanderGoal(
@@ -972,8 +974,10 @@ export class NationStructureBehavior implements NukeFund {
       return true;
     }
 
-    if (this.buildForCommander(cityCount, hasCoastalTiles)) {
-      return true;
+    const forCommander = this.buildForCommander(cityCount, hasCoastalTiles);
+    if (forCommander !== "none") {
+      // "saving": nothing else until the commander's structure is paid
+      return forCommander === "built";
     }
 
     // Build order for non-city structures (priority order)
@@ -1016,28 +1020,83 @@ export class NationStructureBehavior implements NukeFund {
   private buildForCommander(
     cityCount: number,
     hasCoastalTiles: boolean,
-  ): boolean {
+  ): "built" | "saving" | "none" {
     // zilka?.: test doubles of a player may have none
     const c = this.player.zilka?.()?.commander ?? Commander.None;
     if (c === Commander.None || cityCount < NATION_COMMANDER_MIN_CITIES) {
-      return false;
+      return "none";
     }
     const goal = commanderGoal(c, hasCoastalTiles);
     if (goal === null || this.game.config().isUnitDisabled(goal.type)) {
-      return false;
+      return "none";
     }
+    const done = (ok: boolean): "built" | "none" => (ok ? "built" : "none");
     const owned = this.player.units(goal.type);
-    if (goal.type === UnitType.DefensePost) {
-      return owned.length < goal.count && this.buildPostFacingEnemies();
+    const reached =
+      goal.type === UnitType.DefensePost
+        ? owned.length >= goal.count
+        : owned.some((u) => u.level() >= goal.level);
+    if (reached) return done(this.buildCommanderExtra(c, cityCount));
+    // Without saving up, cheaper cities and ports took every coin and the
+    // goal (a 1.5M radar, a level 5 port) never came: from the third city
+    // on, nothing else is built until it is paid.
+    if (this.spendableGold() < this.cost(goal.type)) {
+      return cityCount >= NATION_COMMANDER_SAVE_CITIES ? "saving" : "none";
     }
-    if (owned.some((u) => u.level() >= goal.level)) return false;
-    if (this.spendableGold() < this.cost(goal.type)) return false;
+    if (goal.type === UnitType.DefensePost) {
+      return done(this.buildPostFacingEnemies());
+    }
     const best = owned
       .filter((u) => this.player.canUpgradeUnit(u))
       .sort((a, b) => b.level() - a.level() || a.id() - b.id())[0];
-    if (best !== undefined) return this.upgradeStructure(best, 1);
-    if (owned.length > 0) return false; // still being built
-    return this.maybeSpawnStructure(goal.type);
+    if (best !== undefined) return done(this.upgradeStructure(best, 1));
+    if (owned.length > 0) return "none"; // still being built
+    return done(this.maybeSpawnStructure(goal.type));
+  }
+
+  /**
+   * With the ultimate unlocked, more of what the commander gets extra troops
+   * or gold from: silos (Scientist), radars (Saboteur), defense posts (Tank),
+   * a level 3 warship for its SAM (Pirate). No saving up for these.
+   */
+  private buildCommanderExtra(c: Commander, cityCount: number): boolean {
+    if (this.spendableGold() < this.cost(UnitType.City)) return false;
+    switch (c) {
+      case Commander.Scientist:
+        return this.buildMore(UnitType.MissileSilo, Math.ceil(cityCount / 2));
+      case Commander.Saboteur:
+        return this.buildMore(UnitType.Radar, Math.ceil(cityCount / 3));
+      case Commander.Tank:
+        return (
+          this.player.units(UnitType.DefensePost).length <
+            COMMANDERS.tank.ultDefensePosts + cityCount &&
+          this.spendableGold() >= this.cost(UnitType.DefensePost) &&
+          this.buildPostFacingEnemies()
+        );
+      case Commander.Pirate: {
+        const ships = this.player.units(UnitType.Warship);
+        if (ships.some((u) => u.level() >= COMMANDERS.pirate.samShipLevel)) {
+          return false;
+        }
+        const ship = ships
+          .filter((u) => this.player.canUpgradeUnit(u))
+          .sort((a, b) => b.level() - a.level() || a.id() - b.id())[0];
+        return (
+          ship !== undefined &&
+          this.spendableGold() >= this.cost(UnitType.Warship) &&
+          this.upgradeStructure(ship, 1)
+        );
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** One more of this type, up to `count`, if we can pay it. */
+  private buildMore(type: UnitType, count: number): boolean {
+    if (this.player.units(type).length >= count) return false;
+    if (this.spendableGold() < this.cost(type)) return false;
+    return this.maybeSpawnStructure(type);
   }
 
   /** The Tank's next defense post, behind the border it shares with enemies. */
