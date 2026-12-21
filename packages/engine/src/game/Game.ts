@@ -811,7 +811,8 @@ export interface Game extends GameLike {
   waterGraphVersion(): number;
 
   /** Queue a land tile for conversion to water (batched every few ticks). Tile must be unowned. */
-  queueWaterConversion(tile: TileRef): void;
+  /** Land hit by a nuke: becomes water, or gets fallout when `water` is false. */
+  queueWaterConversion(tile: TileRef, water?: boolean): void;
 
   /** Queue a tile that was inside a nuke blast radius (for nukeable layer destruction). */
   queueNukeImpact(tile: TileRef): void;

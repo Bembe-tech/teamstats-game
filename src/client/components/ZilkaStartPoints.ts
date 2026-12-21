@@ -1,6 +1,6 @@
 // TeamStats.Pro "Commanders & Buffs" (Zilka 12-16): the lobby set-up table,
 // like a Command & Conquer / Age of Empires lobby. One row per player with
-// their commander (the "army": 1-5, "?" random, or pick in the game) and
+// their commander (the "army": 1-6, "?" random, or pick in the game) and
 // start point (1-16, "?" a random free one, or "Map" = pick on the map in the
 // spawn phase as before), and a map preview with the numbered start points
 // (ZilkaMode.zilkaSpawnSlots, the same ones the engine uses). Your own row is

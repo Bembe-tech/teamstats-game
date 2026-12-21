@@ -34,6 +34,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import {
   zilkaAttackAdjust,
+  zilkaBuildingDefends,
   zilkaDefensePostRange,
   zilkaShieldTroops,
 } from "../game/ZilkaRules";
@@ -669,13 +670,15 @@ export class AttackExecution implements Execution {
     const defenderHasDefensePost =
       defender !== null &&
       // No posts at all (most players) answers it without a grid lookup.
-      defender.unitCount(UnitType.DefensePost) > 0 &&
-      this.mg.hasUnitNearby(
-        tile,
-        zilkaDefensePostRange(defender, this.mg.config().defensePostRange()),
-        UnitType.DefensePost,
-        defender.id(),
-      );
+      ((defender.unitCount(UnitType.DefensePost) > 0 &&
+        this.mg.hasUnitNearby(
+          tile,
+          zilkaDefensePostRange(defender, this.mg.config().defensePostRange()),
+          UnitType.DefensePost,
+          defender.id(),
+        )) ||
+        (this.mg.config().zilkaMode() &&
+          zilkaBuildingDefends(this.mg, defender, tile)));
     return {
       terrain: this.map.terrainType(tile),
       attackTroops,

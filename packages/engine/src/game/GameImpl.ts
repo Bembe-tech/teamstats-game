@@ -442,12 +442,15 @@ export class GameImpl implements Game {
     this._structureVersion++;
   }
 
-  queueWaterConversion(tile: TileRef): void {
+  queueWaterConversion(
+    tile: TileRef,
+    water = this._config.waterNukes(),
+  ): void {
     if (!this.isLand(tile)) return;
     if (this.hasOwner(tile)) {
       throw Error(`cannot queue water conversion, tile ${tile} has owner`);
     }
-    if (!this._config.waterNukes()) {
+    if (!water) {
       this.setFallout(tile, true);
       return;
     }

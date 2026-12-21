@@ -26,6 +26,7 @@ import {
 } from "../../Transport";
 import { UIState } from "../../UIState";
 import { GameView } from "../../view";
+import { hiddenForMe } from "../../RadarAvailable";
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const submarineIcon = assetUrl("images/SubmarineIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
@@ -530,7 +531,9 @@ export class BuildMenu extends LitElement implements Controller {
 
   private getBuildableUnits(): BuildItemDisplay[][] {
     return buildTable.map((row) =>
-      row.filter((item) => !this.game?.config()?.isUnitDisabled(item.unitType)),
+      row.filter(
+        (item) => !this.game || !hiddenForMe(this.game, item.unitType),
+      ),
     );
   }
 

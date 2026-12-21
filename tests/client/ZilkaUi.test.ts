@@ -1,4 +1,4 @@
-// TeamStats.Pro Commanders / Buffs (by Zilka): the Scientist's target list in
+// TeamStats.Pro Commanders / Buffs (by Zilka): the Saboteur's target list in
 // the game panel, and the commander descriptions in the lobby.
 import { PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
@@ -23,7 +23,7 @@ function player(id: string, type: PlayerType, tiles: number, small: number) {
     isFriendly: (o: { friend?: boolean }) => o.friend === true,
     zilka: () => ({
       ...emptyZilkaView(),
-      commander: Commander.Scientist,
+      commander: Commander.Saboteur,
       ultUnlocked: true,
     }),
     zilkaSites: () => [],
@@ -67,7 +67,7 @@ async function panel(commanders = true) {
 
 afterEach(() => document.body.replaceChildren());
 
-describe("Scientist ultimate target", () => {
+describe("Saboteur ultimate target", () => {
   test("small players are in the list, before the nations", async () => {
     const { targets } = await panel();
     expect(targets()).toHaveLength(62);

@@ -12,6 +12,7 @@ import { Execution, Game, Player, Unit } from "../game/Game";
 import { RailNetwork } from "../game/RailNetwork";
 import { getOrientedRailroad, OrientedRailroad } from "../game/Railroad";
 import { TrainStation } from "../game/TrainStation";
+import { zilkaTradeSpeedMult } from "../game/ZilkaRules";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -78,6 +79,8 @@ export class TrainExecution implements Execution {
       return;
     }
     this.train = this.createTrainUnits(spawn);
+    // Commanders: the Banker's trains are faster once unlocked
+    this.speed = Math.round(this.speed * zilkaTradeSpeedMult(this.player));
 
     const carUnitIds = this.cars.map((c) => c.id());
     const pathTiles: TileRef[] = [];

@@ -23,7 +23,11 @@ import {
 import { z } from "zod";
 import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { resolveSiloSpawn } from "../game/SiloSelect";
-import { zilkaNukeMagnitude, zilkaNukeSpeed } from "../game/ZilkaRules";
+import {
+  zilkaNukeMagnitude,
+  zilkaNukeSpeed,
+  zilkaWaterNukes,
+} from "../game/ZilkaRules";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
 import { ParabolaUniversalPathFinder } from "../pathfinding/PathFinder.Parabola";
 import { PathStatus } from "../pathfinding/types";
@@ -102,7 +106,7 @@ export class NukeExecution implements Execution {
     const inner2 = magnitude.inner * magnitude.inner;
     const outer2 = magnitude.outer * magnitude.outer;
 
-    if (this.mg.config().waterNukes()) {
+    if (zilkaWaterNukes(this.mg, this.player)) {
       // Smooth irregular boundary for water nukes.
       // Generate random radii at angular samples, then smooth them so the
       // boundary undulates gently instead of creating spiky flower shapes.
@@ -487,6 +491,7 @@ export class NukeExecution implements Execution {
 
     const magnitude = zilkaNukeMagnitude(mg, this.player, this.nuke.type());
     const toDestroy = this.tilesToDestroy();
+    const water = zilkaWaterNukes(mg, this.player);
 
     // Retrieve all impacted players and the number of tiles
     const tilesPerPlayers = new Map<Player, number>();
@@ -499,7 +504,7 @@ export class NukeExecution implements Execution {
 
       // Queue land tiles for batched water conversion
       if (mg.isLand(tile)) {
-        mg.queueWaterConversion(tile);
+        mg.queueWaterConversion(tile, water);
       }
 
       // Record every tile in the blast radius for nukeable layer destruction.

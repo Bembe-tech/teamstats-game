@@ -247,10 +247,15 @@ export class EngineConfig extends Config {
     return Math.max(damping, plateau);
   }
 
-  trainSpawnRate(numPlayerFactories: number, numTrainUnits: number): number {
+  /** spawnMult: how many times the normal number of trains (Banker: 1.1). */
+  trainSpawnRate(
+    numPlayerFactories: number,
+    numTrainUnits: number,
+    spawnMult = 1,
+  ): number {
     // Hyperbolic decay with the midpoint at 20 levels, scaled so 1 level keeps the old midpoint-10 rate.
     const rate = ((numPlayerFactories + 20) * 165) / 21;
-    const boost = this.smallEconomySpawnBoost(numPlayerFactories);
+    const boost = this.smallEconomySpawnBoost(numPlayerFactories) * spawnMult;
     return Math.max(
       1,
       Math.floor(rate / (this.trainSaturation(numTrainUnits) * boost)),
@@ -356,12 +361,13 @@ export class EngineConfig extends Config {
     tradeShipSpawnRejections: number,
     numTradeShips: number,
     playerPortLevels: number,
+    spawnMult = 1,
   ): number {
     // Pity timer: increases spawn chance after consecutive rejections
     const rejectionModifier = 1 / (tradeShipSpawnRejections + 1);
     // The pity timer square-roots odds changes, so squaring the boost makes
     // it the realized ship multiplier (1 port level: one every ~8s, not ~12s).
-    const boost = this.smallEconomySpawnBoost(playerPortLevels);
+    const boost = this.smallEconomySpawnBoost(playerPortLevels) * spawnMult;
     const base = 100 / (boost * boost);
 
     return Math.max(

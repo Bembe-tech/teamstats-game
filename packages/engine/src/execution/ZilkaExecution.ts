@@ -2,7 +2,7 @@ import type { ExecRecord } from "../snapshot/SnapshotContext";
 import { tspSnapshotUnsupported } from "./TspSnapshot";
 // TeamStats.Pro "Commanders & Buffs" (GameConfig.zilkaMode), created by Zilka.
 // Runs the buff sites (Oil Refinery, Mercenary Barracks, The State), the
-// commander timers (ultimate unlocks, cooldowns, freeze, shield, interest),
+// commander timers (ultimate unlocks, cooldowns, debuff, shield),
 // the Pirate's warship SAM and the nations' commanders. Rules: game/ZilkaMode.ts.
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
@@ -21,7 +21,10 @@ import {
   ZilkaSiteKind,
   ZilkaView,
   emptyZilkaView,
+  NATION_COMMANDER_IDS,
+  commanderBuilding,
   ultimateIsPassive,
+  ultimateNeedsTarget,
   assignZilkaSpawnSlots,
   zilkaSpawnBanRadius,
   zilkaSpawnSlots,
@@ -96,6 +99,8 @@ export function ultimateUnlocked(p: Player, c: Commander): boolean {
       );
     case Commander.Pirate:
       return maxLevel(UnitType.Port) >= COMMANDERS.pirate.ultPortLevel;
+    case Commander.Saboteur:
+      return maxLevel(UnitType.Radar) >= COMMANDERS.saboteur.ultRadarLevel;
     default:
       return false;
   }
@@ -124,15 +129,7 @@ export function useUltimate(
       p.addTroops(COMMANDERS.warlord.ultTroops);
       patchZilka(p, { ultReadyTick: ready });
       return true;
-    case Commander.Banker:
-      p.addGold(BigInt(COMMANDERS.banker.ultGold));
-      patchZilka(p, {
-        ultReadyTick: ready,
-        interestLeft: COMMANDERS.banker.interestMax,
-        interestUntil: ready,
-      });
-      return true;
-    case Commander.Scientist: {
+    case Commander.Saboteur: {
       if (
         target === null ||
         target === p ||
@@ -144,11 +141,10 @@ export function useUltimate(
       }
       patchZilka(target, {
         frozen: true,
-        frozenUntil: now + COMMANDERS.scientist.freezeSec * TICKS_PER_SEC,
+        frozenUntil: now + COMMANDERS.saboteur.freezeSec * TICKS_PER_SEC,
       });
       patchZilka(p, { ultReadyTick: ready });
-      // Tell both sides: the Scientist saw nothing happen before
-      const secs = COMMANDERS.scientist.freezeSec;
+      const secs = COMMANDERS.saboteur.freezeSec;
       mg.displayMessage(
         "events_display.zilka_stunned",
         MessageType.ATTACK_REQUEST,
@@ -358,8 +354,8 @@ export class ZilkaExecution implements Execution {
     this.pirateSams(ticks);
     if ((ticks - this.startTick) % TICKS_PER_SEC !== 0) return;
     if (mg.config().buffsMode()) this.updateSites(ticks);
-    this.updatePlayers(ticks);
-    this.railDefensePosts();
+    this.updatePlayers();
+    this.railCommanderBuildings();
   }
 
   /** The mode's random source, from the players and the map. */
@@ -417,7 +413,8 @@ export class ZilkaExecution implements Execution {
         p.type() === PlayerType.Nation &&
         p.zilka()!.commander === Commander.None
       ) {
-        const c = COMMANDER_IDS[random.nextInt(0, COMMANDER_IDS.length)];
+        const c =
+          NATION_COMMANDER_IDS[random.nextInt(0, NATION_COMMANDER_IDS.length)];
         patchZilka(p, { commander: c });
       }
     }
@@ -722,20 +719,20 @@ export class ZilkaExecution implements Execution {
   }
 
   /**
-   * Tank: its finished defense posts join the rail network like cities when
-   * a factory is in range.
+   * Finished defense posts of the Tank, silos of the Scientist and radars of
+   * the Saboteur join the rail network like cities when a factory is in range.
    */
-  private railDefensePosts(): void {
+  private railCommanderBuildings(): void {
     const mg = this.mg;
-    if (!COMMANDERS.tank.defensePostRail) return;
     if (mg.config().isUnitDisabled(UnitType.Factory)) return;
     const range = mg.config().trainStationMaxRange();
     for (const p of mg.players()) {
-      if (p.zilka()?.commander !== Commander.Tank || !p.isAlive()) continue;
-      for (const dp of p.units(UnitType.DefensePost)) {
-        if (dp.isUnderConstruction() || dp.hasTrainStation()) continue;
-        if (!mg.hasUnitNearby(dp.tile(), range, UnitType.Factory)) continue;
-        mg.addExecution(new TrainStationExecution(dp));
+      const type = commanderBuilding(p.zilka()?.commander);
+      if (type === null || !p.isAlive()) continue;
+      for (const u of p.units(type)) {
+        if (u.isUnderConstruction() || u.hasTrainStation()) continue;
+        if (!mg.hasUnitNearby(u.tile(), range, UnitType.Factory)) continue;
+        mg.addExecution(new TrainStationExecution(u));
       }
     }
   }
@@ -837,7 +834,7 @@ export class ZilkaExecution implements Execution {
 
   // -------------------------------------------------------------- players
 
-  private updatePlayers(ticks: number): void {
+  private updatePlayers(): void {
     const refinery = new Set<number>();
     const barracks = new Set<number>();
     for (const s of this.sites) {
@@ -845,9 +842,6 @@ export class ZilkaExecution implements Execution {
       if (s.kind === "refinery") refinery.add(s.holder);
       if (s.kind === "barracks") barracks.add(s.holder);
     }
-    const interestEvery = COMMANDERS.banker.interestEverySec;
-    const payInterest =
-      ((ticks - this.startTick) / TICKS_PER_SEC) % interestEvery === 0;
     for (const p of this.mg.players()) {
       const z = p.zilka();
       if (z === null) continue;
@@ -863,23 +857,6 @@ export class ZilkaExecution implements Execution {
         ultUnlocked: unlocked,
         pirateSam: z.commander === Commander.Pirate && unlocked,
       };
-      // Banker interest
-      if (
-        payInterest &&
-        z.interestLeft > 0 &&
-        ticks < z.interestUntil &&
-        alive
-      ) {
-        const gold = p.gold();
-        let pay = (gold * BigInt(COMMANDERS.banker.interestBp)) / 10_000n;
-        if (pay > BigInt(z.interestLeft)) pay = BigInt(z.interestLeft);
-        if (pay > 0n) {
-          p.addGold(pay);
-          patch.interestLeft = z.interestLeft - Number(pay);
-        }
-      } else if (z.interestLeft > 0 && ticks >= z.interestUntil) {
-        patch.interestLeft = 0;
-      }
       patchZilka(p, patch);
       if (p.type() === PlayerType.Nation && alive) this.nationUltimate(p);
     }
@@ -893,7 +870,7 @@ export class ZilkaExecution implements Execution {
     }
     if (ultimateIsPassive(z.commander)) return;
     let target: Player | null = null;
-    if (z.commander === Commander.Scientist) {
+    if (ultimateNeedsTarget(z.commander)) {
       // The biggest enemy
       for (const o of this.mg.players()) {
         if (o === p || !o.isAlive() || o.type() === PlayerType.Bot) continue;

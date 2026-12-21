@@ -10,7 +10,9 @@
  */
 
 import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
+import type { UnitType } from "@openfront/engine-api/game/GameTypes";
 import type { Config } from "@openfront/engine-lib/configuration/Config";
+import { commanderPostRange } from "@openfront/engine-lib/game/ZilkaMode";
 import { translateText } from "../../Utils";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
@@ -36,7 +38,10 @@ import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
-import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
+import {
+  type DefenseCircle,
+  DefenseCoveragePass,
+} from "./passes/DefenseCoveragePass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
@@ -191,6 +196,8 @@ export class GPURenderer {
   // Last-uploaded unit/structure maps (selection box + bar pass inputs)
   private lastUnits: Map<number, UnitState> = new Map();
   private lastStructures: Map<number, UnitState> = new Map();
+  /** Latest player states by smallID (updateNames). */
+  private playerStates: Map<number, PlayerState> | null = null;
 
   // Local player relationship data (for SAM radius coloring)
   private localPlayerID = 0;
@@ -935,6 +942,7 @@ export class GPURenderer {
     snap: boolean,
     statusData?: Map<number, PlayerStatusData>,
   ): void {
+    this.playerStates = players;
     this.namePass.updateNames(names, players, snap, statusData);
 
     // Extract local player's allies + teammates for SAM radius coloring
@@ -968,14 +976,24 @@ export class GPURenderer {
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
-    const posts: { x: number; y: number; ownerID: number }[] = [];
+    const posts: DefenseCircle[] = [];
     const w = this.mapW;
+    const base = this.settings.mapOverlay.defensePostRange;
     for (const u of units.values()) {
-      if (u.unitType === "Defense Post" && !u.underConstruction && u.isActive) {
+      if (u.underConstruction || !u.isActive) continue;
+      // Commanders (TeamStats.Pro): the Tank's posts reach further, and SAMs of
+      // the Scientist and radars of the Saboteur defend land like posts
+      const range = commanderPostRange(
+        this.playerStates?.get(u.ownerID)?.zilka?.commander,
+        u.unitType as UnitType,
+        base,
+      );
+      if (range > 0) {
         posts.push({
           x: u.pos % w,
           y: (u.pos - (u.pos % w)) / w,
           ownerID: u.ownerID,
+          range,
         });
       }
     }

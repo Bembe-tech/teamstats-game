@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import { Execution, Game, Unit } from "../game/Game";
 import { TrainStation } from "../game/TrainStation";
+import { zilkaTradeSpawnMult } from "../game/ZilkaRules";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -69,6 +70,7 @@ export class TrainStationExecution implements Execution {
       .trainSpawnRate(
         this.unit.owner().unitCount(UnitType.Factory),
         this.mg.unitCount(UnitType.Train),
+        zilkaTradeSpawnMult(this.unit.owner()),
       );
     for (let i = 0; i < this.unit!.level(); i++) {
       if (this.random.chance(spawnRate)) {

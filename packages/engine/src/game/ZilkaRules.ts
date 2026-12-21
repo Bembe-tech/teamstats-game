@@ -8,7 +8,10 @@ import {
   Commander,
   ZilkaSite,
   ZilkaView,
+  bankerTradeBoost,
+  commanderPostRange,
   inSiteRadius,
+  scientistWaterNukes,
   zilkaSpawnBanRadius,
   zilkaAttackSpeedPercent,
   zilkaNukeSizePercent,
@@ -79,15 +82,53 @@ export function zilkaPiracyGold(pirate: Player, gold: bigint): bigint {
   return (gold * BigInt(COMMANDERS.pirate.piracyGoldPercent)) / 100n;
 }
 
-/** Scientist ultimate: a frozen player receives no troops and no gold. */
-export function zilkaFrozen(p: Player): boolean {
-  return p.zilka?.()?.frozen === true;
+/** Tank: its defense posts cover twice the ground. */
+export function zilkaDefensePostRange(defender: Player, range: number): number {
+  return commanderPostRange(
+    defender.zilka?.()?.commander,
+    UnitType.DefensePost,
+    range,
+  );
 }
 
-/** Tank: its defense posts cover 50% more ground. */
-export function zilkaDefensePostRange(defender: Player, range: number): number {
-  if (defender.zilka?.()?.commander !== Commander.Tank) return range;
-  return Math.round((range * COMMANDERS.tank.defensePostRangePercent) / 100);
+/**
+ * The tile is protected like next to a defense post by another building of
+ * the defender: a SAM of the Scientist or a radar of the Saboteur.
+ */
+export function zilkaBuildingDefends(
+  mg: Game,
+  defender: Player,
+  tile: TileRef,
+): boolean {
+  const c = defender.zilka?.()?.commander;
+  let type: UnitType;
+  if (c === Commander.Scientist) type = UnitType.SAMLauncher;
+  else if (c === Commander.Saboteur) type = UnitType.Radar;
+  else return false;
+  if (defender.unitCount(type) === 0) return false;
+  const range = commanderPostRange(c, type, mg.config().defensePostRange());
+  return mg.hasUnitNearby(tile, range, type, defender.id());
+}
+
+/** Banker's passive ultimate: 10% more trade ships and trains... */
+export function zilkaTradeSpawnMult(owner: Player): number {
+  return bankerTradeBoost(owner.zilka?.() ?? null)
+    ? COMMANDERS.banker.ultSpawnPercent / 100
+    : 1;
+}
+
+/** ...which are 50% faster (decided when one leaves). */
+export function zilkaTradeSpeedMult(owner: Player): number {
+  return bankerTradeBoost(owner.zilka?.() ?? null)
+    ? COMMANDERS.banker.ultSpeedPercent / 100
+    : 1;
+}
+
+/** These nukes turn land into water: the lobby option, or the Scientist's. */
+export function zilkaWaterNukes(mg: Game, owner: Player): boolean {
+  return (
+    mg.config().waterNukes() || scientistWaterNukes(owner.zilka?.() ?? null)
+  );
 }
 
 // ------------------------------------------------------------ spawn ban

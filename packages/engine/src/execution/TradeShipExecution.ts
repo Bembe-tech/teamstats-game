@@ -10,7 +10,7 @@ import {
 import { findClosestBy } from "@openfront/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
-import { zilkaPiracyGold } from "../game/ZilkaRules";
+import { zilkaPiracyGold, zilkaTradeSpeedMult } from "../game/ZilkaRules";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathStatus } from "../pathfinding/types";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
@@ -25,11 +25,26 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 
+/** The route of a 50% faster ship, one entry per tick: 1 tile, 2 tiles, 1, 2... */
+export function fastPath(path: ArrayLike<TileRef>): TileRef[] {
+  const out: TileRef[] = [];
+  for (let i = 0, step = 2; i < path.length; i += step, step = 3 - step) {
+    out.push(path[i]);
+  }
+  const last = path[path.length - 1];
+  if (out[out.length - 1] !== last) out.push(last);
+  return out;
+}
+
 export class TradeShipExecution implements Execution {
   private active = true;
   private mg: Game;
   private tradeShip: Unit | undefined;
   private wasCaptured = false;
+  // Commanders: a Banker's ship (50% faster), and the ticks since its last
+  // route. Not in the snapshot: that mode's games cannot be saved.
+  private fast = false;
+  private ticksOnPlan = 0;
   private pathFinder: WaterPathFinder;
   private tilesTraveled = 0;
   private motionPlanId = 1;
@@ -71,6 +86,7 @@ export class TradeShipExecution implements Execution {
         targetUnit: this._dstPort,
         lastSetSafeFromPirates: ticks,
       });
+      this.fast = zilkaTradeSpeedMult(this.origOwner) > 1;
       this.mg.stats().boatSendTrade(this.origOwner, this._dstPort.owner());
     }
 
@@ -165,16 +181,17 @@ export class TradeShipExecution implements Execution {
             planId: this.motionPlanId,
             startTick: ticks + 1,
             ticksPerStep: 1,
-            path,
+            path: this.fast ? fastPath(path) : path,
           });
           this.motionPlanDst = dst;
+          this.ticksOnPlan = 0;
         }
-        // Update safeFromPirates status
-        if (this.mg.isWater(result.node) && this.mg.isShoreline(result.node)) {
-          this.tradeShip.setSafeFromPirates();
+        this.sailTo(result.node);
+        // 50% faster: a second tile every other tick (as in fastPath)
+        if (this.fast && this.ticksOnPlan++ % 2 === 1 && result.node !== dst) {
+          const extra = this.pathFinder.next(result.node, dst);
+          if (extra.status === PathStatus.NEXT) this.sailTo(extra.node);
         }
-        this.tradeShip.move(result.node);
-        this.tilesTraveled++;
         break;
       case PathStatus.COMPLETE:
         this.complete();
@@ -187,6 +204,16 @@ export class TradeShipExecution implements Execution {
         this.active = false;
         return;
     }
+  }
+
+  private sailTo(tile: TileRef): void {
+    const ship = this.tradeShip!;
+    // Update safeFromPirates status
+    if (this.mg.isWater(tile) && this.mg.isShoreline(tile)) {
+      ship.setSafeFromPirates();
+    }
+    ship.move(tile);
+    this.tilesTraveled++;
   }
 
   private complete() {
@@ -269,6 +296,8 @@ export class TradeShipExecution implements Execution {
   }
 
   restoreSnapshot(s: TradeShipExecutionState, r: SnapshotReader): void {
+    this.fast = false;
+    this.ticksOnPlan = 0;
     this.active = s.active;
     if (s.initialized) this.mg = r.game;
     this.tradeShip = s.tradeShip === null ? undefined : r.unit(s.tradeShip);

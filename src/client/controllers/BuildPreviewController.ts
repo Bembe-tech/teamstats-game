@@ -27,8 +27,7 @@ import {
   siloLastDeparture,
 } from "@openfront/engine-lib/game/SiloLaunch";
 import {
-  COMMANDERS,
-  Commander,
+  commanderPostRange,
   zilkaNukeSizePercent,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { EventBus } from "@openfront/shared/EventBus";
@@ -1079,16 +1078,17 @@ export class BuildPreviewController implements Controller {
       }
       case UnitType.Factory:
         return this.game.config().trainStationMaxRange();
-      case UnitType.DefensePost: {
-        // Commanders & Buffs: the Tank's defense posts cover twice the ground
-        const range = this.game.config().defensePostRange();
-        const z = this.game.config().zilkaMode?.()
-          ? (this.game.myPlayer()?.zilka?.() ?? null)
-          : null;
-        return z?.commander === Commander.Tank
-          ? Math.round((range * COMMANDERS.tank.defensePostRangePercent) / 100)
-          : range;
-      }
+      case UnitType.DefensePost:
+      case UnitType.Radar:
+        // Commanders: the Tank's posts cover twice the ground, and the
+        // Saboteur's radars defend land like posts (0 for other radars)
+        return commanderPostRange(
+          this.game.config().zilkaMode?.()
+            ? this.game.myPlayer()?.zilka?.()?.commander
+            : undefined,
+          u.type,
+          this.game.config().defensePostRange(),
+        );
       default:
         return 0;
     }

@@ -1,3 +1,4 @@
+import { COMMANDER_STATIONS } from "@openfront/engine-lib/game/ZilkaMode";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
@@ -790,10 +791,15 @@ export class RailNetworkImpl implements RailNetwork {
     const neighbors = this.game.nearbyUnits(
       station.tile(),
       this.game.config().trainStationMaxRange(),
-      // TeamStats.Pro Commanders & Buffs: the Tank's defense posts are
+      // TeamStats.Pro Commanders & Buffs: some commanders' buildings are
       // stations too (only those with a station are linked, see below)
       this.game.config().zilkaMode?.()
-        ? [UnitType.City, UnitType.Factory, UnitType.Port, UnitType.DefensePost]
+        ? [
+            UnitType.City,
+            UnitType.Factory,
+            UnitType.Port,
+            ...COMMANDER_STATIONS,
+          ]
         : [UnitType.City, UnitType.Factory, UnitType.Port],
     );
 

@@ -9,6 +9,7 @@ import {
   ZilkaSite,
   commanderKey,
 } from "@openfront/engine-lib/game/ZilkaMode";
+import { RADAR } from "@openfront/engine-lib/game/Radar";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { translateText } from "./Utils";
 
@@ -84,13 +85,20 @@ const STYLES: Record<number, CommanderStyle> = {
     text: "#ffffff",
     name: "Pirate",
   },
+  [Commander.Saboteur]: {
+    icon: "🥷",
+    color: "#a855f7",
+    dark: "#2e1065",
+    text: "#f3e8ff",
+    name: "Saboteur",
+  },
 };
 
 /** Everything about one commander, null for none / random. */
 export function commanderInfo(c: number): CommanderInfo | null {
   const style = STYLES[c];
   if (style === undefined) return null;
-  const { warlord, banker, scientist, tank, pirate } = COMMANDERS;
+  const { warlord, banker, scientist, tank, pirate, saboteur } = COMMANDERS;
   switch (c) {
     case Commander.Warlord:
       return {
@@ -131,10 +139,8 @@ export function commanderInfo(c: number): CommanderInfo | null {
           }),
         ],
         ultimate: translateText("zilka.banker_ultimate", {
-          gold: k(banker.ultGold),
-          percent: banker.interestBp / 100,
-          secs: banker.interestEverySec,
-          max: k(banker.interestMax),
+          spawn: banker.ultSpawnPercent - 100,
+          speed: banker.ultSpeedPercent - 100,
         }),
         unlock: translateText("zilka.unlock_trade", { level: banker.ultLevel }),
       };
@@ -156,10 +162,14 @@ export function commanderInfo(c: number): CommanderInfo | null {
           translateText("zilka.scientist_blast", {
             percent: scientist.nukeSizePercent - 100,
           }),
+          translateText("zilka.scientist_silos", {
+            troops: kt(scientist.siloTroops),
+          }),
+          translateText("zilka.scientist_sams", {
+            percent: scientist.samPostRangePercent - 100,
+          }),
         ],
-        ultimate: translateText("zilka.scientist_ultimate", {
-          secs: scientist.freezeSec,
-        }),
+        ultimate: translateText("zilka.scientist_ultimate"),
         unlock: translateText("zilka.unlock_silo", {
           level: scientist.ultSiloLevel,
         }),
@@ -183,6 +193,33 @@ export function commanderInfo(c: number): CommanderInfo | null {
         }),
         unlock: translateText("zilka.unlock_posts", {
           count: tank.ultDefensePosts,
+        }),
+      };
+    case Commander.Saboteur:
+      return {
+        ...style,
+        about: translateText("zilka.saboteur_about"),
+        perks: [
+          translateText("zilka.saboteur_cost", {
+            percent: 100 - saboteur.radarCostPercent,
+            cost: `${(RADAR.cost * saboteur.radarCostPercent) / 100_000_000}M`,
+          }),
+          translateText("zilka.saboteur_vision", {
+            level: saboteur.radarFullMapLevel,
+            normal: RADAR.fullMapLevel,
+          }),
+          translateText("zilka.saboteur_troops", {
+            troops: kt(saboteur.radarTroops),
+          }),
+          translateText("zilka.saboteur_defense", {
+            percent: saboteur.radarPostRangePercent - 100,
+          }),
+        ],
+        ultimate: translateText("zilka.saboteur_ultimate", {
+          secs: saboteur.freezeSec,
+        }),
+        unlock: translateText("zilka.unlock_radar", {
+          level: saboteur.ultRadarLevel,
         }),
       };
     default:

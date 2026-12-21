@@ -31,6 +31,7 @@ import {
   translateText,
 } from "../../Utils";
 import { GameView } from "../../view";
+import { hiddenForMe } from "../../RadarAvailable";
 import type { PlayerView } from "../../view/PlayerView";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 
@@ -761,7 +762,7 @@ export class UnitDisplay extends LitElement implements Controller {
 
   private isUnitDisplayed(unitType: PlayerBuildableUnitType): boolean {
     return (
-      !this.game.config().isUnitDisabled(unitType) &&
+      !hiddenForMe(this.game, unitType) &&
       (!this.tutorialMode || unitType === UnitType.AtomBomb)
     );
   }

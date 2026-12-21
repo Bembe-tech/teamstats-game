@@ -701,7 +701,7 @@ export class GameServer {
 
   // TeamStats.Pro Commanders & Buffs (Zilka 12-16): a player's lobby row, like
   // C&C / AoE: start point (1-16, 0 = "?" random free one, null = pick on the
-  // map) and commander (1-5, 0 = "?" random, null = pick in the game).
+  // map) and commander (1-6, 0 = "?" random, null = pick in the game).
   // A start number another connected player already holds is refused.
   private setZilkaLobby(
     clientID: ClientID,

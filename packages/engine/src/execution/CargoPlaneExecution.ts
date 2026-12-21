@@ -11,6 +11,7 @@ import { tspSnapshotUnsupported } from "./TspSnapshot";
 // nearest airport and the payout is theirs again. Nothing else touches it.
 import { renderNumber } from "@openfront/engine-lib/Format";
 import { CARGO_PLANE_SPEED, chebyshev, linePoint } from "../game/Airports";
+import { zilkaTradeSpeedMult } from "../game/ZilkaRules";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { MessageType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
@@ -136,10 +137,13 @@ export class CargoPlaneExecution implements Execution {
     this.path = [];
     this.step = 0;
     const steps = chebyshev(this.mg, src, dst);
-    const hops = Math.max(1, Math.ceil(steps / CARGO_PLANE_SPEED));
+    const speed = Math.round(
+      CARGO_PLANE_SPEED * zilkaTradeSpeedMult(this.origOwner),
+    );
+    const hops = Math.max(1, Math.ceil(steps / speed));
     for (let i = 1; i <= hops; i++) {
       this.path.push(
-        linePoint(this.mg, src, dst, i * CARGO_PLANE_SPEED, steps),
+        linePoint(this.mg, src, dst, i * speed, steps),
       );
     }
     this.mg.recordMotionPlan({

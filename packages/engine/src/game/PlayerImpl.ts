@@ -1160,6 +1160,8 @@ export class PlayerImpl implements Player {
     if (recipient === this) {
       return false;
     }
+    // Commanders: a player debuffed by the Saboteur sends and gets nothing
+    if (this._zilka?.frozen === true) return false;
     if (recipient.zilka?.()?.frozen === true) return false;
     if (
       !this.isAlive() ||
@@ -1191,6 +1193,8 @@ export class PlayerImpl implements Player {
     if (recipient === this) {
       return false;
     }
+    // Commanders: a player debuffed by the Saboteur sends and gets nothing
+    if (this._zilka?.frozen === true) return false;
     if (recipient.zilka?.()?.frozen === true) return false;
     if (
       !this.isAlive() ||
@@ -1626,8 +1630,6 @@ export class PlayerImpl implements Player {
   }
 
   addGold(toAdd: Gold, tile?: TileRef): void {
-    // Commanders & Buffs: a player frozen by the Scientist earns nothing
-    if (toAdd > 0n && this._zilka !== null && this._zilka.frozen) return;
     this._gold += toAdd;
     // Every gold grant flows through here (workers, trade, trains, piracy,
     // conquest, donations) — track lifetime income for the leaderboard's
@@ -1663,8 +1665,6 @@ export class PlayerImpl implements Player {
       this.removeTroops(-1 * troops);
       return;
     }
-    // Commanders & Buffs: a player frozen by the Scientist gets no troops
-    if (this._zilka !== null && this._zilka.frozen) return;
     this._troops += toInt(troops);
   }
   removeTroops(troops: number): number {
@@ -1746,6 +1746,14 @@ export class PlayerImpl implements Player {
     knownCost: Gold | null = null,
   ): boolean {
     if (this.mg.config().isUnitDisabled(unitType)) {
+      return false;
+    }
+    // Without Fog of War a radar is only good for the Saboteur
+    if (
+      unitType === UnitType.Radar &&
+      !this.mg.config().fogOfWar() &&
+      this.zilka()?.commander !== Commander.Saboteur
+    ) {
       return false;
     }
     const cost = knownCost ?? this.mg.unitInfo(unitType).cost(this.mg, this);

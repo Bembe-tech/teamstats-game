@@ -57,7 +57,7 @@ export interface ZilkaView {
   stateOn: boolean;
   /** The State buff lasts until this tick. */
   stateUntil: number;
-  /** Scientist ultimate on this player: frozen (until frozenUntil). */
+  /** Saboteur ultimate on this player: debuffed (until frozenUntil). */
   frozen: boolean;
   frozenUntil: number;
   /** Old Tank ultimate (timed shield). Unused since 12-16: the Tank's ultimate is passive. */
@@ -65,9 +65,6 @@ export interface ZilkaView {
   shieldUntil: number;
   /** Old Tank ultimate: troops that could not be sent away. Unused since 12-16. */
   lockedTroops: number;
-  /** Banker ultimate: interest still to pay and until when. */
-  interestLeft: number;
-  interestUntil: number;
   /** Pirate: warships have a built-in SAM. */
   pirateSam: boolean;
 }

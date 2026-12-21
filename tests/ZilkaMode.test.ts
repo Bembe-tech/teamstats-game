@@ -7,6 +7,7 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { GameConfigSchema, GameID } from "@openfront/engine-api/Schemas";
+import type { MotionPlanRecord } from "@openfront/engine-lib/game/MotionPlans";
 import {
   COMMANDERS,
   Commander,
@@ -16,12 +17,19 @@ import {
   zilkaSpawnSlots,
   zilkaAttackSpeedPercent,
   zilkaTeamSpawnAreas,
+  commanderPostRange,
+  radarFullMapLevel,
   zilkaCost,
   zilkaNukeSpeedMult,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
+import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
 import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import {
+  TradeShipExecution,
+  fastPath,
+} from "@openfront/engine/execution/TradeShipExecution";
 import {
   ZilkaExecution,
   patchZilka,
@@ -33,6 +41,11 @@ import {
   pickCommander,
 } from "@openfront/engine/execution/ZilkaIntentExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
+import {
+  zilkaBuildingDefends,
+  zilkaTradeSpawnMult,
+  zilkaTradeSpeedMult,
+} from "@openfront/engine/game/ZilkaRules";
 import { ClientIntentMessageSchema } from "@openfront/shared/WireSchemas";
 import {
   decodeClientMessage,
@@ -376,28 +389,207 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(useUltimate(game, a, null)).toBe(true);
   });
 
-  test("Scientist ultimate stuns the target for 3 s", async () => {
-    const { game, a, b } = await makeGame(true, { a: Commander.Scientist });
+  test("Saboteur ultimate: 3 s without regeneration, sending or receiving", async () => {
+    const { game, a, b } = await makeGame(true, { a: Commander.Saboteur });
+    Object.assign(game.config().gameConfig(), {
+      donateGold: true,
+      donateTroops: true,
+    });
+    const ic = new PlayerInfo("c", PlayerType.Human, null, "c");
+    game.addPlayer(ic);
+    const c = game.player("c");
+    c.conquer(game.ref(50, 90));
+    b.createAllianceRequest(c)!.accept();
+    b.removeTroops(b.troops() / 2);
+    for (const p of [b, c]) p.addGold(100_000n);
+    expect(useUltimate(game, a, b)).toBe(false); // locked
     patchZilka(a, { ultUnlocked: true });
-    expect(COMMANDERS.scientist.freezeSec).toBe(3);
-    // keep the unlock (no silo): test the effect only
-    const freeze = () => useUltimate(game, a, b);
-    // the per-second unlock check would lock it again: fire right away
-    expect(freeze()).toBe(true);
+    expect(useUltimate(game, a, null)).toBe(false); // needs a target
+    expect(useUltimate(game, a, a)).toBe(false);
+    expect(b.canDonateGold(c) && c.canDonateGold(b)).toBe(true);
+    expect(useUltimate(game, a, b)).toBe(true);
     expect(b.zilka()!.frozen).toBe(true);
-    const gold = b.gold();
+    for (const [from, to] of [
+      [b, c],
+      [c, b],
+    ]) {
+      expect(from.canDonateGold(to)).toBe(false);
+      expect(from.canDonateTroops(to)).toBe(false);
+    }
     const troops = b.troops();
-    b.addGold(1000n);
-    b.addTroops(1000);
-    expect(b.gold()).toBe(gold);
+    const gold = b.gold();
+    executeTicks(game, 20);
     expect(b.troops()).toBe(troops);
-    executeTicks(game, COMMANDERS.scientist.freezeSec * 10 + 2);
+    // their own income goes on, and troops coming home are not lost
+    expect(b.gold()).toBeGreaterThan(gold);
+    b.addTroops(500);
+    expect(b.troops()).toBe(troops + 500);
+    executeTicks(game, COMMANDERS.saboteur.freezeSec * 10 - 18);
     expect(b.zilka()!.frozen).toBe(false);
-    // nothing came in while frozen (a tick of income after the thaw at most)
-    expect(b.gold() - gold).toBeLessThanOrEqual(200n);
-    const g2 = b.gold();
-    b.addGold(1000n);
-    expect(b.gold()).toBe(g2 + 1000n);
+    executeTicks(game, 5);
+    expect(b.troops()).toBeGreaterThan(troops + 500);
+    expect(b.canDonateGold(c)).toBe(true);
+    expect(useUltimate(game, a, b)).toBe(false); // cooldown
+  });
+
+  test("Saboteur: half price radars, also without fog; level 2 unlocks", async () => {
+    const { game, a, b } = await makeGame(true, {
+      a: Commander.Saboteur,
+      b: Commander.Tank,
+    });
+    expect(game.config().fogOfWar()).toBe(false);
+    for (const p of [a, b]) p.addGold(20_000_000n);
+    const cost = game.unitInfo(UnitType.Radar).cost;
+    expect(cost(game, a)).toBe(1_500_000n);
+    expect(cost(game, b)).toBe(3_000_000n);
+    expect(a.canBuild(UnitType.Radar, a.spawnTile()!)).not.toBe(false);
+    expect(b.canBuild(UnitType.Radar, b.spawnTile()!)).toBe(false);
+    const before = game.config().maxTroops(a);
+    const radar = a.buildUnit(UnitType.Radar, a.spawnTile()!, {});
+    expect(game.config().maxTroops(a) - before).toBeCloseTo(350_000, 3);
+    expect(radarFullMapLevel(a.zilka())).toBe(1);
+    expect(radarFullMapLevel(b.zilka())).toBe(2);
+    expect(ultimateUnlocked(a, Commander.Saboteur)).toBe(false);
+    radar.increaseLevel();
+    expect(ultimateUnlocked(a, Commander.Saboteur)).toBe(true);
+  });
+
+  test("buildings that defend like a post: range by commander", async () => {
+    const range = (c: Commander, t: UnitType) => commanderPostRange(c, t, 30);
+    expect(range(Commander.None, UnitType.DefensePost)).toBe(30);
+    expect(range(Commander.Tank, UnitType.DefensePost)).toBe(60);
+    expect(range(Commander.Scientist, UnitType.SAMLauncher)).toBe(45);
+    expect(range(Commander.Saboteur, UnitType.Radar)).toBe(45);
+    expect(range(Commander.Tank, UnitType.SAMLauncher)).toBe(0);
+    expect(range(Commander.Scientist, UnitType.Radar)).toBe(0);
+
+    const { game, a, b } = await makeGame(true, {
+      a: Commander.Scientist,
+      b: Commander.Saboteur,
+    });
+    a.buildUnit(UnitType.SAMLauncher, game.ref(20, 50), {});
+    b.buildUnit(UnitType.Radar, game.ref(80, 50), {});
+    const at = (p: Player, x: number) =>
+      zilkaBuildingDefends(game, p, game.ref(x, 50));
+    expect(at(a, 60)).toBe(true);
+    expect(at(a, 70)).toBe(false);
+    expect(at(b, 40)).toBe(true);
+    expect(at(b, 30)).toBe(false);
+    patchZilka(a, { commander: Commander.Warlord });
+    expect(at(a, 20)).toBe(false);
+  });
+
+  test("max troops: 10k per Scientist silo, 5k per Tank post", async () => {
+    const { game, a, b } = await makeGame(true, {
+      a: Commander.Scientist,
+      b: Commander.Tank,
+    });
+    const gain = (
+      p: Player,
+      t: UnitType.MissileSilo | UnitType.DefensePost,
+    ) => {
+      const before = game.config().maxTroops(p);
+      p.buildUnit(t, p.spawnTile()!, {});
+      return Math.round(game.config().maxTroops(p) - before);
+    };
+    expect(gain(a, UnitType.MissileSilo)).toBe(100_000);
+    expect(gain(a, UnitType.DefensePost)).toBe(0);
+    expect(gain(b, UnitType.DefensePost)).toBe(50_000);
+  });
+
+  test("Banker's passive ultimate: 10% more, 50% faster ships and trains", async () => {
+    const { game, a } = await makeGame(true, { a: Commander.Banker });
+    expect(zilkaTradeSpawnMult(a)).toBe(1);
+    expect(zilkaTradeSpeedMult(a)).toBe(1);
+    patchZilka(a, { ultUnlocked: true });
+    const gold = a.gold();
+    expect(useUltimate(game, a, null)).toBe(false); // no button, no 1M gold
+    expect(a.gold()).toBe(gold);
+    expect(zilkaTradeSpawnMult(a)).toBeCloseTo(1.1);
+    expect(zilkaTradeSpeedMult(a)).toBe(1.5);
+    const cfg = game.config();
+    // chance is 1 / rate
+    expect(
+      cfg.trainSpawnRate(5, 0) / cfg.trainSpawnRate(5, 0, 1.1),
+    ).toBeCloseTo(1.1, 1);
+    // the pity timer square-roots the odds: 1.21x odds = 1.1x ships
+    expect(
+      cfg.tradeShipSpawnRate(0, 0, 9) / cfg.tradeShipSpawnRate(0, 0, 9, 1.1),
+    ).toBeCloseTo(1.21, 1);
+  });
+
+  test("a fast ship's route takes two thirds of the ticks and ends at the port", () => {
+    const path = Array.from({ length: 301 }, (_, i) => i);
+    const fast = fastPath(path);
+    expect(fast.slice(0, 5)).toEqual([0, 2, 3, 5, 6]);
+    expect(fast[fast.length - 1]).toBe(300);
+    expect(fast.length).toBe(201);
+    expect(fastPath([7])).toEqual([7]);
+  });
+
+  test("Banker's fast trade ship: a third fewer ticks, same gold, and the screen's route matches the engine", async () => {
+    const sail = async (fast: boolean) => {
+      const game = await setup(
+        "half_land_half_ocean",
+        { commanders: true },
+        ["o", "p"].map((n) => new PlayerInfo(n, PlayerType.Human, null, n)),
+      );
+      const [o, p] = [game.player("o"), game.player("p")];
+      executeTicks(game, 50);
+      const port = (owner: Player, y: number) => {
+        owner.conquer(game.ref(7, y));
+        return owner.buildUnit(UnitType.Port, game.ref(7, y), {});
+      };
+      const src = port(o, 0);
+      const dst = port(p, 15);
+      patchZilka(o, { commander: Commander.Banker, ultUnlocked: fast });
+      const plans: MotionPlanRecord[] = [];
+      vi.spyOn(game, "recordMotionPlan").mockImplementation((r) => {
+        plans.push(r);
+      });
+      const pay = vi.spyOn(o, "addTradeGold");
+      const exec = new TradeShipExecution(o, src, dst);
+      game.addExecution(exec);
+      executeTicks(game, 1);
+      const engine: number[] = [];
+      for (let i = 0; i < 100 && exec.isActive(); i++) {
+        game.executeNextTick();
+        const ship = o.units(UnitType.TradeShip)[0];
+        if (ship !== undefined) engine.push(ship.tile());
+      }
+      expect(plans).toHaveLength(1);
+      return { engine, path: [...plans[0].path], gold: pay.mock.calls[0][0] };
+    };
+    const slow = await sail(false);
+    const fast = await sail(true);
+    for (const { engine, path } of [slow, fast]) {
+      // the ship waits one tick at the port before it is paid
+      expect(engine.slice(0, path.length)).toEqual(path);
+    }
+    expect(fast.path.length).toBeLessThan(slow.path.length * 0.75);
+    expect(fast.gold).toBe(slow.gold);
+  });
+
+  test("Scientist's passive ultimate: nukes turn land into water", async () => {
+    for (const unlocked of [false, true]) {
+      const { game, a, b } = await makeGame(true, { a: Commander.Scientist });
+      expect(game.config().waterNukes()).toBe(false);
+      patchZilka(a, { ultUnlocked: unlocked });
+      for (const p of [a, b]) p.addGold(10_000_000n);
+      a.buildUnit(UnitType.MissileSilo, a.spawnTile()!, {});
+      const target = b.spawnTile()!;
+      game.addExecution(new NukeExecution(UnitType.AtomBomb, a, target));
+      executeTicks(game, 120);
+      expect(game.isLand(target)).toBe(!unlocked);
+      expect(game.hasFallout(target)).toBe(!unlocked);
+      // another player's nuke stays a normal one
+      const other = game.ref(50, 10);
+      b.conquer(game.ref(50, 50));
+      b.buildUnit(UnitType.MissileSilo, game.ref(50, 50), {});
+      game.addExecution(new NukeExecution(UnitType.AtomBomb, b, other));
+      executeTicks(game, 120);
+      expect(game.isLand(other)).toBe(true);
+    }
   });
 
   test("Tank ultimate: passive, attacks against it take x1.5 as long", async () => {
@@ -409,24 +601,31 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(zilkaAttackSpeedPercent(b.zilka(), a.zilka())).toBeCloseTo(66.67, 1);
   });
 
-  test("Tank: defense posts join the railway when a factory is in range", async () => {
-    const { game, a, b } = await makeGame(true, {
-      a: Commander.Tank,
-      b: Commander.Banker,
-    });
-    for (const p of [a, b]) {
-      p.addGold(50_000_000n);
-      const t = p.spawnTile()!;
-      const x = game.x(t);
-      const y = game.y(t);
-      const f = p.buildUnit(UnitType.Factory, game.ref(x + 1, y), {});
-      game.addExecution(new FactoryExecution(f));
-      p.buildUnit(UnitType.DefensePost, game.ref(x - 1, y), {});
-    }
-    executeTicks(game, 25);
-    expect(a.units(UnitType.DefensePost)[0].hasTrainStation()).toBe(true);
-    expect(b.units(UnitType.DefensePost)[0].hasTrainStation()).toBe(false);
-  });
+  test.each([
+    [Commander.Tank, UnitType.DefensePost],
+    [Commander.Scientist, UnitType.MissileSilo],
+    [Commander.Saboteur, UnitType.Radar],
+  ] as const)(
+    "commander %i: %s joins the railway when a factory is in range",
+    async (commander, type) => {
+      const { game, a, b } = await makeGame(true, {
+        a: commander,
+        b: Commander.Banker,
+      });
+      for (const p of [a, b]) {
+        p.addGold(50_000_000n);
+        const t = p.spawnTile()!;
+        const x = game.x(t);
+        const y = game.y(t);
+        const f = p.buildUnit(UnitType.Factory, game.ref(x + 1, y), {});
+        game.addExecution(new FactoryExecution(f));
+        p.buildUnit(type, game.ref(x - 1, y), {});
+      }
+      executeTicks(game, 25);
+      expect(a.units(type)[0].hasTrainStation()).toBe(true);
+      expect(b.units(type)[0].hasTrainStation()).toBe(false);
+    },
+  );
 
   test("Pirate: a level 5 port unlocks the warship SAMs", async () => {
     const { game, a } = await makeGame(true, { a: Commander.Pirate });
@@ -468,7 +667,7 @@ describe("Commanders & Buffs (Zilka)", () => {
 
   test("intents and config ride the wire", () => {
     for (const intent of [
-      { type: "zilka_commander", commander: 3 },
+      { type: "zilka_commander", commander: 6 },
       { type: "zilka_ultimate", target: null },
       { type: "zilka_lobby", slot: 3 },
       { type: "zilka_lobby", slot: null, commander: 4 },

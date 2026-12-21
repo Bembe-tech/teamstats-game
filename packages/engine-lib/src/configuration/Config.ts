@@ -19,9 +19,9 @@ import {
 } from "../game/ImprovedTeamsRules";
 import { THRONE_DEFAULTS } from "../game/Throne";
 import {
-  Commander,
   ZilkaHolder,
   ZilkaView,
+  commanderBuilding,
   zilkaExtraMaxTroops,
   zilkaOf,
   zilkaRegenBp,
@@ -238,7 +238,15 @@ export class Config {
     // Submarines exist only in the Improved Teams mode
     if (unitType === UnitType.Submarine && !this.improvedTeams()) return true;
     // The radar looks through the fog: no fog, no radar
-    if (unitType === UnitType.Radar && !this.fogOfWar()) return true;
+    // (with Commanders on, the Saboteur builds radars without fog too, see
+    // PlayerImpl.canBuildUnitType)
+    if (
+      unitType === UnitType.Radar &&
+      !this.fogOfWar() &&
+      !this.commandersMode()
+    ) {
+      return true;
+    }
     return this._gameConfig.disabledUnits?.includes(unitType) ?? false;
   }
   instantBuild(): boolean {
@@ -556,14 +564,13 @@ export class Config {
       .units(UnitType.City)
       .filter((u) => !u.isUnderConstruction())
       .reduce((a, c) => a + c.level(), 0);
-    const posts =
-      z.commander === Commander.Tank
-        ? player
-            .units(UnitType.DefensePost)
-            .filter((u) => !u.isUnderConstruction()).length
-        : 0;
+    const building = commanderBuilding(z.commander);
+    const buildings =
+      building === null
+        ? 0
+        : player.units(building).filter((u) => !u.isUnderConstruction()).length;
     return (
-      base + zilkaExtraMaxTroops(z, cities, this.cityTroopIncrease(), posts)
+      base + zilkaExtraMaxTroops(z, cities, this.cityTroopIncrease(), buildings)
     );
   }
 

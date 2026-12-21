@@ -1,5 +1,6 @@
 // TeamStats.Pro Fog of War: hidden spawns, and the player's own nukes
 // revealing their flight and blast for a few seconds (not allies' nukes).
+import { Commander } from "@openfront/engine-lib/game/ZilkaMode";
 import { FogOfWar } from "../../src/client/FogOfWar";
 
 const W = 200;
@@ -169,6 +170,14 @@ describe("Fog of War", () => {
     const two = see(radar(2));
     expect(two.hidesTile(ref(150, 150))).toBe(false);
     expect(two.hidesTile(ref(100, 100))).toBe(false);
+    // the Saboteur sees everything from level 1
+    const v = view(false) as { myPlayer(): object };
+    Object.assign(v.myPlayer(), {
+      zilka: () => ({ commander: Commander.Saboteur }),
+    });
+    const fog = new FogOfWar(W, H);
+    fog.filter(v as never, frame(1, tiles, [radar(1)]));
+    expect(fog.hidesTile(ref(150, 150))).toBe(false);
     // their numbers stay hidden
     expect(two.hidesStatsOf(ENEMY)).toBe(true);
   });

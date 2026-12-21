@@ -22,7 +22,7 @@
 //     their troop count in the HUD (hover box, player panel, attacks list);
 //     gold, buildings and their land stay hidden;
 //   - a finished Radar of the player's own (engine-lib game/Radar.ts): level 1
-//     shows the whole land of every neighbour, level 2 the whole map. Gold,
+//     shows the whole land of every neighbour, level 2 (the Saboteur: 1) the whole map. Gold,
 //     troops and buildings of others stay hidden in the HUD;
 //   - the player's OWN nukes (not allies') light up the sky around them in
 //     flight, and the blast area stays visible for a few seconds after the
@@ -31,7 +31,7 @@
 // Buffs: there it stays until the game ends).
 
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { RADAR } from "@openfront/engine-lib/game/Radar";
+import { radarFullMapLevel } from "@openfront/engine-lib/game/ZilkaMode";
 import { FALLOUT_BIT, OWNER_MASK } from "./render/gl/utils/TileCodec";
 import type {
   AttackRingInput,
@@ -135,6 +135,8 @@ export class FogOfWar {
   private sinceSeen = 0;
   // Own Radar: 0 none, else its best level; cells of the neighbours' land
   private radarLevel = 0;
+  // Radar level that shows the whole map (Saboteur 1, others 2)
+  private fullMapLevel = 2;
   private readonly radarVis: Uint8Array;
   private sinceRadar = 0;
   // Which enemy structures were shown last update (count + id sum), so the
@@ -571,6 +573,7 @@ export class FogOfWar {
       this.attackers[a.attackerID & OWNER_MASK] = 1;
     }
     this.mySmallID = me.smallID();
+    this.fullMapLevel = radarFullMapLevel(me.zilka?.() ?? null);
     this.sizeMult = Math.min(
       SIZE_VISION_MAX,
       1 + Math.sqrt(me.numTilesOwned()) / SIZE_VISION_TILES,
@@ -666,7 +669,7 @@ export class FogOfWar {
     const changed = level !== this.radarLevel;
     this.radarLevel = level;
     if (level === 0) return;
-    if (level >= RADAR.fullMapLevel) {
+    if (level >= this.fullMapLevel) {
       this.vis.fill(1);
       return;
     }

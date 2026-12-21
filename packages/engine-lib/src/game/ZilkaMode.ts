@@ -29,6 +29,7 @@
 // ZilkaView, so the client computes the same prices and caps.
 import type { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
 import { TerrainType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { RADAR } from "./Radar";
 import type {
   SpawnArea,
   TeamGameSpawnAreas,
@@ -51,6 +52,7 @@ export const enum Commander {
   Scientist = 3,
   Tank = 4,
   Pirate = 5,
+  Saboteur = 6,
 }
 
 export const COMMANDER_IDS = [
@@ -59,7 +61,13 @@ export const COMMANDER_IDS = [
   Commander.Scientist,
   Commander.Tank,
   Commander.Pirate,
+  Commander.Saboteur,
 ] as const;
+
+/** AI nations never build a Radar, so the Saboteur would be nothing to them. */
+export const NATION_COMMANDER_IDS = COMMANDER_IDS.filter(
+  (c) => c !== Commander.Saboteur,
+);
 
 export const ZILKA = {
   // --- Buff sites ---
@@ -129,11 +137,11 @@ export const COMMANDERS = {
     /** +20% gold from conquering tribes, nations and players. */
     conquestGoldPercent: 120,
     ultLevel: 5,
-    ultGold: 1_000_000,
-    /** Interest after the ultimate: 2% of the gold every 10 s, up to 1M in total, until the cooldown ends. */
-    interestBp: 200,
-    interestEverySec: 10,
-    interestMax: 1_000_000,
+    /** Passive ultimate (Zilka 12-21; was 1M gold and interest): the Banker's
+     *  ports and factories send 10% more trade ships and trains... */
+    ultSpawnPercent: 110,
+    /** ...and those are 50% faster. */
+    ultSpeedPercent: 150,
   },
   scientist: {
     /** Zilka 12-19: was x2. */
@@ -145,20 +153,22 @@ export const COMMANDERS = {
     siloCostPercent: 50,
     /** SAMs half price (Zilka 12-19). */
     samCostPercent: 50,
-    /** Silo level 3 unlocks the ultimate (was 5). */
+    /** +10k max troops shown in game per missile silo (Zilka 12-21). */
+    siloTroops: 100_000,
+    /** SAMs also protect the land around them like a defense post, over 50%
+     *  more range than a post (Zilka 12-21). */
+    samPostRangePercent: 150,
+    /** Silo level 3 unlocks the passive ultimate: all the Scientist's nukes are
+     *  water nukes (Zilka 12-21; the stun went to the Saboteur). */
     ultSiloLevel: 3,
-    /** Target cannot grow troops, receive troops or earn gold for this long (Zilka 12-19, was 15 s). */
-    freezeSec: 3,
   },
   tank: {
     /** Defense posts twice as strong. */
     defensePostMult: 2,
-    /** +10k shown in game per defense post (Zilka's 5k + 5k buff). */
-    defensePostTroops: 100_000,
+    /** +5k max troops shown in game per defense post (Zilka 12-21, was 10k). */
+    defensePostTroops: 50_000,
     /** Defense posts cover twice the ground (12-16, was +50%), at the normal price since 12-19. */
     defensePostRangePercent: 200,
-    /** Defense posts join the rail network like cities (a factory in range). */
-    defensePostRail: true,
     /** Passive ultimate from 10 defense posts: attacks against the tank
      *  take x1.5 as long, "50% slower" (Zilka 12-19 "x2 -> x0.5"). */
     ultDefensePosts: 10,
@@ -181,7 +191,85 @@ export const COMMANDERS = {
     /** Ticks between two shots of one warship (like a level 1 SAM). */
     samCooldownTicks: 90,
   },
+  /** Zilka 12-21. */
+  saboteur: {
+    /** Radars cost half (1.5M), the upgrade too. */
+    radarCostPercent: 50,
+    /** +35k max troops shown in game per radar. */
+    radarTroops: 350_000,
+    /** Radars protect the land around them like a defense post, over 50% more
+     *  range than a post. */
+    radarPostRangePercent: 150,
+    /** A radar shows the whole map from this level (others: RADAR.fullMapLevel). */
+    radarFullMapLevel: 1,
+    /** A radar of this level unlocks the ultimate. */
+    ultRadarLevel: 2,
+    /** The debuffed player grows no troops and neither sends nor gets troops
+     *  or gold for this long. */
+    freezeSec: 3,
+  },
 };
+
+/** The building that gives this commander troops and joins the railway
+ *  (a factory in range) like a city, null for the others. */
+export function commanderBuilding(c: number | undefined): UnitType | null {
+  switch (c) {
+    case Commander.Tank:
+      return UnitType.DefensePost;
+    case Commander.Scientist:
+      return UnitType.MissileSilo;
+    case Commander.Saboteur:
+      return UnitType.Radar;
+    default:
+      return null;
+  }
+}
+
+/** Buildings that can be stations only because of a commander. */
+export const COMMANDER_STATIONS: readonly UnitType[] = [
+  UnitType.DefensePost,
+  UnitType.MissileSilo,
+  UnitType.Radar,
+];
+
+/**
+ * How far a building of this commander protects the land around it like a
+ * defense post does, in tiles; 0 = it does not. `base` is the normal post's
+ * range.
+ */
+export function commanderPostRange(
+  c: number | undefined,
+  type: UnitType,
+  base: number,
+): number {
+  let percent = 0;
+  if (type === UnitType.DefensePost) {
+    percent =
+      c === Commander.Tank ? COMMANDERS.tank.defensePostRangePercent : 100;
+  } else if (type === UnitType.SAMLauncher && c === Commander.Scientist) {
+    percent = COMMANDERS.scientist.samPostRangePercent;
+  } else if (type === UnitType.Radar && c === Commander.Saboteur) {
+    percent = COMMANDERS.saboteur.radarPostRangePercent;
+  }
+  return Math.round((base * percent) / 100);
+}
+
+/** The Banker's passive ultimate is on. */
+export function bankerTradeBoost(z: ZilkaView | null): boolean {
+  return z !== null && z.commander === Commander.Banker && z.ultUnlocked;
+}
+
+/** The Scientist's passive ultimate is on: nukes turn land into water. */
+export function scientistWaterNukes(z: ZilkaView | null): boolean {
+  return z !== null && z.commander === Commander.Scientist && z.ultUnlocked;
+}
+
+/** From which level a radar shows its owner the whole map. */
+export function radarFullMapLevel(z: ZilkaView | null): number {
+  return z?.commander === Commander.Saboteur
+    ? COMMANDERS.saboteur.radarFullMapLevel
+    : RADAR.fullMapLevel;
+}
 
 export function emptyZilkaView(): ZilkaView {
   return {
@@ -197,8 +285,6 @@ export function emptyZilkaView(): ZilkaView {
     shieldOn: false,
     shieldUntil: 0,
     lockedTroops: 0,
-    interestLeft: 0,
-    interestUntil: 0,
     pirateSam: false,
   };
 }
@@ -232,7 +318,8 @@ export function zilkaExtraMaxTroops(
   z: ZilkaView | null,
   cityLevels: number,
   cityTroops: number,
-  defensePosts: number,
+  /** Finished buildings of the commander's own kind (commanderBuilding). */
+  buildings: number,
 ): number {
   if (z === null) return 0;
   let extra = 0;
@@ -242,7 +329,13 @@ export function zilkaExtraMaxTroops(
     extra += cityLevels * cityTroops * (COMMANDERS.warlord.cityTroopsMult - 1);
   }
   if (z.commander === Commander.Tank) {
-    extra += defensePosts * COMMANDERS.tank.defensePostTroops;
+    extra += buildings * COMMANDERS.tank.defensePostTroops;
+  }
+  if (z.commander === Commander.Scientist) {
+    extra += buildings * COMMANDERS.scientist.siloTroops;
+  }
+  if (z.commander === Commander.Saboteur) {
+    extra += buildings * COMMANDERS.saboteur.radarTroops;
   }
   return extra;
 }
@@ -331,6 +424,11 @@ export function zilkaCost(
         return (cost * BigInt(COMMANDERS.scientist.samCostPercent)) / 100n;
       }
       return cost;
+    case Commander.Saboteur:
+      if (type === UnitType.Radar) {
+        return (cost * BigInt(COMMANDERS.saboteur.radarCostPercent)) / 100n;
+      }
+      return cost;
     case Commander.Pirate:
       if (SHIPS.has(type)) return BigInt(COMMANDERS.pirate.shipCost);
       if (type === UnitType.Port) {
@@ -351,9 +449,13 @@ export function ultimateCooldownLeft(
   return Math.ceil((z.ultReadyTick - tick) / 10);
 }
 
-/** The Pirate's and the Tank's ultimates are passive (no button). */
+/** Only the Warlord and the Saboteur fire theirs, the others are passive (no button). */
 export function ultimateIsPassive(c: Commander): boolean {
-  return c === Commander.Pirate || c === Commander.Tank;
+  return (
+    c !== Commander.None &&
+    c !== Commander.Warlord &&
+    c !== Commander.Saboteur
+  );
 }
 
 /** No-spawn radius around buff sites (smaller on small maps). */
@@ -382,9 +484,9 @@ export function inSiteRadius(
   return dx * dx + dy * dy <= radius * radius;
 }
 
-/** The Scientist's ultimate needs a target player. */
+/** The Saboteur's ultimate needs a target player. */
 export function ultimateNeedsTarget(c: Commander): boolean {
-  return c === Commander.Scientist;
+  return c === Commander.Saboteur;
 }
 
 export function commanderKey(c: Commander): string {
@@ -399,6 +501,8 @@ export function commanderKey(c: Commander): string {
       return "tank";
     case Commander.Pirate:
       return "pirate";
+    case Commander.Saboteur:
+      return "saboteur";
     default:
       return "none";
   }

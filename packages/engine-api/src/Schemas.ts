@@ -469,11 +469,11 @@ export const GameConfigSchema = z.compile(
       .array(z.object({ clientID: z.string(), slot: zb.uint({ max: 16 }) }))
       .max(200)
       .optional(),
-    // Commanders picked in the lobby (1-5, 0 = "?" random), like the army
+    // Commanders picked in the lobby (1-6, 0 = "?" random), like the army
     // column of a C&C / AoE lobby. Still changeable in the spawn phase.
     zilkaCommanders: z
       .array(
-        z.object({ clientID: z.string(), commander: zb.uint({ max: 5 }) }),
+        z.object({ clientID: z.string(), commander: zb.uint({ max: 6 }) }),
       )
       .max(200)
       .optional(),
@@ -746,7 +746,7 @@ export type ThroneIntent = z.infer<typeof ThroneIntentSchema>;
 // execution/ZilkaIntentExecution.ts
 export const ZilkaCommanderIntentSchema = z.object({
   type: z.literal("zilka_commander"),
-  commander: zb.uint({ min: 1, max: 5 }),
+  commander: zb.uint({ min: 1, max: 6 }),
 });
 export type ZilkaCommanderIntent = z.infer<typeof ZilkaCommanderIntentSchema>;
 export const ZilkaUltimateIntentSchema = z.object({
@@ -797,13 +797,13 @@ export const TspIdentityIntentSchema = z.object({
 export type TspIdentityIntent = z.infer<typeof TspIdentityIntentSchema>;
 
 // TeamStats.Pro Commanders & Buffs: the sender's lobby row. slot = start
-// point (1-16, 0 = "?" random, null = none: pick on the map), commander (1-5,
+// point (1-16, 0 = "?" random, null = none: pick on the map), commander (1-6,
 // 0 = "?" random, null = pick in the game). Absent = unchanged. Lobby only,
 // handled by the server (GameServer.handleIntent), never part of a turn.
 export const ZilkaLobbyIntentSchema = z.object({
   type: z.literal("zilka_lobby"),
   slot: zb.uint({ max: 16 }).nullable().optional(),
-  commander: zb.uint({ max: 5 }).nullable().optional(),
+  commander: zb.uint({ max: 6 }).nullable().optional(),
 });
 export type ZilkaLobbyIntent = z.infer<typeof ZilkaLobbyIntentSchema>;
 

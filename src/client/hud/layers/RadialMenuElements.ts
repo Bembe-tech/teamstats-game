@@ -13,13 +13,13 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
 import { renderNumber } from "@openfront/engine-lib/Format";
 import { findClosestBy } from "@openfront/engine-lib/Util";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
+import { hiddenForMe } from "../../RadarAvailable";
 import { MAX_SILO_NUMBER, SiloSelect } from "../../SiloSelect";
 import { BuildItemDisplay, BuildMenu, flattenedBuildTable } from "./BuildMenu";
 import { ChatIntegration } from "./ChatIntegration";
@@ -395,13 +395,13 @@ const infoMenuElement: MenuElement = {
 
 function getAllEnabledUnits(
   myPlayer: boolean,
-  config: Config,
+  game: GameView,
 ): Set<PlayerBuildableUnitType> {
   const units: Set<PlayerBuildableUnitType> =
     new Set<PlayerBuildableUnitType>();
 
   const addIfEnabled = (unitType: PlayerBuildableUnitType) => {
-    if (!config.isUnitDisabled(unitType)) {
+    if (!hiddenForMe(game, unitType)) {
       units.add(unitType);
     }
   };
@@ -422,7 +422,7 @@ function createMenuElements(
 ): MenuElement[] {
   const unitTypes: Set<PlayerBuildableUnitType> = getAllEnabledUnits(
     params.selected === params.myPlayer,
-    params.game.config(),
+    params.game,
   );
 
   return flattenedBuildTable

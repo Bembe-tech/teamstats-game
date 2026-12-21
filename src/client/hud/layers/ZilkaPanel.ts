@@ -1,6 +1,6 @@
 // TeamStats.Pro "Commanders & Buffs" (created by Zilka): in-game panel.
 // Spawn phase: pick a commander (big cards). Afterwards: your commander, the
-// ultimate button (Scientist: pick a target), your active buffs and the buff
+// ultimate button (Saboteur: pick a target), your active buffs and the buff
 // sites on the map with their timers. Rules: core/game/ZilkaMode.ts.
 import { LitElement, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -23,7 +23,6 @@ import {
   SendZilkaCommanderEvent,
   SendZilkaUltimateEvent,
 } from "../../Transport";
-import { renderNumber } from "@openfront/engine-lib/Format";
 import { translateText } from "../../Utils";
 import {
   SITE_INFO,
@@ -112,7 +111,7 @@ export class ZilkaPanel extends LitElement implements Controller {
       </button>`;
     }
     return html`<div
-      class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(980px,96vw)] rounded-xl border border-amber-400/60 max-h-[80vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
+      class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[80vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
     >
       <div class="mb-2 flex items-baseline justify-between gap-2">
         <div class="text-lg font-bold text-amber-300">
@@ -145,7 +144,7 @@ export class ZilkaPanel extends LitElement implements Controller {
         them.
       </div>`
         : nothing}
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         ${COMMANDER_IDS.map((c) => this.renderBanner(c, current === c))}
       </div>
     </div>`;
@@ -338,9 +337,7 @@ export class ZilkaPanel extends LitElement implements Controller {
         `🏛️ THE STATE ${secs(z.stateUntil - now)}: +${Math.round((ZILKA.stateAttackSpeedMult - 1) * 100)}% attack speed, ${ZILKA.stateNukeSpeedMult}x nukes, ${ZILKA.stateVisionMult}x vision`,
       );
     if (z?.shieldOn) buffs.push(`🛡️ Shield ${secs(z.shieldUntil - now)}`);
-    if (z && z.interestLeft > 0 && z.interestUntil > now)
-      buffs.push(`🏦 Interest left ${renderNumber(z.interestLeft)}`);
-    if (z?.frozen) buffs.push(`🥶 FROZEN ${secs(z.frozenUntil - now)}`);
+    if (z?.frozen) buffs.push(`🥷 DEBUFFED ${secs(z.frozenUntil - now)}`);
 
     return html`<div
       class="hud-panel w-72 rounded-lg p-2 text-sm text-white"
@@ -404,9 +401,7 @@ export class ZilkaPanel extends LitElement implements Controller {
                 >
                   ${!z?.ultUnlocked
                     ? `🔒 Needs ${info.unlock}`
-                    : c === Commander.Tank
-                      ? `✅ ${info.ultimate}`
-                      : "✅ Warship SAMs active"}
+                    : `✅ ${info.ultimate}`}
                 </div>`
               : html`${needsTarget && z?.ultUnlocked
                     ? html`<div class="mt-1.5 text-xs text-white/70">

@@ -14,6 +14,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { CargoPlaneExecution } from "./CargoPlaneExecution";
+import { zilkaTradeSpawnMult } from "../game/ZilkaRules";
 import { TradeShipExecution } from "./TradeShipExecution";
 import { TrainStationExecution } from "./TrainStationExecution";
 
@@ -98,6 +99,7 @@ export class PortExecution implements Execution {
           this.tradeShipSpawnRejections,
           numTradeShips,
           portLevels,
+          zilkaTradeSpawnMult(this.port!.owner()),
         );
       if (this.random.chance(spawnRate)) {
         this.tradeShipSpawnRejections = 0;
