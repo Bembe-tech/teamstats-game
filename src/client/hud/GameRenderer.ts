@@ -53,6 +53,7 @@ import { TimeWarpTimeline } from "./layers/TimeWarpTimeline";
 import { TutorialPanel } from "./layers/TutorialPanel";
 import { UnitDisplay } from "./layers/UnitDisplay";
 import { WinModal } from "./layers/WinModal";
+import { ZilkaBar } from "./layers/ZilkaBar";
 import { ZilkaPanel } from "./layers/ZilkaPanel";
 import { loadAllSprites } from "./SpriteLoader";
 
@@ -365,9 +366,27 @@ export function createRenderer(
     zp.game = game;
     zp.eventBus = eventBus;
     timeWarpLayers.push(zp);
+    // The buff bar and the ultimate button, right over the control panel
+    let bar = document.querySelector("zilka-bar") as ZilkaBar;
+    if (!bar) {
+      bar = new ZilkaBar();
+      bar.className =
+        "block relative w-full lg:w-0 lg:min-w-full pointer-events-none order-3 sm:order-none z-[21] max-sm:side-bar:pe-8";
+      const panel = document.querySelector("control-panel")?.parentElement;
+      panel?.parentElement?.insertBefore(bar, panel);
+    }
+    bar.game = game;
+    bar.eventBus = eventBus;
+    timeWarpLayers.push(bar);
   } else {
     document.querySelector("zilka-panel")?.remove();
+    document.querySelector("zilka-bar")?.remove();
   }
+  // Leaves room for the big ultimate button left of the control panel
+  document.body.classList.toggle(
+    "zilka-bar-on",
+    game.config().commandersMode?.() === true,
+  );
 
   // TeamStats.Pro King of the Hill 2 throne panel
   if (game.config().kingOfTheHill2?.()) {

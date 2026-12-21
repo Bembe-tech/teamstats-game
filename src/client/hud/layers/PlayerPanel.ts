@@ -35,6 +35,7 @@ import { actionButton } from "../../components/ui/ActionButton";
 import "../../components/ui/Divider";
 import { Controller } from "../../Controller";
 import { fetchCosmetics, getCachedCosmetics } from "../../Cosmetics";
+import { renderPlayerAuraList } from "../../ZilkaAuras";
 import { FogOfWar } from "../../FogOfWar";
 import {
   CloseViewEvent,
@@ -1399,6 +1400,16 @@ export class PlayerPanel extends LitElement implements Controller {
 
               <!-- Stats: betrayals / trading -->
               ${this.renderStats(other, viewer)}
+
+              <!-- TeamStats.Pro Commanders and Buffs: what works on them -->
+              ${
+                FogOfWar.current?.hidesStatsOf(other.smallID())
+                  ? ""
+                  : renderPlayerAuraList(
+                      other.zilka?.() ?? null,
+                      this.g.ticks(),
+                    )
+              }
 
               <ui-divider color="bg-white/10"></ui-divider>
 

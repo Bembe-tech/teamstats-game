@@ -241,7 +241,9 @@ export class ZilkaStartPoints extends LitElement {
           : html`<div class="mt-2 text-sm leading-snug text-white/90">
               <div>${info.about}</div>
               <ul class="mt-1 list-disc pl-5">
-                ${info.perks.map((p) => html`<li>${p}</li>`)}
+                ${info.perks.map(
+                  (p) => html`<li><b>${p.title}:</b> ${p.text}</li>`,
+                )}
               </ul>
               <div class="mt-1 text-amber-200">
                 <b>${translateText("zilka.ultimate")}:</b> ${info.ultimate}

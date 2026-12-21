@@ -1,13 +1,16 @@
-// TeamStats.Pro Commanders / Buffs (by Zilka): the Saboteur's target list in
-// the game panel, and the commander descriptions in the lobby.
+// TeamStats.Pro Commanders / Buffs (by Zilka): the buff bar, the ultimate
+// button, and the commander descriptions in the lobby.
 import { PlayerType } from "@openfront/engine-api/game/GameTypes";
 import {
   COMMANDER_IDS,
   Commander,
+  ZilkaView,
   emptyZilkaView,
 } from "@openfront/engine-lib/game/ZilkaMode";
+import fs from "fs";
 import { ZilkaStartPoints } from "../../src/client/components/ZilkaStartPoints";
-import { ZilkaPanel } from "../../src/client/hud/layers/ZilkaPanel";
+import { ZilkaBar } from "../../src/client/hud/layers/ZilkaBar";
+import { zilkaAuras, zilkaUltimate } from "../../src/client/ZilkaAuras";
 import { commanderInfo } from "../../src/client/ZilkaInfo";
 
 function player(id: string, type: PlayerType, tiles: number, small: number) {
@@ -31,15 +34,17 @@ function player(id: string, type: PlayerType, tiles: number, small: number) {
   return p;
 }
 
-async function panel(commanders = true) {
+async function bar(zilka: Partial<ZilkaView> = {}) {
   const me = player("me", PlayerType.Human, 10, 1);
+  const view = { ...me.zilka(), ...zilka };
+  me.zilka = () => view;
   const nations = Array.from({ length: 60 }, (_, i) =>
     player(`nation${i}`, PlayerType.Nation, 1000 + i, 10 + i),
   );
   const small = player("zed", PlayerType.Human, 1, 5);
   const other = player("amy", PlayerType.Human, 2, 6);
   const emit = vi.fn();
-  const el = new ZilkaPanel();
+  const el = new ZilkaBar();
   el.game = {
     inSpawnPhase: () => false,
     ticks: () => 100,
@@ -47,10 +52,6 @@ async function panel(commanders = true) {
     height: () => 100,
     myPlayer: () => me,
     playerViews: () => [me, ...nations, small, other],
-    config: () => ({
-      commandersMode: () => commanders,
-      buffsMode: () => !commanders,
-    }),
   } as never;
   el.eventBus = { emit } as never;
   document.body.appendChild(el);
@@ -58,52 +59,130 @@ async function panel(commanders = true) {
   const targets = () => [
     ...el.querySelectorAll<HTMLButtonElement>("[data-target]"),
   ];
-  const fire = () =>
-    [...el.querySelectorAll("button")].find((b) =>
-      /pick_target|use_on/.test(b.textContent ?? ""),
-    )!;
-  return { el, small, other, nations, emit, targets, fire };
+  const ult = () => el.querySelector<HTMLButtonElement>("[data-ultimate]")!;
+  const click = async (b: HTMLElement) => {
+    b.click();
+    await el.updateComplete;
+  };
+  return { el, small, other, nations, emit, targets, ult, click };
 }
 
 afterEach(() => document.body.replaceChildren());
 
-describe("Saboteur ultimate target", () => {
-  test("small players are in the list, before the nations", async () => {
-    const { targets } = await panel();
+describe("ultimate button", () => {
+  test("Saboteur: opens the targets, people before the nations, and fires at the clicked one", async () => {
+    const { el, targets, ult, click, emit, other, nations } = await bar();
+    expect(ult().dataset.ultimate).toBe("ready");
+    expect(targets()).toHaveLength(0);
+    await click(ult());
+    expect(emit).not.toHaveBeenCalled();
     expect(targets()).toHaveLength(62);
     expect(
       targets()
         .slice(0, 2)
         .map((b) => b.dataset.target),
     ).toEqual(["amy", "zed"]);
-  });
-
-  test("fires at the player that was clicked, also after sizes change", async () => {
-    const { el, targets, fire, emit, other, nations } = await panel();
-    expect(fire().disabled).toBe(true); // nobody picked yet
-    targets()
-      .find((b) => b.dataset.target === "zed")!
-      .click();
+    // the list does not jump when sizes change
     other.tiles = 5000;
     nations[0].tiles = 1;
     el.tick();
     await el.updateComplete;
-    expect(fire().disabled).toBe(false);
-    fire().click();
-    expect(emit).toHaveBeenCalledWith(
-      expect.objectContaining({ target: "zed" }),
-    );
+    expect(targets()[1].dataset.target).toBe("zed");
+    await click(targets()[1]);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0][0]).toMatchObject({ target: "zed" });
+    expect(targets()).toHaveLength(0);
   });
 
-  test("a target that became a friend is dropped, not swapped", async () => {
-    const { el, targets, fire, small } = await panel();
-    targets()
-      .find((b) => b.dataset.target === "zed")!
-      .click();
+  test("a friend is no target", async () => {
+    const { el, targets, ult, click, small } = await bar();
+    await click(ult());
     small.friend = true;
     el.tick();
     await el.updateComplete;
-    expect(fire().disabled).toBe(true);
+    expect(targets().some((b) => b.dataset.target === "zed")).toBe(false);
+  });
+
+  test("Warlord fires at once; locked, cooling down and passive ones do not", async () => {
+    const warlord = await bar({ commander: Commander.Warlord });
+    await warlord.click(warlord.ult());
+    expect(warlord.emit).toHaveBeenCalledTimes(1);
+    for (const [zilka, status] of [
+      [{ commander: Commander.Warlord, ultUnlocked: false }, "locked"],
+      [{ commander: Commander.Warlord, ultReadyTick: 1600 }, "cooldown"],
+      [{ commander: Commander.Tank }, "passive"],
+    ] as const) {
+      document.body.replaceChildren();
+      const b = await bar(zilka);
+      expect(b.ult().dataset.ultimate).toBe(status);
+      await b.click(b.ult());
+      expect(b.emit).not.toHaveBeenCalled();
+      expect(b.el.querySelector("[role=tooltip]")).not.toBeNull();
+      if (status === "cooldown") {
+        expect(b.ult().textContent).toContain("2:30"); // 150 s left of 300
+        expect(b.ult().innerHTML).toContain("180.0deg");
+      }
+    }
+  });
+});
+
+describe("buff bar", () => {
+  test("every passive has its own window with title and text, debuffs first and red", async () => {
+    const { el, click } = await bar({
+      frozen: true,
+      frozenUntil: 115,
+      refinery: true,
+      stateOn: true,
+      stateUntil: 700,
+    });
+    const windows = [...el.querySelectorAll<HTMLElement>("[data-aura]")];
+    expect(windows.map((w) => w.dataset.aura)).toEqual([
+      "debuff",
+      "site_state",
+      "site_refinery",
+      "saboteur_cost",
+      "saboteur_vision",
+      "saboteur_troops",
+      "saboteur_defense",
+    ]);
+    expect(windows.map((w) => w.dataset.kind === "debuff")).toEqual([
+      true,
+      ...Array(6).fill(false),
+    ]);
+    expect(windows[0].className).toContain("border-red-500");
+    expect(windows[1].className).toContain("border-green-400");
+    expect(windows[0].textContent).toContain("2s");
+    expect(windows[1].textContent).toContain("1:00");
+    await click(windows[3].parentElement!);
+    const tip = el.querySelector("[role=tooltip]")!.textContent;
+    expect(tip).toContain("zilka_titles.saboteur_cost");
+    expect(tip).toContain("zilka.saboteur_cost");
+  });
+
+  test("an icon file and a title exist for everything shown", () => {
+    const en = JSON.parse(fs.readFileSync("resources/lang/en.json", "utf8"));
+    const ids = new Set(["debuff"]);
+    for (const commander of COMMANDER_IDS) {
+      const z = {
+        ...emptyZilkaView(),
+        commander,
+        refinery: true,
+        barracks: true,
+        stateOn: true,
+        stateUntil: 99,
+      };
+      for (const a of zilkaAuras(z, 0)) ids.add(a.id);
+      ids.add(zilkaUltimate(z, 0)!.id);
+    }
+    expect(ids.size).toBe(33);
+    for (const id of ids) {
+      expect(fs.existsSync(`resources/images/zilka/icons/${id}.webp`), id).toBe(
+        true,
+      );
+      if (!id.startsWith("site_")) expect(en.zilka_titles[id], id).toBeTruthy();
+    }
+    expect(zilkaAuras(null, 0)).toEqual([]);
+    expect(zilkaUltimate(emptyZilkaView(), 0)).toBeNull();
   });
 });
 

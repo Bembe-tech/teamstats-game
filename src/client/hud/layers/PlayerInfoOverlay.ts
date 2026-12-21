@@ -24,6 +24,7 @@ import {
 } from "../../components/card/StillCardBackdrop";
 import { Controller } from "../../Controller";
 import { fetchCosmetics, getCachedCosmetics } from "../../Cosmetics";
+import { renderPlayerAuras } from "../../ZilkaAuras";
 import { FogOfWar } from "../../FogOfWar";
 import {
   ContextMenuEvent,
@@ -869,6 +870,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             : ""
         }
       </div>
+      ${
+        // TeamStats.Pro Commanders and Buffs: what works on this player
+        player.zilka?.()
+          ? renderPlayerAuras(player.zilka(), this.game.ticks())
+          : ""
+      }
     `;
   }
 
