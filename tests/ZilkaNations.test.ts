@@ -7,10 +7,12 @@ import {
   PlayerType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import { Nation } from "@openfront/engine-api/game/GameTypes";
 import {
   COMMANDERS,
   Commander,
   NATION_COMMANDER_IDS,
+  ZILKA_NATION_NAMES,
   ZilkaSite,
   emptyZilkaView,
 } from "@openfront/engine-lib/game/ZilkaMode";
@@ -27,6 +29,7 @@ import {
   nationSabotageTarget,
 } from "@openfront/engine/execution/ZilkaExecution";
 import type { Attack, Game, Player } from "@openfront/engine/game/Game";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
 import { createGame, L } from "./core/pathfinding/_fixtures";
 
 // 90 x 30 land: west | middle | east, each 30 wide
@@ -262,5 +265,33 @@ describe("nations with a commander", () => {
       site(20, { active: false }),
     ]);
     expect(find()).toBeNull();
+  });
+
+  test("the mode's own nations: named first, always all of them, none when off", () => {
+    const manifest = ["France", "Spain", "Italy"].map((name, i) => ({
+      name,
+      coordinates: [10 * i, 10] as [number, number],
+      flag: name.toLowerCase(),
+    }));
+    const make = (config: object) =>
+      createNationsForGame(
+        { config: { nations: "default", ...config } } as never,
+        manifest as never,
+        [],
+        1,
+        new PseudoRandom(1),
+      );
+    const names = (n: Nation[]) => n.map((x) => x.playerInfo.name);
+    expect(names(make({}))).toEqual(["France", "Spain", "Italy"]);
+    for (const mode of [{ commanders: true }, { buffSites: true }]) {
+      const nations = make(mode);
+      expect(names(nations)).toEqual([...ZILKA_NATION_NAMES]);
+      // the map's spots are kept, the rest spawn anywhere; no country flags
+      expect(nations[1].spawnCell?.x).toBe(10);
+      expect(nations[5].spawnCell).toBeUndefined();
+      expect(nations.every((n) => n.playerInfo.nationFlag === null)).toBe(true);
+    }
+    expect(make({ zilkaMode: true, nations: "disabled" })).toEqual([]);
+    expect(make({ zilkaMode: true, nations: 12 })).toHaveLength(12);
   });
 });

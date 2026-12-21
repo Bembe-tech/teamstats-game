@@ -67,6 +67,24 @@ export const COMMANDER_IDS = [
 /** Every commander: nations build radars for the Saboteur too (Zilka 12-21). */
 export const NATION_COMMANDER_IDS = COMMANDER_IDS;
 
+/**
+ * The mode's own nations (Bembe 12-21): in a Commanders or Buffs game the
+ * first nations carry these names, and with nations on there are always at
+ * least this many.
+ */
+export const ZILKA_NATION_NAMES = [
+  "Banenane",
+  "Killka",
+  "Bebebeben",
+  "Krizz",
+  "mmsfun",
+  "Flyra",
+  "Waterdan",
+  "Srewis",
+  "Franjoinito",
+  "Mazibazi",
+] as const;
+
 export const ZILKA = {
   // --- Buff sites ---
   /** The first wave (shown from the spawn phase) turns active this many seconds after the spawn phase. */

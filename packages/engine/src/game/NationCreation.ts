@@ -10,6 +10,7 @@ import {
 } from "@openfront/engine-api/game/MapFiles";
 import { GameStartInfo } from "@openfront/engine-api/Schemas";
 import { nationPickForGame } from "@openfront/engine-lib/game/NationCount";
+import { ZILKA_NATION_NAMES } from "@openfront/engine-lib/game/ZilkaMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { IMPROVED_TEAMS } from "./ImprovedTeams";
 
@@ -87,28 +88,53 @@ export function createNationsForGame(
     manifestNations?.length ?? 0,
     numHumans,
   );
-  switch (pick.kind) {
-    case "none":
-      return [];
-    case "manifest":
-      return manifestNations.map(toNation);
-    case "random":
-      return createRandomNations(
-        // A tile stores its owner in 12 bits: at most 4095 players in all
-        // (TeamStats.Pro: up to 3500 nations in TeamStats Test Limit)
-        Math.min(
-          pick.count,
-          Math.max(
-            0,
-            MAX_PLAYER_SMALL_ID - numHumans - (gameStart.config.bots ?? 0),
+  const nations = ((): Nation[] => {
+    switch (pick.kind) {
+      case "none":
+        return [];
+      case "manifest":
+        return manifestNations.map(toNation);
+      case "random":
+        return createRandomNations(
+          // A tile stores its owner in 12 bits: at most 4095 players in all
+          // (TeamStats.Pro: up to 3500 nations in TeamStats Test Limit)
+          Math.min(
+            pick.count,
+            Math.max(
+              0,
+              MAX_PLAYER_SMALL_ID - numHumans - (gameStart.config.bots ?? 0),
+            ),
           ),
-        ),
-        manifestNations,
-        additionalNations,
-        toNation,
-        random,
-      );
-  }
+          manifestNations,
+          additionalNations,
+          toNation,
+          random,
+        );
+    }
+  })();
+  const zilka =
+    gameStart.config.zilkaMode === true ||
+    gameStart.config.commanders === true ||
+    gameStart.config.buffSites === true;
+  return zilka ? withZilkaNations(nations, random) : nations;
+}
+
+/**
+ * Commanders & Buffs (Bembe 12-21): the first nations get the mode's own
+ * names (no country flag), and a game with nations has at least all of
+ * them; the extra ones spawn at a random spot.
+ */
+export function withZilkaNations(
+  nations: Nation[],
+  random: PseudoRandom,
+): Nation[] {
+  if (nations.length === 0) return nations;
+  const out = [...nations];
+  ZILKA_NATION_NAMES.forEach((name, i) => {
+    const info = new PlayerInfo(name, PlayerType.Nation, null, random.nextID());
+    out[i] = new Nation(out[i]?.spawnCell, info);
+  });
+  return out;
 }
 
 /**
