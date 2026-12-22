@@ -1,8 +1,7 @@
 // TeamStats.Pro "Commanders & Buffs" (created by Zilka): rule hooks used by
 // the executions (attacks, nukes, conquest, piracy). Numbers in ZilkaMode.ts.
-import { Game, Player } from "./Game";
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import {
   COMMANDERS,
   Commander,
@@ -11,12 +10,12 @@ import {
   bankerTradeBoost,
   commanderPostRange,
   inSiteRadius,
-  scientistWaterNukes,
   zilkaSpawnBanRadius,
   zilkaAttackSpeedPercent,
   zilkaNukeSizePercent,
   zilkaNukeSpeedMult,
 } from "@openfront/engine-lib/game/ZilkaMode";
+import { Game, Player } from "./Game";
 
 function view(p: Player | null): ZilkaView | null {
   return p === null ? null : (p.zilka?.() ?? null);
@@ -124,11 +123,10 @@ export function zilkaTradeSpeedMult(owner: Player): number {
     : 1;
 }
 
-/** These nukes turn land into water: the lobby option, or the Scientist's. */
-export function zilkaWaterNukes(mg: Game, owner: Player): boolean {
-  return (
-    mg.config().waterNukes() || scientistWaterNukes(owner.zilka?.() ?? null)
-  );
+/** These nukes turn land into water: the lobby option (the Scientist's
+ *  ultimate is no longer water nukes since Zilka 12-22). */
+export function zilkaWaterNukes(mg: Game, _owner: Player): boolean {
+  return mg.config().waterNukes();
 }
 
 // ------------------------------------------------------------ spawn ban

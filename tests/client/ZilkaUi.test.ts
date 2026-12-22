@@ -295,7 +295,7 @@ describe("buff bar", () => {
       for (const a of zilkaAuras(z, 0)) ids.add(a.id);
       ids.add(zilkaUltimate(z, 0)!.id);
     }
-    expect(ids.size).toBe(34);
+    expect(ids.size).toBe(33);
     for (const id of ids) {
       expect(fs.existsSync(`resources/images/zilka/icons/${id}.webp`), id).toBe(
         true,

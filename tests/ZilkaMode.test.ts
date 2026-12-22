@@ -19,12 +19,14 @@ import {
   zilkaTeamSpawnAreas,
   commanderPostRange,
   radarFullMapLevel,
+  samShootsAtNuke,
   zilkaCost,
   zilkaNukeSpeedMult,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
 import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
+import { SAMLauncherExecution } from "@openfront/engine/execution/SAMLauncherExecution";
 import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
 import {
   TradeShipExecution,
@@ -366,7 +368,7 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(game.unitInfo(UnitType.SAMLauncher).cost(game, b) * 2n).toBe(
       game.unitInfo(UnitType.SAMLauncher).cost(game, a),
     );
-    expect(zilkaNukeSpeedMult(b.zilka())).toBe(4);
+    expect(zilkaNukeSpeedMult(b.zilka())).toBe(1); // Zilka 12-22: x1
     expect(game.unitInfo(UnitType.MissileSilo).cost(game, b) * 2n).toBe(
       game.unitInfo(UnitType.MissileSilo).cost(game, a),
     );
@@ -470,8 +472,8 @@ describe("Commanders & Buffs (Zilka)", () => {
     const before = game.config().maxTroops(a);
     const radar = a.buildUnit(UnitType.Radar, a.spawnTile()!, {});
     expect(game.config().maxTroops(a) - before).toBeCloseTo(350_000, 3);
-    expect(radarFullMapLevel(a.zilka())).toBe(1);
-    expect(radarFullMapLevel(b.zilka())).toBe(2);
+    expect(radarFullMapLevel(a.zilka())).toBe(2);
+    expect(radarFullMapLevel(b.zilka())).toBe(3);
     expect(ultimateUnlocked(a, Commander.Saboteur)).toBe(false);
     radar.increaseLevel();
     expect(ultimateUnlocked(a, Commander.Saboteur)).toBe(true);
@@ -593,35 +595,36 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(fast.gold).toBe(slow.gold);
   });
 
-  test("Scientist's passive ultimate: nukes turn land into water", async () => {
-    for (const unlocked of [false, true]) {
+  test("Scientist's passive ultimate: level 1 SAMs ignore its nukes", async () => {
+    for (const [unlocked, samLevel, hit] of [
+      [false, 1, false],
+      [true, 1, true],
+      [true, 2, false],
+    ] as const) {
       const { game, a, b } = await makeGame(true, { a: Commander.Scientist });
-      expect(game.config().waterNukes()).toBe(false);
       patchZilka(a, { ultUnlocked: unlocked });
       for (const p of [a, b]) p.addGold(10_000_000n);
       a.buildUnit(UnitType.MissileSilo, a.spawnTile()!, {});
       const target = b.spawnTile()!;
+      const sam = b.buildUnit(UnitType.SAMLauncher, target, {});
+      while (sam.level() < samLevel) sam.increaseLevel();
+      game.addExecution(new SAMLauncherExecution(b, null, sam));
       game.addExecution(new NukeExecution(UnitType.AtomBomb, a, target));
-      executeTicks(game, 120);
-      expect(game.isLand(target)).toBe(!unlocked);
-      expect(game.hasFallout(target)).toBe(!unlocked);
-      // another player's nuke stays a normal one
-      const other = game.ref(50, 10);
-      b.conquer(game.ref(50, 50));
-      b.buildUnit(UnitType.MissileSilo, game.ref(50, 50), {});
-      game.addExecution(new NukeExecution(UnitType.AtomBomb, b, other));
-      executeTicks(game, 120);
-      expect(game.isLand(other)).toBe(true);
+      executeTicks(game, 150);
+      expect(game.hasFallout(target), `${unlocked} ${samLevel}`).toBe(hit);
+      // no water nukes any more (Zilka 12-22)
+      expect(game.isLand(target)).toBe(true);
     }
+    expect(samShootsAtNuke(1, null)).toBe(true);
   });
 
-  test("Tank ultimate: passive, attacks against it take x1.5 as long", async () => {
+  test("Tank ultimate: passive, attacks against it are 20% slower", async () => {
     const { game, a, b } = await makeGame(true, { a: Commander.Tank });
     const z = { ...a.zilka()! };
     expect(zilkaAttackSpeedPercent(b.zilka(), z)).toBe(100);
     patchZilka(a, { ultUnlocked: true });
     expect(useUltimate(game, a, null)).toBe(false); // no button
-    expect(zilkaAttackSpeedPercent(b.zilka(), a.zilka())).toBeCloseTo(66.67, 1);
+    expect(zilkaAttackSpeedPercent(b.zilka(), a.zilka())).toBeCloseTo(83.33, 1);
   });
 
   test.each([

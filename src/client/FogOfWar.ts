@@ -655,7 +655,7 @@ export class FogOfWar {
     }
   }
 
-  /** Level 1: the neighbours' land (found again once a second), 2: everything. */
+  /** Level 1: the neighbours' land (found again once a second), 2: also their neighbours', fullMapLevel: everything. */
   private applyRadar(frame: FrameData): void {
     let level = 0;
     for (const u of frame.units.values()) {
@@ -697,6 +697,21 @@ export class FogOfWar {
       if (i + w < n) neighbour[tiles[i + w] & OWNER_MASK] = 1;
     }
     neighbour[0] = 0; // free land and water
+    neighbour[me] = 0;
+    // Level 2: also the neighbours' neighbours (Zilka 12-22)
+    if (this.radarLevel >= 2) {
+      const ring2 = neighbour.slice();
+      for (let i = 0; i < n; i++) {
+        if (neighbour[tiles[i] & OWNER_MASK] !== 1) continue;
+        const x = i % w;
+        if (x > 0) ring2[tiles[i - 1] & OWNER_MASK] = 1;
+        if (x < w - 1) ring2[tiles[i + 1] & OWNER_MASK] = 1;
+        if (i >= w) ring2[tiles[i - w] & OWNER_MASK] = 1;
+        if (i + w < n) ring2[tiles[i + w] & OWNER_MASK] = 1;
+      }
+      ring2[0] = 0;
+      neighbour.set(ring2);
+    }
     radarVis.fill(0);
     for (let y = 0; y < h; y++) {
       const rowCell = ((y / CELL) | 0) * cw;

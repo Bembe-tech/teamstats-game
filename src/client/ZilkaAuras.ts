@@ -22,6 +22,8 @@ export interface Aura {
   kind: "buff" | "debuff";
   title: string;
   text: string;
+  /** Parts of the text shown in bold (player names, Zilka 12-22). */
+  strong?: string[];
   /** Ticks left and how many it had, null while it has no end. */
   time: { left: number; total: number } | null;
 }
@@ -80,6 +82,7 @@ export function zilkaAuras(
         names.length > 0
           ? translateText("zilka.cooldown_text", { names: names.join(", ") })
           : translateText("zilka.cooldown_text_anyone"),
+      strong: names,
       time: { left: last.until - now, total: last.until - last.from },
     });
   }
@@ -148,6 +151,32 @@ const SHADE = "rgba(8,10,16,0.62)";
 function doneDeg(time: { left: number; total: number }): string {
   const done = Math.max(0, Math.min(1, 1 - time.left / time.total));
   return `${(done * 360).toFixed(1)}deg`;
+}
+
+/** The text with its `strong` parts in bold. */
+export function auraText(
+  a: Pick<Aura, "text" | "strong">,
+): string | (string | TemplateResult)[] {
+  const strong = (a.strong ?? []).filter((s) => s !== "");
+  if (strong.length === 0) return a.text;
+  const parts: (string | TemplateResult)[] = [];
+  let rest = a.text;
+  for (;;) {
+    let at = -1;
+    let hit = "";
+    for (const s of strong) {
+      const i = rest.indexOf(s);
+      if (i >= 0 && (at < 0 || i < at)) {
+        at = i;
+        hit = s;
+      }
+    }
+    if (at < 0) break;
+    parts.push(rest.slice(0, at), html`<b class="text-white">${hit}</b>`);
+    rest = rest.slice(at + hit.length);
+  }
+  parts.push(rest);
+  return parts;
 }
 
 /** Cooldown: the dark clock hand uncovers the icon as its time runs. */
@@ -264,7 +293,11 @@ export function renderPlayerAuraList(
   const ult = zilkaUltimate(z, now);
   if (z === null || (auras.length === 0 && ult === null)) return nothing;
   const info = commanderInfo(z.commander);
-  const row = (icon: TemplateResult, title: string, text: string) =>
+  const row = (
+    icon: TemplateResult,
+    title: string,
+    text: string | (string | TemplateResult)[],
+  ) =>
     html`<div class="flex items-start gap-2">
       ${icon}
       <div class="min-w-0">
@@ -300,7 +333,7 @@ export function renderPlayerAuraList(
             ultimateLine(ult),
           )
     }
-    ${auras.map((a) => row(renderAura(a, "size-9"), a.title, a.text))}
+    ${auras.map((a) => row(renderAura(a, "size-9"), a.title, auraText(a)))}
   </div>`;
 }
 

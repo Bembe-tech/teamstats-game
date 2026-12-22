@@ -1833,13 +1833,13 @@
           opacity: 0;
         }
       }
+      /* Zilka 12-22: no bouncing, one soft glow */
       .zilka-show-flash {
-        animation: zilkaShowFlash 0.6s ease-out 3;
+        animation: zilkaShowFlash 1.2s ease-out 1;
       }
       @keyframes zilkaShowFlash {
-        50% {
-          box-shadow: 0 0 0 6px rgba(252, 211, 77, 0.55);
-          transform: translateX(-50%) scale(1.08);
+        30% {
+          box-shadow: 0 0 0 4px rgba(252, 211, 77, 0.45);
         }
       }
       .reduce-motion .zilka-picker-in,

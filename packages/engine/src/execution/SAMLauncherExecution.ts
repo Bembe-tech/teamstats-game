@@ -1,5 +1,6 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { GameType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { samShootsAtNuke } from "@openfront/engine-lib/game/ZilkaMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   zInt,
@@ -10,6 +11,7 @@ import {
   zTile,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { airportsOn, stepToward, TROOP_PLANE_SPEED } from "../game/Airports";
 import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -21,7 +23,6 @@ import {
   SAMMissileExecution,
   troopPlanesTargetedBySAM,
 } from "./SAMMissileExecution";
-import { airportsOn, stepToward, TROOP_PLANE_SPEED } from "../game/Airports";
 
 type Target = {
   unit: Unit;
@@ -216,6 +217,10 @@ class SAMTargetingSystem {
     }
     const samOwner = this.sam.owner();
     const nukeOwner = unit.owner();
+    // Commanders: the Scientist's ultimate gets past low level SAMs
+    if (!samShootsAtNuke(this.sam.level(), nukeOwner.zilka?.() ?? null)) {
+      return false;
+    }
     if (samOwner.isFriendly(nukeOwner)) {
       // Aftergame fun (nuking teammates once the game is over) is disabled in singleplayer.
       const gameOver =

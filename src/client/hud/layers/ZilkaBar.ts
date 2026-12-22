@@ -24,6 +24,7 @@ import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import {
   Aura,
+  auraText,
   clockShade,
   renderAura,
   ultimateLine,
@@ -243,7 +244,12 @@ export class ZilkaBar extends LitElement implements Controller {
 
   private renderTooltip(auras: Aura[], ult: UltimateState | null) {
     if (this.shown === null || this.aiming) return nothing;
-    const box = (title: string, text: string, label: string, color: string) =>
+    const box = (
+      title: string,
+      text: string | ReturnType<typeof auraText>,
+      label: string,
+      color: string,
+    ) =>
       html`<div
         role="tooltip"
         class="pointer-events-none absolute bottom-full left-1 z-30 mb-1 w-72 max-w-[90vw] rounded-lg border-2 bg-slate-900/95 p-2 text-white shadow-2xl"
@@ -270,7 +276,7 @@ export class ZilkaBar extends LitElement implements Controller {
     const a = auras.find((x) => x.id === this.shown);
     if (a === undefined) return nothing;
     return a.kind === "buff"
-      ? box(a.title, a.text, translateText("zilka.buff"), "#4ade80")
-      : box(a.title, a.text, translateText("zilka.debuff"), "#ef4444");
+      ? box(a.title, auraText(a), translateText("zilka.buff"), "#4ade80")
+      : box(a.title, auraText(a), translateText("zilka.debuff"), "#ef4444");
   }
 }

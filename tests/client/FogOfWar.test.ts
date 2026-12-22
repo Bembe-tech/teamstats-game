@@ -142,7 +142,7 @@ describe("Fog of War", () => {
     expect(out.railroadState[ref(150, 150)]).toBe(0);
   });
 
-  test("own radar: level 1 shows all neighbours' land, level 2 the whole map", () => {
+  test("own radar: level 1 the neighbours' land, 2 also their neighbours', 3 the whole map", () => {
     const radar = (level: number, ownerID = ME, underConstruction = false) => ({
       unitType: "Radar",
       ownerID,
@@ -155,33 +155,44 @@ describe("Fog of War", () => {
     // a neighbour with a far-away end, and a stranger at (150, 150)
     for (let x = 10; x < 190; x++) tiles[ref(x, 5)] = NEIGHBOUR;
     const far = ref(180, 5);
+    // the neighbour's own neighbour, not ours
+    const SECOND = 6;
+    for (let y = 6; y < 40; y++) {
+      for (let x = 100; x < 190; x++) tiles[ref(x, y)] = SECOND;
+    }
+    const second = ref(150, 30);
     const see = (u: object) => {
       const fog = new FogOfWar(W, H);
       fog.filter(view(false), frame(1, tiles, [u]));
       return fog;
     };
-    for (const none of [radar(2, ALLY), radar(2, ME, true)]) {
+    for (const none of [radar(3, ALLY), radar(3, ME, true)]) {
       expect(see(none).hidesTile(far)).toBe(true);
     }
     const one = see(radar(1));
     expect(one.hidesTile(far)).toBe(false);
     expect(one.hidesPlayer(NEIGHBOUR)).toBe(false);
     expect(one.hidesTile(ref(150, 150))).toBe(true);
-    const two = see(radar(2));
+    expect(one.hidesTile(second)).toBe(true);
+    const ring2 = see(radar(2));
+    expect(ring2.hidesTile(second)).toBe(false);
+    expect(ring2.hidesTile(ref(150, 150))).toBe(true);
+    const two = see(radar(3));
     expect(two.hidesTile(ref(150, 150))).toBe(false);
     expect(two.hidesTile(ref(100, 100))).toBe(false);
-    // the Saboteur sees everything from level 1
+    // the Saboteur sees everything one level sooner, from level 2
     const v = view(false) as { myPlayer(): object };
     Object.assign(v.myPlayer(), {
       zilka: () => ({ commander: Commander.Saboteur }),
     });
     const fog = new FogOfWar(W, H);
-    fog.filter(v as never, frame(1, tiles, [radar(1)]));
+    fog.filter(v as never, frame(1, tiles, [radar(2)]));
     expect(fog.hidesTile(ref(150, 150))).toBe(false);
     // a radar that shows the whole map shows their numbers too (Zilka 12-21)
     expect(two.hidesStatsOf(ENEMY)).toBe(false);
     expect(fog.hidesStatsOf(ENEMY)).toBe(false);
     expect(one.hidesStatsOf(ENEMY)).toBe(true);
+    expect(ring2.hidesStatsOf(ENEMY)).toBe(true);
   });
 
   test("enemy numbers are hidden, an ally's are not", () => {

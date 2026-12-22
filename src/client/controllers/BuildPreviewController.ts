@@ -26,6 +26,7 @@ import {
   pickLaunchSilo,
   siloLastDeparture,
 } from "@openfront/engine-lib/game/SiloLaunch";
+import { samShootsAtNuke } from "@openfront/engine-lib/game/ZilkaMode";
 import {
   commanderPostRange,
   zilkaNukeSizePercent,
@@ -256,6 +257,8 @@ function collectThreateningSams(
     if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds)) {
       continue;
     }
+    // Commanders: the Scientist's ultimate gets past low level SAMs
+    if (!samShootsAtNuke(s.level(), myPlayer.zilka?.() ?? null)) continue;
     // Fog of War: a SAM hidden in the fog must not show up as an intercept
     // mark on the nuke preview (it would reveal where the SAM is).
     if (FogOfWar.current?.hidesTile(s.tile())) continue;

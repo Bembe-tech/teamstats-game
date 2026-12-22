@@ -184,9 +184,6 @@ export function commanderInfo(c: number): CommanderInfo | null {
         about: translateText("zilka.scientist_about"),
         tagline: translateText("zilka_short.scientist_about"),
         perks: [
-          perk("scientist_speed", {
-            times: scientist.nukeSpeedMult,
-          }),
           perk("scientist_nuke_cost", {
             percent: 100 - scientist.nukeCostPercent,
           }),
@@ -205,8 +202,12 @@ export function commanderInfo(c: number): CommanderInfo | null {
           }),
         ],
         ultimateTitle: translateText("zilka_titles.scientist_ultimate"),
-        ultimate: translateText("zilka.scientist_ultimate"),
-        ultimateShort: translateText("zilka_short.scientist_ultimate"),
+        ultimate: translateText("zilka.scientist_ultimate", {
+          level: scientist.ultSamProofLevel,
+        }),
+        ultimateShort: translateText("zilka_short.scientist_ultimate", {
+          level: scientist.ultSamProofLevel,
+        }),
         unlock: translateText("zilka.unlock_silo", {
           level: scientist.ultSiloLevel,
         }),

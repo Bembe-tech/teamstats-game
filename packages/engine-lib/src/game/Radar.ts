@@ -3,13 +3,14 @@
 // what its owner sees is worked out by the client (src/client/FogOfWar.ts).
 //   level 1: the whole land of every neighbour (shared land border), also of
 //            those who are not allies
-//   level 2: the whole map
+//   level 2: also the land of the neighbours' neighbours
+//   level 3: the whole map (Zilka 12-22, was level 2; the Saboteur: level 2)
 // Only the owner sees more, not their allies or team mates.
 export const RADAR = {
-  /** Price of a new radar and of the upgrade to level 2. No commander discount. */
+  /** Price of a new radar and of each upgrade. No commander discount. */
   cost: 3_000_000,
-  maxLevel: 2,
+  maxLevel: 3,
   /** From this level the radar shows the whole map. */
-  fullMapLevel: 2,
+  fullMapLevel: 3,
   constructionTicks: 10 * 10,
 };

@@ -72,7 +72,7 @@ describe("Radar", () => {
     expect(on.a.canBuild(UnitType.Radar, on.game.ref(20, 20))).not.toBe(false);
   });
 
-  test("costs 3M, is built, upgrades once for 3M and stops at level 2", async () => {
+  test("costs 3M, is built, upgrades for 3M a level and stops at level 3", async () => {
     const { game, a } = await makeGame({ fogOfWar: true });
     a.addGold(BigInt(RADAR.cost) - a.gold() - 1n);
     expect(a.canBuild(UnitType.Radar, game.ref(20, 20))).toBe(false);
@@ -89,12 +89,13 @@ describe("Radar", () => {
     expect(radar.isUnderConstruction()).toBe(false);
     expect(a.canUpgradeUnit(radar)).toBe(true);
     gold = a.gold();
-    // asking for five levels buys one
+    // asking for five levels buys the two up to level 3 (Zilka 12-22)
     game.addExecution(new UpgradeStructureExecution(a, radar.id(), 5));
     executeTicks(game, 2);
+    expect(RADAR.maxLevel).toBe(3);
     expect(radar.level()).toBe(RADAR.maxLevel);
-    expect(gold - a.gold()).toBeLessThanOrEqual(3_000_000n);
-    expect(gold - a.gold()).toBeGreaterThan(2_990_000n);
+    expect(gold - a.gold()).toBeLessThanOrEqual(6_000_000n);
+    expect(gold - a.gold()).toBeGreaterThan(5_980_000n);
     expect(a.canUpgradeUnit(radar)).toBe(false);
   });
 

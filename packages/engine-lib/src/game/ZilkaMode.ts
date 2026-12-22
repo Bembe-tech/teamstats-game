@@ -161,7 +161,8 @@ export const COMMANDERS = {
   },
   scientist: {
     /** Zilka 12-19: was x2. */
-    nukeSpeedMult: 4,
+    /** Zilka 12-22: x1, no faster nukes any more (was x4, before x2). */
+    nukeSpeedMult: 1,
     /** Buffed 12-15 (was the weakest): -40% nukes (was -25%), +25% blast (was +10%), -50% silos.
      *  The blast bonus counts for atom bombs, hydrogen bombs and MIRV warheads. */
     nukeCostPercent: 60,
@@ -177,6 +178,8 @@ export const COMMANDERS = {
     /** Silo level 3 unlocks the passive ultimate: all the Scientist's nukes are
      *  water nukes (Zilka 12-21; the stun went to the Saboteur). */
     ultSiloLevel: 3,
+    /** The ultimate: SAMs of this level and lower ignore the Scientist's nukes. */
+    ultSamProofLevel: 1,
   },
   tank: {
     /** Defense posts twice as strong. */
@@ -188,7 +191,8 @@ export const COMMANDERS = {
     /** Passive ultimate from 10 defense posts: attacks against the tank
      *  take x1.5 as long, "50% slower" (Zilka 12-19 "x2 -> x0.5"). */
     ultDefensePosts: 10,
-    ultAttackTimePercent: 150,
+    /** Zilka 12-22: 20% slower (was 50%). */
+    ultAttackTimePercent: 120,
   },
   pirate: {
     /** Every warship, submarine and warship upgrade costs this, however many
@@ -217,7 +221,8 @@ export const COMMANDERS = {
      *  range than a post. */
     radarPostRangePercent: 150,
     /** A radar shows the whole map from this level (others: RADAR.fullMapLevel). */
-    radarFullMapLevel: 1,
+    /** One level before everyone else (Zilka 12-22: others need level 3). */
+    radarFullMapLevel: 2,
     /** A radar of this level unlocks the ultimate. */
     ultRadarLevel: 2,
     /** The debuffed player grows no troops and neither sends nor gets troops
@@ -275,9 +280,22 @@ export function bankerTradeBoost(z: ZilkaView | null): boolean {
   return z !== null && z.commander === Commander.Banker && z.ultUnlocked;
 }
 
-/** The Scientist's passive ultimate is on: nukes turn land into water. */
-export function scientistWaterNukes(z: ZilkaView | null): boolean {
-  return z !== null && z.commander === Commander.Scientist && z.ultUnlocked;
+/**
+ * The Scientist's passive ultimate (Zilka 12-22, was water nukes): SAMs up to
+ * this level do not shoot at their nukes.
+ */
+export function scientistSamProofLevel(z: ZilkaView | null): number {
+  return z !== null && z.commander === Commander.Scientist && z.ultUnlocked
+    ? COMMANDERS.scientist.ultSamProofLevel
+    : 0;
+}
+
+/** Whether a SAM of this level shoots at a nuke of an owner with this view. */
+export function samShootsAtNuke(
+  samLevel: number,
+  nukeOwner: ZilkaView | null,
+): boolean {
+  return samLevel > scientistSamProofLevel(nukeOwner);
 }
 
 /** From which level a radar shows its owner the whole map. */

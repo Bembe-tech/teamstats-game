@@ -10,6 +10,7 @@ import {
   planLaunches,
   siloLastDeparture,
 } from "@openfront/engine-lib/game/SiloLaunch";
+import { samShootsAtNuke } from "@openfront/engine-lib/game/ZilkaMode";
 import { Game, Player, Unit } from "../../game/Game";
 import { UniversalPathFinding } from "../../pathfinding/PathFinder";
 import { MirvExecution } from "../MIRVExecution";
@@ -396,6 +397,9 @@ export function isTrajectoryInterceptableBySam(
     for (const sam of nearbySams) {
       const owner = sam.unit.owner();
       if (owner === player || player.isFriendly(owner)) {
+        continue;
+      }
+      if (!samShootsAtNuke(sam.unit.level(), player.zilka?.() ?? null)) {
         continue;
       }
       // Skip SAMs we're intentionally overwhelming
