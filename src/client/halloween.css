@@ -376,7 +376,6 @@ body.halloween-theme:not(.in-game) streaming-now > div {
 
 body.halloween-theme:not(.in-game) news-box a:hover,
 body.halloween-theme:not(.in-game) news-box .text-xs a,
-body.halloween-theme:not(.in-game) news-modal a,
 body.halloween-theme:not(.in-game)
   streaming-now
   a:hover
@@ -384,8 +383,7 @@ body.halloween-theme:not(.in-game)
   color: var(--hw-orange) !important;
 }
 
-body.halloween-theme:not(.in-game) news-box .text-xs a:hover,
-body.halloween-theme:not(.in-game) news-modal a:hover {
+body.halloween-theme:not(.in-game) news-box .text-xs a:hover {
   color: #ff8c1a !important;
 }
 

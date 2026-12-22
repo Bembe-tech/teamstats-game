@@ -370,8 +370,10 @@ describe("Client.initialize() booted from Main.ts module scope", () => {
 
   it("does not close the lobby when navigating back from a router modal (popstate and hashchange)", async () => {
     await loadModal("join-lobby-modal");
-    await loadModal("news-modal");
-    const newsModal = document.querySelector("news-modal") as unknown as {
+    await loadModal("account-settings-modal");
+    const newsModal = document.querySelector(
+      "account-settings-modal",
+    ) as unknown as {
       close: () => void;
     };
     const newsCloseSpy = vi.spyOn(newsModal, "close");
@@ -382,7 +384,7 @@ describe("Client.initialize() booted from Main.ts module scope", () => {
       .spyOn(joinModal, "close")
       .mockImplementation(() => {});
 
-    window.location.hash = "#modal=news";
+    window.location.hash = "#modal=account-settings";
     window.dispatchEvent(new Event("hashchange"));
 
     history.replaceState(null, "", window.location.pathname);
@@ -1126,8 +1128,10 @@ describe("Client.initialize() booted from Main.ts module scope", () => {
     const gameStarting = vi.fn();
     document.addEventListener("game-starting", gameStarting);
     // Loaded on demand: the router loads a modal before opening it.
-    await loadModal("news-modal");
-    const news = document.querySelector("news-modal") as unknown as {
+    await loadModal("account-settings-modal");
+    const news = document.querySelector(
+      "account-settings-modal",
+    ) as unknown as {
       close: () => void;
     };
     const newsClose = vi

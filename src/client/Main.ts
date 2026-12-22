@@ -590,7 +590,6 @@ class Client {
     // The canonical profile link, `/player/<id>` (see playerProfileUrl).
     modalRouter.registerPath("profile", playerProfileRouteArgs);
     modalRouter.register("help", { tag: "help-modal", pageId: "page-help" });
-    modalRouter.register("news", { tag: "news-modal" });
     modalRouter.register("language", {
       tag: "language-modal",
       pageId: "page-language",
@@ -1502,7 +1501,6 @@ class Client {
       "inventory-modal",
       "store-modal",
       "language-modal",
-      "news-modal",
       "account-button",
       "leaderboard-button",
       "token-login",

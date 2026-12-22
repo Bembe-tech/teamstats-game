@@ -221,10 +221,8 @@
       [data-page="page-inventory"],
       [data-page="page-leaderboard"],
       [data-page="page-clan"],
-      /* top bar: no news bell and no help "?" (Bembe 2026-11-15); settings and Your Profile stay */
-      nav-utility-icons [data-page="page-news"],
+      /* top bar: no help "?" (Bembe 2026-11-15); settings and Your Profile stay */
       nav-utility-icons [data-page="page-help"],
-      nav-utility-icons .relative:has(> [data-page="page-news"]),
       nav-utility-icons .relative:has(> [data-page="page-help"]),
       /* English only for now (LangSelector.ts ENGLISH_ONLY): no language picker */
       lang-selector,
@@ -1806,7 +1804,6 @@
       <!-- Opened from the nav profile menu (#modal=...) -->
       <account-settings-modal></account-settings-modal>
       <change-username-modal></change-username-modal>
-      <news-modal></news-modal>
     </div>
 
     <!-- Game components -->
