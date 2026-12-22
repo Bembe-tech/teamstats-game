@@ -14,5 +14,12 @@ export API_KEY="${API_KEY:-$(node -e 'console.log(require("crypto").randomBytes(
 export ADMIN_BOT_API_KEY="${ADMIN_BOT_API_KEY:-$API_KEY}"
 # the workers hand finished games to the front on this port (SiteLink.ts -> /internal/game-result)
 export TSP_FRONT_PORT="${PORT:-8080}"
-node teamstats/front.cjs &
+# The front is the only way in: if it ever stops, it starts again (the games themselves run in Server.ts).
+(
+  while true; do
+    node teamstats/front.cjs
+    echo "TeamStats.Pro front stopped (code $?), starting it again in 2 s"
+    sleep 2
+  done
+) &
 exec npx tsx src/server/Server.ts

@@ -79,7 +79,8 @@ async function sitePublicKey(force) {
 
 function route(url) {
   const m = /^\/w(\d+)(\/.*)?$/.exec(url.split("?")[0]);
-  if (m) {
+  // only this game's own workers: /w99999/ is no port at all, and /w80/ would reach other programs here
+  if (m && Number(m[1]) < NUM_WORKERS) {
     const q = url.includes("?") ? url.slice(url.indexOf("?")) : "";
     return { port: WORKER_BASE + Number(m[1]), path: (m[2] || "/") + q };
   }
@@ -101,9 +102,12 @@ function cookies(req) {
 }
 const sign = (s) =>
   crypto.createHmac("sha256", COOKIE_KEY).update(s).digest("base64url");
-const sameSig = (a, b) =>
-  a.length === b.length &&
-  crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// By bytes: timingSafeEqual throws when the byte lengths differ, and letters outside ASCII take more than one byte.
+const sameSig = (a, b) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
 // Signed value: base64url(JSON) + "." + HMAC(prefix + body). Returns the JSON when the signature fits and exp is ahead.
 function readSigned(v, prefix) {
   if (!v) return null;
@@ -715,7 +719,23 @@ function proxy(req, res, t, onDone) {
   req.pipe(up);
 }
 
-const server = http.createServer(async (req, res) => {
+// One bad request must never stop the front (and the game with it) for everybody.
+process.on("uncaughtException", (e) =>
+  console.error(new Date().toISOString(), "front error:", e),
+);
+process.on("unhandledRejection", (e) =>
+  console.error(new Date().toISOString(), "front rejection:", e),
+);
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    const bad = e instanceof URIError || e?.code === "ERR_INVALID_URL";
+    if (!bad) console.error(new Date().toISOString(), "request error:", e);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(bad ? 400 : 500, { "Content-Type": "text/plain" });
+    res.end(bad ? "Bad request" : "Server error");
+  });
+});
+async function handle(req, res) {
   const u = new URL(req.url, "http://x");
   // Move from the old Railway address to play.teamstats.pro (Bembe 2026-12-15). The browser keeps the game's
   // settings, skin, effects and name per address, so a page opened on the old address hands them over in the
@@ -1162,7 +1182,7 @@ location.replace(${JSON.stringify(safeTo)});
     );
     return res.end();
   }
-  // Auto login (Bembe 2026-12-15): someone logged in on teamstats.pro brings its session cookie (Domain=teamstats.pro)
+  // Auto login (Bembe 2026-12-15): someone logged in on teamstats.pro brings its tsp_in cookie (Domain=teamstats.pro)
   // here. Without a game login yet, fetch a ticket from the site once, no click needed. tsp_auto stops loops (10 min)
   // and, after "Log out" here, keeps the game logged out (30 days) until "Log in" is clicked.
   if (
@@ -1171,7 +1191,8 @@ location.replace(${JSON.stringify(safeTo)});
     (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
     !u.searchParams.has("ticket") &&
     !siteUser(req) &&
-    cookies(req).tsp_session &&
+    // tsp_in: the site's sign (no login in it) that this browser is logged in there; tsp_session: before 2026-12-22
+    (cookies(req).tsp_in || cookies(req).tsp_session) &&
     !cookies(req).tsp_auto
   ) {
     const next = u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
@@ -1275,12 +1296,18 @@ location.replace(${JSON.stringify(safeTo)});
       }
     } catch {}
   });
-});
+}
 
 server.on("upgrade", (req, socket, head) => {
-  const t = route(req.url);
-  // The site account of this socket for the worker; the header is never taken from the browser.
-  const who = siteUser(req);
+  socket.on("error", () => socket.destroy());
+  let t, who;
+  try {
+    t = route(req.url);
+    // The site account of this socket for the worker; the header is never taken from the browser.
+    who = siteUser(req);
+  } catch {
+    return socket.destroy();
+  }
   const uid = String(who?.id || "");
   const up = net.connect(t.port, "127.0.0.1", () => {
     let raw = `${req.method} ${t.path} HTTP/1.1\r\n`;
@@ -1302,6 +1329,11 @@ server.on("upgrade", (req, socket, head) => {
   socket.on("error", () => up.destroy());
 });
 
+// e.g. the port is still taken: end here, start.sh starts the front again
+server.on("error", (e) => {
+  console.error(new Date().toISOString(), "front cannot listen:", e.message);
+  process.exit(1);
+});
 server.listen(PORT, () =>
   console.log(
     `TeamStats.Pro front on :${PORT} (master ${MASTER}, ${NUM_WORKERS} worker(s)${ticketsOn ? ", Discord hosts on" : ""})`,
