@@ -32,7 +32,7 @@ import {
   zilkaIconImg,
   zilkaUltimate,
 } from "../../ZilkaAuras";
-import { secs } from "../../ZilkaInfo";
+import { playerName, secs } from "../../ZilkaInfo";
 
 const ULTIMATE = "ultimate";
 
@@ -140,7 +140,7 @@ export class ZilkaBar extends LitElement implements Controller {
     const held = (me.zilkaSites() ?? []).filter(
       (s) => s.holder === me.smallID(),
     );
-    const auras = zilkaAuras(z, now, held);
+    const auras = zilkaAuras(z, now, held, (id) => playerName(this.game, id));
     const ult = zilkaUltimate(z, now);
     if (ult?.status !== "ready") this.setAiming(false);
     if (auras.length === 0 && ult === null) return nothing;

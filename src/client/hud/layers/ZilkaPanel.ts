@@ -13,6 +13,7 @@ import { LitElement, html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { SendZilkaCommanderEvent } from "../../Transport";
+import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { GameView, PlayerView } from "../../view";
 import { commanderBanner, commanderInfo } from "../../ZilkaInfo";
 
@@ -22,6 +23,8 @@ export class ZilkaPanel extends LitElement implements Controller {
   public eventBus: EventBus;
 
   private pickerHidden = false;
+  /** The "show" button glows for a moment after the window closed into it. */
+  private flashShow = false;
 
   createRenderRoot() {
     // Inside OpenFront's right HUD column (under the timer bar) when there
@@ -46,6 +49,38 @@ export class ZilkaPanel extends LitElement implements Controller {
 
   private pick(c: Commander) {
     this.eventBus.emit(new SendZilkaCommanderEvent(c));
+    // Zilka 12-22: picking closes the window, smoothly, into the button that
+    // opens it again, so a misclick is easy to fix
+    this.hidePicker();
+  }
+
+  /** Shrinks the window into the "show" button below it, then hides it. */
+  private hidePicker() {
+    const panel = this.querySelector<HTMLElement>("[data-picker]");
+    const done = () => {
+      this.pickerHidden = true;
+      this.flashShow = true;
+      this.requestUpdate();
+    };
+    const reduce = prefersReducedMotion();
+    if (panel === null || reduce || typeof panel.animate !== "function") {
+      return done();
+    }
+    const anim = panel.animate(
+      [
+        { transform: "translateX(-50%) scale(1)", opacity: 1 },
+        {
+          transform: "translateX(-50%) translateY(35%) scale(0.12)",
+          opacity: 0,
+        },
+      ],
+      {
+        duration: 380,
+        easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+        fill: "forwards",
+      },
+    );
+    anim.onfinish = done;
   }
 
   private renderPicker(me: PlayerView | null) {
@@ -55,9 +90,17 @@ export class ZilkaPanel extends LitElement implements Controller {
     if (this.pickerHidden) {
       return html`<button
         type="button"
-        class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] rounded-lg border border-amber-400/60 bg-slate-900/90 px-4 py-2 text-sm font-bold text-amber-300 shadow-2xl backdrop-blur hover:bg-slate-800"
+        data-show-picker
+        class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] rounded-lg border border-amber-400/60 bg-slate-900/90 px-4 py-2 text-sm font-bold text-amber-300 shadow-2xl backdrop-blur hover:bg-slate-800 ${
+          this.flashShow ? "zilka-show-flash" : ""
+        }"
+        @animationend=${() => {
+          this.flashShow = false;
+          this.requestUpdate();
+        }}
         @click=${() => {
           this.pickerHidden = false;
+          this.flashShow = false;
           this.requestUpdate();
         }}
       >
@@ -66,7 +109,8 @@ export class ZilkaPanel extends LitElement implements Controller {
       </button>`;
     }
     return html`<div
-      class="fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[80vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
+      data-picker
+      class="zilka-picker-in fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[80vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
     >
       <div class="mb-2 flex items-baseline justify-between gap-2">
         <div class="text-lg font-bold text-amber-300">Pick your commander</div>
@@ -79,10 +123,7 @@ export class ZilkaPanel extends LitElement implements Controller {
             type="button"
             title="Hide this window to see the map"
             class="shrink-0 rounded-md border border-white/20 bg-white/10 px-2 py-1 text-xs font-bold text-white hover:bg-white/20"
-            @click=${() => {
-              this.pickerHidden = true;
-              this.requestUpdate();
-            }}
+            @click=${() => this.hidePicker()}
           >
             ▾ Hide
           </button>

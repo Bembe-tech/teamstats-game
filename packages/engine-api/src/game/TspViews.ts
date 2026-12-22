@@ -67,6 +67,17 @@ export interface ZilkaView {
   lockedTroops: number;
   /** Pirate: warships have a built-in SAM. */
   pirateSam: boolean;
+  /**
+   * Zilka 12-22: troops or gold sent lately, shown as the "Cooldown" debuff:
+   * nothing more to `to` (smallID) before `until`. Optional: older views have none.
+   */
+  sendCooldowns?: SendCooldown[];
+}
+
+export interface SendCooldown {
+  to: number;
+  from: number;
+  until: number;
 }
 
 /** The newest ghost of a player, as every client sees it. */

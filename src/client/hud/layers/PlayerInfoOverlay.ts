@@ -24,7 +24,6 @@ import {
 } from "../../components/card/StillCardBackdrop";
 import { Controller } from "../../Controller";
 import { fetchCosmetics, getCachedCosmetics } from "../../Cosmetics";
-import { renderPlayerAuras } from "../../ZilkaAuras";
 import { FogOfWar } from "../../FogOfWar";
 import {
   ContextMenuEvent,
@@ -46,6 +45,8 @@ import {
   translateText,
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
+import { renderPlayerAuras } from "../../ZilkaAuras";
+import { playerName } from "../../ZilkaInfo";
 import { BarGlide } from "../BarGlide";
 import {
   EMOJI_ICON_KIND,
@@ -594,11 +595,13 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         <div class="font-bold text-sm lg:text-lg text-white">
           ${player.displayName()}
         </div>
-        ${FogOfWar.current.showsTroopsOf(player.smallID())
-          ? html`<div class="text-sm text-red-400">
-              Attacking you · ${renderTroops(player.troops())} troops
-            </div>`
-          : ""}
+        ${
+          FogOfWar.current.showsTroopsOf(player.smallID())
+            ? html`<div class="text-sm text-red-400">
+                Attacking you · ${renderTroops(player.troops())} troops
+              </div>`
+            : ""
+        }
         <div class="text-xs text-white/60">Stats hidden by Fog of War</div>
       </div>`;
     }
@@ -873,7 +876,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       ${
         // TeamStats.Pro Commanders and Buffs: what works on this player
         player.zilka?.()
-          ? renderPlayerAuras(player.zilka(), this.game.ticks())
+          ? renderPlayerAuras(player.zilka(), this.game.ticks(), (id) =>
+              playerName(this.game, id),
+            )
           : ""
       }
     `;

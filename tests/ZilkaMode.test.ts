@@ -389,6 +389,29 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(useUltimate(game, a, null)).toBe(true);
   });
 
+  test("a donation's cooldown is in the zilka view, for the Cooldown debuff", async () => {
+    const { game, a, b } = await makeGame(true);
+    Object.assign(game.config().gameConfig(), {
+      donateGold: true,
+      donateTroops: true,
+    });
+    a.createAllianceRequest(b)!.accept();
+    a.addGold(100_000n);
+    const now = game.ticks();
+    expect(a.donateGold(b, 1000n)).toBe(true);
+    const cd = game.config().donateCooldown();
+    expect(a.zilka()!.sendCooldowns).toEqual([
+      { to: b.smallID(), from: now, until: now + cd },
+    ]);
+    expect(a.canDonateGold(b)).toBe(false);
+    executeTicks(game, cd + 1);
+    expect(a.canDonateTroops(b)).toBe(true);
+    // a second one later replaces the old entry
+    expect(a.donateTroops(b, 100)).toBe(true);
+    expect(a.zilka()!.sendCooldowns).toHaveLength(1);
+    expect(a.zilka()!.sendCooldowns![0].from).toBe(game.ticks());
+  });
+
   test("Saboteur ultimate: 3 s without regeneration, sending or receiving", async () => {
     const { game, a, b } = await makeGame(true, { a: Commander.Saboteur });
     Object.assign(game.config().gameConfig(), {

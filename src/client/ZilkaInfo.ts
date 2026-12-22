@@ -383,6 +383,17 @@ export function siteHelp(site: ZilkaSite, now: number): string {
   return lines.join("\n");
 }
 
+/** A player's name by smallID, null for nobody (free land, gone). */
+export function playerName(
+  game: { playerBySmallID(id: number): { isPlayer(): boolean } },
+  smallID: number,
+): string | null {
+  const p = game.playerBySmallID(smallID);
+  return p.isPlayer()
+    ? (p as unknown as { displayName(): string }).displayName()
+    : null;
+}
+
 /** Ticks as m:ss or seconds. */
 export function secs(ticks: number): string {
   const s = Math.max(0, Math.ceil(ticks / 10));

@@ -1823,6 +1823,29 @@
       .zilka-aiming * {
         cursor: crosshair !important;
       }
+      /* Commanders: the picker grows out of its "show" button and goes back into it */
+      .zilka-picker-in {
+        animation: zilkaPickerIn 320ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      @keyframes zilkaPickerIn {
+        from {
+          transform: translateX(-50%) translateY(35%) scale(0.12);
+          opacity: 0;
+        }
+      }
+      .zilka-show-flash {
+        animation: zilkaShowFlash 0.6s ease-out 3;
+      }
+      @keyframes zilkaShowFlash {
+        50% {
+          box-shadow: 0 0 0 6px rgba(252, 211, 77, 0.55);
+          transform: translateX(-50%) scale(1.08);
+        }
+      }
+      .reduce-motion .zilka-picker-in,
+      .reduce-motion .zilka-show-flash {
+        animation: none;
+      }
     </style>
     <div
       id="game-bottom-hud"

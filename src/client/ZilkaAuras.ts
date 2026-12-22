@@ -51,6 +51,7 @@ export function zilkaAuras(
   z: ZilkaView | null,
   now: number,
   held: ZilkaSite[] = [],
+  nameOf: (smallID: number) => string | null = () => null,
 ): Aura[] {
   if (z === null) return [];
   const out: Aura[] = [];
@@ -64,6 +65,22 @@ export function zilkaAuras(
         left: z.frozenUntil - now,
         total: COMMANDERS.saboteur.freezeSec * 10,
       },
+    });
+  }
+  // Zilka 12-22: troops or gold were sent, more only after the cooldown
+  const cooldowns = (z.sendCooldowns ?? []).filter((c) => c.until > now);
+  if (cooldowns.length > 0) {
+    const last = cooldowns.reduce((a, b) => (b.until > a.until ? b : a));
+    const names = cooldowns.map((c) => nameOf(c.to)).filter((n) => n !== null);
+    out.push({
+      id: "cooldown",
+      kind: "debuff",
+      title: translateText("zilka_titles.cooldown"),
+      text:
+        names.length > 0
+          ? translateText("zilka.cooldown_text", { names: names.join(", ") })
+          : translateText("zilka.cooldown_text_anyone"),
+      time: { left: last.until - now, total: last.until - last.from },
     });
   }
   const site = (kind: "refinery" | "barracks" | "state"): Aura => ({
@@ -186,8 +203,9 @@ export function renderAura(a: Aura, size: string): TemplateResult {
 export function renderPlayerAuras(
   z: ZilkaView | null,
   now: number,
+  nameOf?: (smallID: number) => string | null,
 ): TemplateResult | typeof nothing {
-  const auras = zilkaAuras(z, now);
+  const auras = zilkaAuras(z, now, [], nameOf);
   const ult = zilkaUltimate(z, now);
   if (z === null || (auras.length === 0 && ult === null)) return nothing;
   const info = commanderInfo(z.commander);
@@ -240,8 +258,9 @@ export function renderPlayerAuras(
 export function renderPlayerAuraList(
   z: ZilkaView | null,
   now: number,
+  nameOf?: (smallID: number) => string | null,
 ): TemplateResult | typeof nothing {
-  const auras = zilkaAuras(z, now);
+  const auras = zilkaAuras(z, now, [], nameOf);
   const ult = zilkaUltimate(z, now);
   if (z === null || (auras.length === 0 && ult === null)) return nothing;
   const info = commanderInfo(z.commander);

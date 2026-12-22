@@ -1,5 +1,4 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { airDropSpawn, fighterSpawn, nearestOwnTile } from "./Airports";
 import {
   AllianceInfo,
   AllPlayers,
@@ -33,8 +32,10 @@ import {
   PlayerUpdate,
 } from "@openfront/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@openfront/engine-api/game/ReadViews";
+import type { SendCooldown } from "@openfront/engine-api/game/TspViews";
 import { ClientID } from "@openfront/engine-api/Schemas";
 import { andFN, manhattanDistFN } from "@openfront/engine-lib/game/GameMapImpl";
+import { RADAR } from "@openfront/engine-lib/game/Radar";
 import {
   LaunchCandidate,
   pickLaunchSilo,
@@ -44,7 +45,18 @@ import {
   isSpawnImmune,
   spawnImmunityBlocksAttack,
 } from "@openfront/engine-lib/game/SpawnImmunity";
+import type { ThroneView } from "@openfront/engine-lib/game/Throne";
 import { TileSet } from "@openfront/engine-lib/game/TileSet";
+import type {
+  DelayedOrderView,
+  GhostView,
+  ParadoxView,
+} from "@openfront/engine-lib/game/TimeWarp";
+import { Commander } from "@openfront/engine-lib/game/ZilkaMode";
+import type {
+  ZilkaSite,
+  ZilkaView,
+} from "@openfront/engine-lib/game/ZilkaMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   snapshotType,
@@ -75,6 +87,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { airDropSpawn, fighterSpawn, nearestOwnTile } from "./Airports";
 import { AttackImpl } from "./AttackImpl";
 import {
   Alliance,
@@ -90,22 +103,17 @@ import {
 import { GameImpl } from "./GameImpl";
 import { diffPlayerUpdate, packAttackTroopDeltas } from "./GameUpdateUtils";
 import { SUBMARINE } from "./ImprovedTeams";
-import type { ThroneView } from "@openfront/engine-lib/game/Throne";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
 } from "./TileTraversalScratch";
-import type { DelayedOrderView, GhostView, ParadoxView } from "@openfront/engine-lib/game/TimeWarp";
 import {
   bestShoreDeploymentSource,
   canBuildTransportShip,
 } from "./TransportShipUtils";
 import { findTroopRoute } from "./TroopRoute";
-import { Commander } from "@openfront/engine-lib/game/ZilkaMode";
-import { RADAR } from "@openfront/engine-lib/game/Radar";
 import { UnitImpl } from "./UnitImpl";
 import { WORKFORCE, type WorkforceView } from "./Workforce";
-import type { ZilkaSite, ZilkaView } from "@openfront/engine-lib/game/ZilkaMode";
 
 // Rot re-stamps every second, so a little slack keeps the cue from strobing.
 const DECAY_CUE_GRACE_TICKS = 30;
@@ -1229,6 +1237,25 @@ export class PlayerImpl implements Player {
     return true;
   }
 
+  /**
+   * Remembers a donation (it starts the send cooldown to that player). In a
+   * Commanders or Buffs game the running cooldowns also go into the zilka
+   * view, where everyone sees them as the "Cooldown" debuff (Zilka 12-22).
+   */
+  private noteDonation(recipient: Player): void {
+    const now = this.mg.ticks();
+    this.sentDonations.push(new Donation(recipient, now));
+    if (this._zilka === null) return;
+    const cooldown = this.mg.config().donateCooldown();
+    const byRecipient = new Map<number, SendCooldown>();
+    for (const d of this.sentDonations) {
+      if (now - d.tick >= cooldown) continue;
+      const to = d.recipient.smallID();
+      byRecipient.set(to, { to, from: d.tick, until: d.tick + cooldown });
+    }
+    this._zilka = { ...this._zilka, sendCooldowns: [...byRecipient.values()] };
+  }
+
   donateTroops(recipient: Player, troops: number): boolean {
     // Defense-in-depth: canDonateTroops already checks this, but guard here too
     // to prevent self-donation if the method is called directly.
@@ -1238,7 +1265,7 @@ export class PlayerImpl implements Player {
     if (removed === 0) return false;
     recipient.addTroops(removed);
 
-    this.sentDonations.push(new Donation(recipient, this.mg.ticks()));
+    this.noteDonation(recipient);
     this.mg.addUpdate({
       type: GameUpdateType.DonateEvent,
       donationType: "troops",
@@ -1264,7 +1291,7 @@ export class PlayerImpl implements Player {
       .stats()
       .goldDonationReceived(recipient, removed, recipientGoldBefore);
 
-    this.sentDonations.push(new Donation(recipient, this.mg.ticks()));
+    this.noteDonation(recipient);
     this.mg.addUpdate({
       type: GameUpdateType.DonateEvent,
       donationType: "gold",
@@ -1511,7 +1538,7 @@ export class PlayerImpl implements Player {
     if (recipient === this || troops <= 0) return 0;
     const removed = this.removeTroops(troops);
     if (removed === 0) return 0;
-    this.sentDonations.push(new Donation(recipient, this.mg.ticks()));
+    this.noteDonation(recipient);
     return removed;
   }
 

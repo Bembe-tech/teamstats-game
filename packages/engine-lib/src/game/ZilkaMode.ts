@@ -302,6 +302,7 @@ export function emptyZilkaView(): ZilkaView {
     shieldUntil: 0,
     lockedTroops: 0,
     pirateSam: false,
+    sendCooldowns: [],
   };
 }
 

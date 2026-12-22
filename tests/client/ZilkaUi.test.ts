@@ -65,6 +65,10 @@ async function bar(zilka: Partial<ZilkaView> = {}, sites: ZilkaSite[] = []) {
     height: () => 100,
     myPlayer: () => me,
     playerViews: () => [me, ...nations, small, other],
+    playerBySmallID: (id: number) =>
+      [me, ...nations, small, other].find((p) => p.smallID() === id) ?? {
+        isPlayer: () => false,
+      },
     isValidCoord: (x: number) => x >= 0,
     ref: (x: number) => x,
     owner: (ref: number) =>
@@ -216,6 +220,53 @@ describe("buff bar", () => {
     expect(clockShade(time)).toMatch(/^conic-gradient\(transparent 90\.0deg/);
   });
 
+  test("Cooldown: a red window with the time and who gets nothing more", async () => {
+    const { el } = await bar({
+      sendCooldowns: [
+        { to: 5, from: 90, until: 190 },
+        { to: 6, from: 60, until: 99 }, // over
+      ],
+    });
+    const w = el.querySelector<HTMLElement>("[data-aura=cooldown]")!;
+    expect(w.dataset.kind).toBe("debuff");
+    expect(w.textContent).toContain("9s");
+    w.parentElement!.click();
+    await el.updateComplete;
+    const tip = el.querySelector("[role=tooltip]")!.textContent!;
+    expect(tip).toContain("zilka_titles.cooldown");
+    expect(tip).toContain("zilka.cooldown_text");
+    expect(tip).not.toContain("cooldown_text_anyone");
+    expect(zilkaAuras({ ...emptyZilkaView(), sendCooldowns: [] }, 0)).toEqual(
+      [],
+    );
+  });
+
+  test("picking a commander closes the window into its show button", async () => {
+    const { el } = await bar();
+    const emit = vi.fn();
+    const panel = new ZilkaPanel();
+    panel.eventBus = { emit } as never;
+    panel.game = {
+      inSpawnPhase: () => true,
+      myPlayer: el.game.myPlayer,
+      width: () => 100,
+      height: () => 100,
+      config: () => ({ buffsMode: () => false, commandersMode: () => true }),
+    } as never;
+    document.body.appendChild(panel);
+    await panel.updateComplete;
+    expect(panel.querySelector("[data-picker]")).not.toBeNull();
+    panel.querySelectorAll<HTMLButtonElement>("button")[1].click();
+    await panel.updateComplete;
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(panel.querySelector("[data-picker]")).toBeNull();
+    const show = panel.querySelector<HTMLElement>("[data-show-picker]")!;
+    expect(show.className).toContain("zilka-show-flash");
+    show.click();
+    await panel.updateComplete;
+    expect(panel.querySelector("[data-picker]")).not.toBeNull();
+  });
+
   test("no window at the top right once the game runs", async () => {
     const { el } = await bar();
     const panel = new ZilkaPanel();
@@ -231,7 +282,7 @@ describe("buff bar", () => {
 
   test("an icon file and a title exist for everything shown", () => {
     const en = JSON.parse(fs.readFileSync("resources/lang/en.json", "utf8"));
-    const ids = new Set(["debuff"]);
+    const ids = new Set(["debuff", "cooldown"]);
     for (const commander of COMMANDER_IDS) {
       const z = {
         ...emptyZilkaView(),
@@ -244,7 +295,7 @@ describe("buff bar", () => {
       for (const a of zilkaAuras(z, 0)) ids.add(a.id);
       ids.add(zilkaUltimate(z, 0)!.id);
     }
-    expect(ids.size).toBe(33);
+    expect(ids.size).toBe(34);
     for (const id of ids) {
       expect(fs.existsSync(`resources/images/zilka/icons/${id}.webp`), id).toBe(
         true,
