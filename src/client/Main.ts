@@ -215,7 +215,6 @@ import {
   installDoubleTapZoomBlocker,
   installSafariPinchZoomBlocker,
 } from "./utilities/DisableSafariPinchZoom";
-import { playerProfileRouteArgs } from "./utilities/PlayerProfileUrl";
 import { applyReducedMotion } from "./utilities/ReducedMotion";
 import {
   apexPathFor,
@@ -555,40 +554,17 @@ class Client {
       tag: "user-setting",
       pageId: "page-settings",
     });
-    modalRouter.register("leaderboard", {
-      tag: "leaderboard-modal",
-      pageId: "page-leaderboard",
-    });
-    modalRouter.register("scenarios", {
-      tag: "scenario-browser-modal",
-      pageId: "page-scenarios",
-    });
-    // Only the Steam app offers the editor; elsewhere its links are
-    // unknown modals, which the router strips.
-    if (scenarioEditorAvailable()) {
-      modalRouter.register("scenario-editor", {
-        tag: "scenario-editor-modal",
-        pageId: "page-scenario-editor",
-      });
-    }
-    modalRouter.register("clan", { tag: "clan-modal", pageId: "page-clan" });
+    // TeamStats.Pro: OpenFront's ranked, leaderboard, clan, scenario, inventory
+    // and player profile pages need their account API, which we don't have, so
+    // they have no link here (an unknown modal is stripped from the URL).
     modalRouter.register("account", {
       tag: "account-modal",
       pageId: "page-account",
     });
-    // Profile-menu modals: popup style, so no pageId.
-    modalRouter.register("account-settings", { tag: "account-settings-modal" });
-    modalRouter.register("change-username", { tag: "change-username-modal" });
     modalRouter.register("stats", {
       tag: "game-stats-modal",
       pageId: "page-stats",
     });
-    modalRouter.register("profile", {
-      tag: "player-profile-modal",
-      pageId: "page-profile",
-    });
-    // The canonical profile link, `/player/<id>` (see playerProfileUrl).
-    modalRouter.registerPath("profile", playerProfileRouteArgs);
     modalRouter.register("help", { tag: "help-modal", pageId: "page-help" });
     modalRouter.register("language", {
       tag: "language-modal",
@@ -598,10 +574,6 @@ class Client {
       tag: "single-player-modal",
       pageId: "page-single-player",
     });
-    modalRouter.register("ranked", {
-      tag: "ranked-modal",
-      pageId: "page-ranked",
-    });
     modalRouter.register("detailed-view", {
       tag: "detailed-view-modal",
       pageId: "page-detailed-view",
@@ -609,10 +581,6 @@ class Client {
     modalRouter.register("troubleshooting", {
       tag: "troubleshooting-modal",
       pageId: "page-troubleshooting",
-    });
-    modalRouter.register("inventory", {
-      tag: "inventory-modal",
-      pageId: "page-inventory",
     });
 
     // Kick the server-list fetch off here, before anything below awaits the

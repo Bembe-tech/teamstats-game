@@ -1684,8 +1684,8 @@
     "preset_delete_confirm": "Delete preset \"{name}\"?",
     "preset_dougyjr": "DougyJR style",
     "preset_dougyjr_desc": "The look of our replays: dusk light, deep blue sea, small names",
-    "preset_evans_pick": "Evan's Pick",
-    "preset_evans_pick_desc": "The settings Evan actually plays with",
+    "preset_evans_pick": "Bright map",
+    "preset_evans_pick_desc": "Light, saturated territories and a clear highlight at sea",
     "preset_migrated_name": "My settings",
     "preset_name_placeholder": "Preset name",
     "preset_night": "Night",
@@ -2291,7 +2291,6 @@
     "leaderboard": "Leaderboard",
     "login_discord": "Login with Discord",
     "menu": "Menu",
-    "news": "News",
     "play": "Play",
     "quit": "Exit game",
     "settings": "Settings",
@@ -2703,9 +2702,6 @@
     "join": "Join",
     "message": "Host started a new lobby"
   },
-  "news": {
-    "title": "Release Notes"
-  },
   "news_box": {
     "dismiss": "Dismiss",
     "firefox_warning": "The game doesn't perform well with [Firefox-based browsers](https://simple.wikipedia.org/wiki/Web_browsers_based_on_Firefox). We recommend you to use a [Chromium-based browser](https://en.wikipedia.org/wiki/Chromium_(web_browser)#Browsers_based_on_Chromium) for best performance.",
@@ -2714,13 +2710,6 @@
     "tournament": "TOURNAMENT",
     "tutorial": "TUTORIAL",
     "warning": "WARNING"
-  },
-  "notifications": {
-    "empty": "No new notifications",
-    "friend_request": "Friend request",
-    "new_version": "Version {version} is now live!",
-    "title": "Notifications",
-    "view_release_notes": "View release notes"
   },
   "onboarding": {
     "got_it": "Got it",

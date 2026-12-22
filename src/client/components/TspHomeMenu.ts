@@ -7,6 +7,7 @@
 // the CSS below only moves them while the home page shows (no inline page open, no game).
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { HIDDEN_MODES } from "../HiddenModes";
 import "../TspLastGames";
 import "../TspPublicLobbies";
 import { translateText } from "../Utils";
@@ -20,9 +21,9 @@ const MODES = [
   "Commanders",
   "Buffs",
   "King of the Hill",
-  "King of the Hill 2",
-  "4D Time Warp",
-  "Select Silo mode",
+  ...(HIDDEN_MODES.kingOfTheHill2 ? [] : ["King of the Hill 2"]),
+  ...(HIDDEN_MODES.timeWarp ? [] : ["4D Time Warp"]),
+  ...(HIDDEN_MODES.selectSilo ? [] : ["Select Silo mode"]),
   "Airports and Planes",
   "Self Economy",
   "Troops and Workers",
