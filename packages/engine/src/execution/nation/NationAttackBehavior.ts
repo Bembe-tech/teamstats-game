@@ -103,6 +103,9 @@ function boxGap(a: Box, b: Box): number {
   return dx + dy;
 }
 
+/** A nation attacks for THE STATE when the holder has less than this share of its troops. */
+export const NATION_STATE_RISK = 0.8;
+
 export class NationAttackBehavior extends AiAttackBehavior {
   private botAttackTroopsSent: number = 0;
   // Our boat attacks (landed beachheads) already followed up by land, while they last
@@ -627,29 +630,39 @@ export class NationAttackBehavior extends AiAttackBehavior {
       case Difficulty.Hard:
         // Strong veryWeak and juicy strats after the distracting hated strat, to make the nations weaker than impossible
         // prettier-ignore
-        return [bots, buffSite, assist, betray, nuked, traitor, afk, hated, veryWeak, rich, juicy, victim, crown, weakest, island, donate];
+        return [buffSite, bots, assist, betray, nuked, traitor, afk, hated, veryWeak, rich, juicy, victim, crown, weakest, island, donate];
       case Difficulty.Impossible:
         // prettier-ignore
-        return [bots, buffSite, veryWeak, betray, assist, victim, crown, traitor, rich, juicy, afk, nuked, hated, weakest, island, donate];
+        return [buffSite, bots, veryWeak, betray, assist, victim, crown, traitor, rich, juicy, afk, nuked, hated, weakest, island, donate];
       default:
         assertNever(difficulty);
     }
   }
 
   /**
-   * TeamStats.Pro Buffs (Zilka 12-21 "make nations more intelligent"): the
-   * weakest bordering enemy that keeps us from an active buff site we do not
-   * hold, because it owns the site's tile or land in its zone (contested),
-   * if it is weaker than us.
+   * TeamStats.Pro Buffs (Zilka 12-21/22 "make nations more intelligent"): the
+   * weakest enemy that keeps us from an active buff site we do not hold:
+   * a bordering one with land in the site's zone (contested), or whoever owns
+   * the site's tile itself, also across the water (sendAttack takes a boat).
+   * Only enemies weaker than us; a site of THE STATE is worth more risk.
    */
   private findBuffSiteTarget(borderingEnemies: Player[]): Player | null {
     const sites = this.player.zilkaSites();
-    if (sites === null || borderingEnemies.length === 0) return null;
+    if (sites === null) return null;
     const me = this.player.smallID();
     const enemies = new Set(borderingEnemies);
+    const ours = this.player.troops();
     let best: Player | null = null;
+    const consider = (owner: Player, worth: number) => {
+      if (owner === this.player || this.player.isFriendly(owner)) return;
+      if (owner.troops() * worth >= ours) return;
+      if (best === null || owner.troops() < best.troops()) best = owner;
+    };
     for (const site of sites) {
       if (!site.active || site.holder === me) continue;
+      const worth = site.kind === "state" ? NATION_STATE_RISK : 1;
+      const owner = this.game.owner(site.tile);
+      if (owner.isPlayer()) consider(owner, worth);
       const r = site.radius;
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
@@ -657,10 +670,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
           const x = site.x + dx;
           const y = site.y + dy;
           if (!this.game.isValidCoord(x, y)) continue;
-          const owner = this.game.owner(this.game.ref(x, y));
-          if (!owner.isPlayer() || !enemies.has(owner)) continue;
-          if (owner.troops() >= this.player.troops()) continue;
-          if (best === null || owner.troops() < best.troops()) best = owner;
+          const o = this.game.owner(this.game.ref(x, y));
+          if (o.isPlayer() && enemies.has(o)) consider(o, worth);
         }
       }
     }

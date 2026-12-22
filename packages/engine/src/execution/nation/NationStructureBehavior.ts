@@ -1057,7 +1057,8 @@ export class NationStructureBehavior implements NukeFund {
   /**
    * With the ultimate unlocked, more of what the commander gets extra troops
    * or gold from: silos (Scientist), radars (Saboteur), defense posts (Tank),
-   * a level 3 warship for its SAM (Pirate). No saving up for these.
+   * city levels (Warlord), ports and factories (Banker), a level 3 warship for
+   * its SAM (Pirate). No saving up for these.
    */
   private buildCommanderExtra(c: Commander, cityCount: number): boolean {
     if (this.spendableGold() < this.cost(UnitType.City)) return false;
@@ -1065,7 +1066,22 @@ export class NationStructureBehavior implements NukeFund {
       case Commander.Scientist:
         return this.buildMore(UnitType.MissileSilo, Math.ceil(cityCount / 2));
       case Commander.Saboteur:
-        return this.buildMore(UnitType.Radar, Math.ceil(cityCount / 3));
+        // each radar holds 35k troops
+        return this.buildMore(UnitType.Radar, Math.ceil(cityCount / 2));
+      case Commander.Warlord: {
+        // each city level holds 35k troops instead of 25k: grow the cities
+        const city = this.player
+          .units(UnitType.City)
+          .filter((u) => this.player.canUpgradeUnit(u))
+          .sort((a, b) => a.level() - b.level() || a.id() - b.id())[0];
+        return city !== undefined && this.upgradeStructure(city, 1);
+      }
+      case Commander.Banker:
+        // half price: more ports (or factories inland) for more trade
+        return (
+          this.buildMore(UnitType.Port, cityCount) ||
+          this.buildMore(UnitType.Factory, Math.ceil(cityCount / 2))
+        );
       case Commander.Tank:
         return (
           this.player.units(UnitType.DefensePost).length <

@@ -100,11 +100,11 @@ describe("nations with a commander", () => {
     expect(added().some((e) => e instanceof UpgradeStructureExecution)).toBe(
       true,
     );
-    // the goal reached: nothing more for the commander (it has its extras)
+    // the goal reached: then its extras (the Warlord grows its cities)
     const goal = commanderGoal(c, false)!;
     const best = nation.units(type)[0];
     while (best.level() < goal.level) best.increaseLevel();
-    expect(step()).toBe("none");
+    expect(step()).toBe(c === Commander.Warlord ? "built" : "none");
   });
 
   test("saves up for the commander's structure from the third city on", () => {
@@ -255,6 +255,8 @@ describe("nations with a commander", () => {
     west.setTroops(200_000); // stronger than us: left alone
     east.setTroops(50_000);
     expect(find()).toBe(east);
+    // the site's own tile counts even without a land border (by boat)
+    expect(behavior["findBuffSiteTarget"]([])).toBe(east);
     east.setTroops(300_000);
     expect(find()).toBeNull();
     west.setTroops(10_000);
