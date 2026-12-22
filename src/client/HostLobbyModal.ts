@@ -1,4 +1,3 @@
-import { GameConfig, MAX_NATIONS, MAX_TRIBES } from "@openfront/engine-api/Schemas";
 import { HumansVsNations } from "@openfront/engine-api/game/GameTypes";
 import {
   CustomGameMap,
@@ -9,6 +8,11 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import {
+  GameConfig,
+  MAX_NATIONS,
+  MAX_TRIBES,
+} from "@openfront/engine-api/Schemas";
+import {
   ClientID,
   GameConfigPatch,
   isValidGameID,
@@ -16,6 +20,12 @@ import {
   TeamCountConfig,
 } from "@openfront/engine-api/Schemas";
 import { DoomsdayClockSpeed } from "@openfront/engine-lib/game/DoomsdayClock";
+import {
+  IMPROVED_TEAMS,
+  IMPROVED_TEAMS_MAPS,
+  isImprovedTeamsMap,
+} from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { GameEnv } from "@openfront/shared/configuration/Env";
 import { EventBus } from "@openfront/shared/EventBus";
 import {
@@ -34,12 +44,6 @@ import {
   showToast,
   translateText,
 } from "../client/Utils";
-import {
-  IMPROVED_TEAMS,
-  IMPROVED_TEAMS_MAPS,
-  isImprovedTeamsMap,
-} from "@openfront/engine-lib/game/ImprovedTeamsRules";
-import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { createLobby, getUserMe, queueLobby, setLobbyListed } from "./Api";
 import "./components/baseComponents/Modal";
 import { BaseModal } from "./components/BaseModal";
@@ -52,18 +56,18 @@ import "./components/InsufficientCurrencyDialog";
 // The type import below is erased at runtime; keep this to register the dialog.
 // oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
 import "./components/ListLobbyDialog";
-import { ListLobbyOptions } from "./components/ListLobbyDialog";
+import { ZILKA_DIFFICULTY, ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
 import "./components/LobbyPlayerView";
 import "./components/LobbyPresetControls";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
 import "./components/TspLobbyProfile";
-import { ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
+import { ListLobbyOptions } from "./components/ListLobbyDialog";
 import "./components/ZilkaStartPoints";
-import { buffsDescription } from "./ZilkaInfo";
 import { modalHeader } from "./components/ui/ModalHeader";
 import { fetchCosmetics, InsufficientCurrency } from "./Cosmetics";
 import { gamePortal } from "./GamePortal";
+import { HIDDEN_MODES } from "./HiddenModes";
 import { whenModalLoaded } from "./LazyModals";
 import {
   SendSetLobbyMapEvent,
@@ -76,17 +80,15 @@ import {
   LobbyPresetConfig,
   saveLobbyPreset,
 } from "./LobbyPresets";
-import { HIDDEN_MODES } from "./HiddenModes";
 import { JoinLobbyEvent } from "./Main";
 import { type BrowserPick, browserPickFrom } from "./scenario/BrowserPick";
-import "./scenario/CustomMapList";
 import type { CustomMapPick } from "./scenario/CustomMapList";
+import "./scenario/CustomMapList";
 import {
   type LobbyScenarioRef,
   rememberLobbyMap,
   rememberLobbyScenario,
 } from "./scenario/LobbyScenario";
-import "./scenario/LobbyScenarioCard";
 import {
   type CustomMapEntry,
   type DownloadedScenario,
@@ -95,8 +97,9 @@ import {
   scenarioPickerAllowed,
   scenarioPlayErrorKey,
 } from "./scenario/ScenarioPicker";
-import "./scenario/ScenarioPickerPanel";
+import "./scenario/LobbyScenarioCard";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
+import "./scenario/ScenarioPickerPanel";
 import { UserSettings } from "./UserSettings";
 import {
   getBotsForCompactMap,
@@ -112,6 +115,7 @@ import {
 } from "./utilities/GameConfigHelpers";
 import { notableLobbySettings } from "./utilities/LobbySettingsSummary";
 import { getMapName } from "./Utils";
+import { buffsDescription } from "./ZilkaInfo";
 
 // How long a picked scenario shows before lobby info has it. Lobby info
 // comes back within a second or so; past this the server refused it.
@@ -717,17 +721,18 @@ export class HostLobbyModal extends BaseModal {
     if (!this.lobbyId) return nothing;
     return html`<button
       type="button"
-      style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 12px;border-radius:12px;border:1px solid ${this
-        .tspPublic
-        ? "rgba(87,230,255,.45)"
-        : "rgba(255,255,255,.1)"};background:${this.tspPublic
-        ? "rgba(87,230,255,.08)"
-        : "rgba(255,255,255,.03)"};color:#edf2f7;cursor:pointer;text-align:left;flex:none"
+      style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 12px;border-radius:12px;border:1px solid ${
+        this.tspPublic ? "rgba(87,230,255,.45)" : "rgba(255,255,255,.1)"
+      };background:${
+        this.tspPublic ? "rgba(87,230,255,.08)" : "rgba(255,255,255,.03)"
+      };color:#edf2f7;cursor:pointer;text-align:left;flex:none"
       ?disabled=${this.tspPublicBusy}
       @click=${() => void this.tspSetPublic(!this.tspPublic)}
-      title=${this.tspPublic
-        ? "Listed on the home page, anyone can join. Click to make it private."
-        : "Only people with the invite link can join. Click to list it on the home page."}
+      title=${
+        this.tspPublic
+          ? "Listed on the home page, anyone can join. Click to make it private."
+          : "Only people with the invite link can join. Click to list it on the home page."
+      }
     >
       <span
         style="font:800 11px Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase"
@@ -823,18 +828,20 @@ export class HostLobbyModal extends BaseModal {
               >`
             : nothing,
         )}
-        ${HIDDEN_MODES.selectSilo // hidden, see HiddenModes.ts
-          ? nothing
-          : card(
-              this.selectSilo,
-              "🚀",
-              "Select Silo mode",
-              "Number your missile silos 1-9 (click a silo, pick a number). With a nuke selected, the mouse wheel switches the launch silo in number order, so you can fire from a farther silo and fly around SAMs. Without picking one, the nearest ready silo fires as usual.",
-              () => {
-                this.selectSilo = !this.selectSilo;
-                this.putGameConfig();
-              },
-            )}
+        ${
+          HIDDEN_MODES.selectSilo // hidden, see HiddenModes.ts
+            ? nothing
+            : card(
+                this.selectSilo,
+                "🚀",
+                "Select Silo mode",
+                "Number your missile silos 1-9 (click a silo, pick a number). With a nuke selected, the mouse wheel switches the launch silo in number order, so you can fire from a farther silo and fly around SAMs. Without picking one, the nearest ready silo fires as usual.",
+                () => {
+                  this.selectSilo = !this.selectSilo;
+                  this.putGameConfig();
+                },
+              )
+        }
         ${card(
           this.homeEconomy,
           "🏝",
@@ -910,6 +917,7 @@ export class HostLobbyModal extends BaseModal {
               min: ZILKA.ultimateCooldownSec / 60,
             }),
             () => {
+              this.zilkaDifficulty(!this.commanders);
               this.commanders = !this.commanders;
               this.putGameConfig();
             },
@@ -921,6 +929,7 @@ export class HostLobbyModal extends BaseModal {
             "Buffs",
             buffsDescription(),
             () => {
+              this.zilkaDifficulty(!this.buffSites);
               this.buffSites = !this.buffSites;
               this.putGameConfig();
             },
@@ -995,56 +1004,60 @@ export class HostLobbyModal extends BaseModal {
               this.putGameConfig();
             },
           )}
-          ${HIDDEN_MODES.timeWarp // hidden, see HiddenModes.ts
-            ? nothing
-            : card(
-                this.timeWarp,
-                "⏳",
-                "4D Time Warp",
-                "Time is the fourth dimension. Look back up to 15 s to see how the map changed, and a forecast shows where boats land and how far attacks get in the next 10 s. Twice per game a Time Echo gives back the land you lost in the last 10 s and freezes attacks on you for 5 s (costs 30% of your gold, at least 100K).",
-                () => {
-                  this.timeWarp = !this.timeWarp;
-                  this.putGameConfig();
-                },
-              )}
-          ${HIDDEN_MODES.kingOfTheHill2 // hidden, see HiddenModes.ts
-            ? nothing
-            : card(
-                this.kingOfTheHill2,
-                "🏰",
-                "King of the Hill 2",
-                "A throne stands on the land nearest the map center (the middle island on Surrounded-like maps). Own a tile in the throne zone and station troops there: the side with the biggest garrison reigns. The reign clock only runs while the garrison is a big part of your whole army and you pay gold every second, and the longer you reign the more gold and troops each second costs. A bigger garrison takes the throne over. First to reach the reign time wins (teams share garrison and reign). Land size does not win.",
-                () => {
-                  this.kingOfTheHill2 = !this.kingOfTheHill2;
-                  if (this.kingOfTheHill2) this.kingOfTheHill = false;
-                  this.putGameConfig();
-                },
-                this.kingOfTheHill2
-                  ? html`<label class="ts-mode-field"
-                        >Reign to win
-                        <input
-                          type="number"
-                          min="1"
-                          max="60"
-                          .value=${String(this.kingOfTheHill2Minutes)}
-                          @input=${this.handleKoth2MinutesInput}
-                          @keydown=${this.handleOvertimeMinutesKeyDown}
-                        />
-                        min</label
-                      ><label class="ts-mode-field"
-                        >Garrison at least
-                        <input
-                          type="number"
-                          min="5"
-                          max="90"
-                          .value=${String(this.kingOfTheHill2ArmyShare)}
-                          @input=${this.handleKoth2ShareInput}
-                          @keydown=${this.handleOvertimeMinutesKeyDown}
-                        />
-                        % of army</label
-                      >`
-                  : nothing,
-              )}
+          ${
+            HIDDEN_MODES.timeWarp // hidden, see HiddenModes.ts
+              ? nothing
+              : card(
+                  this.timeWarp,
+                  "⏳",
+                  "4D Time Warp",
+                  "Time is the fourth dimension. Look back up to 15 s to see how the map changed, and a forecast shows where boats land and how far attacks get in the next 10 s. Twice per game a Time Echo gives back the land you lost in the last 10 s and freezes attacks on you for 5 s (costs 30% of your gold, at least 100K).",
+                  () => {
+                    this.timeWarp = !this.timeWarp;
+                    this.putGameConfig();
+                  },
+                )
+          }
+          ${
+            HIDDEN_MODES.kingOfTheHill2 // hidden, see HiddenModes.ts
+              ? nothing
+              : card(
+                  this.kingOfTheHill2,
+                  "🏰",
+                  "King of the Hill 2",
+                  "A throne stands on the land nearest the map center (the middle island on Surrounded-like maps). Own a tile in the throne zone and station troops there: the side with the biggest garrison reigns. The reign clock only runs while the garrison is a big part of your whole army and you pay gold every second, and the longer you reign the more gold and troops each second costs. A bigger garrison takes the throne over. First to reach the reign time wins (teams share garrison and reign). Land size does not win.",
+                  () => {
+                    this.kingOfTheHill2 = !this.kingOfTheHill2;
+                    if (this.kingOfTheHill2) this.kingOfTheHill = false;
+                    this.putGameConfig();
+                  },
+                  this.kingOfTheHill2
+                    ? html`<label class="ts-mode-field"
+                          >Reign to win
+                          <input
+                            type="number"
+                            min="1"
+                            max="60"
+                            .value=${String(this.kingOfTheHill2Minutes)}
+                            @input=${this.handleKoth2MinutesInput}
+                            @keydown=${this.handleOvertimeMinutesKeyDown}
+                          />
+                          min</label
+                        ><label class="ts-mode-field"
+                          >Garrison at least
+                          <input
+                            type="number"
+                            min="5"
+                            max="90"
+                            .value=${String(this.kingOfTheHill2ArmyShare)}
+                            @input=${this.handleKoth2ShareInput}
+                            @keydown=${this.handleOvertimeMinutesKeyDown}
+                          />
+                          % of army</label
+                        >`
+                    : nothing,
+                )
+          }
         </div>
       </div>
       <div class="ts-mode-notes">
@@ -1150,9 +1163,11 @@ export class HostLobbyModal extends BaseModal {
     const shown = link.replace(/^https?:\/\//, "");
     return html`
       <div class="ts-side-map" @click=${() => (this.tab = "map")}>
-        ${thumb
-          ? html`<img src=${thumb} alt="" />`
-          : html`<div class="ts-side-map-q">?</div>`}
+        ${
+          thumb
+            ? html`<img src=${thumb} alt="" />`
+            : html`<div class="ts-side-map-q">?</div>`
+        }
         <div class="ts-side-map-name">${mapName}</div>
       </div>
       <div class="ts-side-facts">
@@ -1176,27 +1191,32 @@ export class HostLobbyModal extends BaseModal {
       </div>
       <div class="ts-side-opts">
         <div class="ts-side-label">Enabled</div>
-        ${settings.length === 0
-          ? html`<div class="ts-side-none">Standard rules</div>`
-          : settings.map(
-              (s) =>
-                html`<span class="ts-opt"
-                  >${s.label}${s.value &&
-                  s.value !== translateText("common.enabled")
-                    ? html` <b>${s.value}</b>`
-                    : nothing}</span
-                >`,
-            )}
+        ${
+          settings.length === 0
+            ? html`<div class="ts-side-none">Standard rules</div>`
+            : settings.map(
+                (s) =>
+                  html`<span class="ts-opt"
+                    >${s.label}${
+                      s.value && s.value !== translateText("common.enabled")
+                        ? html` <b>${s.value}</b>`
+                        : nothing
+                    }</span
+                  >`,
+              )
+        }
       </div>
-      ${this.createError !== null && !this.lobbyId
-        ? html`<div class="ts-create-error" role="alert">
-            <b>Lobby not created</b>
-            <span>${this.createError}</span>
-            <button type="button" @click=${() => location.assign("/")}>
-              Try again
-            </button>
-          </div>`
-        : nothing}
+      ${
+        this.createError !== null && !this.lobbyId
+          ? html`<div class="ts-create-error" role="alert">
+              <b>Lobby not created</b>
+              <span>${this.createError}</span>
+              <button type="button" @click=${() => location.assign("/")}>
+                Try again
+              </button>
+            </div>`
+          : nothing
+      }
       ${this.renderTspPublicToggle()}
       <button
         type="button"
@@ -1218,11 +1238,13 @@ export class HostLobbyModal extends BaseModal {
       >
         <span>${this.lobbyId ? "Copy invite link" : "Creating lobby…"}</span
         ><small
-          >${!this.lobbyId
-            ? ""
-            : hidden
-              ? shown.replace(this.lobbyId, "••••••••")
-              : shown}</small
+          >${
+            !this.lobbyId
+              ? ""
+              : hidden
+                ? shown.replace(this.lobbyId, "••••••••")
+                : shown
+          }</small
         >
       </button>
     `;
@@ -1454,28 +1476,34 @@ export class HostLobbyModal extends BaseModal {
           <div
             class="ts-lobby-content flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6"
           >
-            ${this.publiclyListed
-              ? html`<div
-                  class="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300"
-                >
-                  ${translateText("host_modal.settings_locked_listed")}
-                </div>`
-              : nothing}
+            ${
+              this.publiclyListed
+                ? html`<div
+                    class="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300"
+                  >
+                    ${translateText("host_modal.settings_locked_listed")}
+                  </div>`
+                : nothing
+            }
             <!-- Players joined a listed lobby for its advertised settings, so
                they are frozen (the server rejects changes too). -->
             ${this.tab === "gamemodes" ? this.renderGamemodes() : nothing}
-            ${this.tab === "profile"
-              ? html`<tsp-lobby-profile
-                  .clients=${this.clients}
-                  .myClientID=${this.lobbyCreatorClientID}
-                ></tsp-lobby-profile>`
-              : nothing}
-            <game-config-settings
-              class="${this.tab === "players" ||
-              this.tab === "gamemodes" ||
+            ${
               this.tab === "profile"
-                ? "hidden"
-                : "block"} ${this.publiclyListed ? "opacity-60" : ""}"
+                ? html`<tsp-lobby-profile
+                    .clients=${this.clients}
+                    .myClientID=${this.lobbyCreatorClientID}
+                  ></tsp-lobby-profile>`
+                : nothing
+            }
+            <game-config-settings
+              class="${
+                this.tab === "players" ||
+                this.tab === "gamemodes" ||
+                this.tab === "profile"
+                  ? "hidden"
+                  : "block"
+              } ${this.publiclyListed ? "opacity-60" : ""}"
               ?inert=${this.publiclyListed}
               .sectionGapClass=${"space-y-10"}
               .settings=${{
@@ -1492,6 +1520,10 @@ export class HostLobbyModal extends BaseModal {
                 difficulty: {
                   selected: this.selectedDifficulty,
                   disabled: this.nations === 0,
+                  recommended:
+                    this.commanders || this.buffSites
+                      ? ZILKA_DIFFICULTY
+                      : undefined,
                 },
                 gameMode: {
                   selected: this.gameMode,
@@ -1597,8 +1629,9 @@ export class HostLobbyModal extends BaseModal {
               @map-selected=${this.handleConfigMapSelected}
               @random-map-selected=${this.handleConfigRandomMapSelected}
               @difficulty-selected=${this.handleConfigDifficultySelected}
-              @doomsday-clock-speed-selected=${this
-                .handleConfigDoomsdayClockSpeedSelected}
+              @doomsday-clock-speed-selected=${
+                this.handleConfigDoomsdayClockSpeedSelected
+              }
               @game-mode-selected=${this.handleConfigGameModeSelected}
               @team-count-selected=${this.handleConfigTeamCountSelected}
               @bots-changed=${this.handleBotsChange}
@@ -1610,36 +1643,45 @@ export class HostLobbyModal extends BaseModal {
                 this.putGameConfig();
               }}
               @option-toggle-changed=${this.handleConfigOptionToggleChanged}
-              @host-cheat-toggle-changed=${this
-                .handleConfigHostCheatToggleChanged}
+              @host-cheat-toggle-changed=${
+                this.handleConfigHostCheatToggleChanged
+              }
               @unit-toggle-changed=${this.handleConfigUnitToggleChanged}
-              .section=${this.tab === "players" ||
-              this.tab === "gamemodes" ||
-              this.tab === "profile"
-                ? "map"
-                : this.tab}
+              .section=${
+                this.tab === "players" ||
+                this.tab === "gamemodes" ||
+                this.tab === "profile"
+                  ? "map"
+                  : this.tab
+              }
             ></game-config-settings>
 
-            ${(this.commanders || this.buffSites) && this.tab === "players" && !this.useRandomMap
-              ? html`<zilka-start-points
-                  class="mb-4 block"
-                  .gameMap=${this.selectedMap}
-                  .mapSize=${this.compactMap
-                    ? GameMapSize.Compact
-                    : GameMapSize.Normal}
-                  .picks=${this.zilkaSpawnSlots}
-                  .commanders=${this.zilkaCommanders}
-                  .withCommanders=${this.commanders}
-                  .clients=${this.clients}
-                  .myClientID=${this.currentClientID}
-                  .lobbyCreatorClientID=${this.lobbyCreatorClientID}
-                  .teams=${this.gameMode === GameMode.Team}
-                  .numTeams=${this.gameMode === GameMode.Team &&
-                  typeof this.teamCount === "number"
-                    ? this.teamCount
-                    : null}
-                ></zilka-start-points>`
-              : nothing}
+            ${
+              (this.commanders || this.buffSites) &&
+              this.tab === "players" &&
+              !this.useRandomMap
+                ? html`<zilka-start-points
+                    class="mb-4 block"
+                    .gameMap=${this.selectedMap}
+                    .mapSize=${
+                      this.compactMap ? GameMapSize.Compact : GameMapSize.Normal
+                    }
+                    .picks=${this.zilkaSpawnSlots}
+                    .commanders=${this.zilkaCommanders}
+                    .withCommanders=${this.commanders}
+                    .clients=${this.clients}
+                    .myClientID=${this.currentClientID}
+                    .lobbyCreatorClientID=${this.lobbyCreatorClientID}
+                    .teams=${this.gameMode === GameMode.Team}
+                    .numTeams=${
+                      this.gameMode === GameMode.Team &&
+                      typeof this.teamCount === "number"
+                        ? this.teamCount
+                        : null
+                    }
+                  ></zilka-start-points>`
+                : nothing
+            }
             <lobby-player-view
               class=${this.tab === "players" ? "block" : "hidden"}
               .gameMode=${this.gameMode}
@@ -1648,12 +1690,16 @@ export class HostLobbyModal extends BaseModal {
               .currentClientID=${this.lobbyCreatorClientID}
               .teamCount=${this.teamCount}
               .nationCount=${this.nations}
-              .onKickPlayer=${this.publiclyListed
-                ? undefined
-                : (clientID: string) => this.kickPlayer(clientID)}
-              .onToggleNameReveal=${this.publiclyListed
-                ? undefined
-                : (clientID: string) => this.toggleNameReveal(clientID)}
+              .onKickPlayer=${
+                this.publiclyListed
+                  ? undefined
+                  : (clientID: string) => this.kickPlayer(clientID)
+              }
+              .onToggleNameReveal=${
+                this.publiclyListed
+                  ? undefined
+                  : (clientID: string) => this.toggleNameReveal(clientID)
+              }
               .nameReveals=${this.nameReveals}
               .anonymizeNames=${this.anonymizeNames}
               .onMovePlayer=${(clientID: string, team: number) => {
@@ -1685,8 +1731,10 @@ export class HostLobbyModal extends BaseModal {
                 size="lg"
                 .title=${statusLabel}
                 .uppercase=${secondsRemaining === null}
-                ?disable=${this.queued ||
-                (this.lobbyStartAt === null && this.clients.length < 1)}
+                ?disable=${
+                  this.queued ||
+                  (this.lobbyStartAt === null && this.clients.length < 1)
+                }
                 @click=${this.toggleGameStartTimer}
               ></o-button>
             </div>
@@ -2297,6 +2345,13 @@ export class HostLobbyModal extends BaseModal {
     const customEvent = e as CustomEvent<{ map: GameMapType }>;
     void this.handleMapSelection(customEvent.detail.map);
   };
+
+  /** Commanders or Buffs turned on: the nations' advised difficulty, Hard. */
+  private zilkaDifficulty(on: boolean) {
+    if (on && !this.commanders && !this.buffSites) {
+      this.selectedDifficulty = ZILKA_DIFFICULTY;
+    }
+  }
 
   private async handleDifficultySelection(value: Difficulty) {
     this.selectedDifficulty = value;

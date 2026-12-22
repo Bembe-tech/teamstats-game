@@ -1,5 +1,3 @@
-import { MAX_NATIONS, MAX_TRIBES } from "@openfront/engine-api/Schemas";
-import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import {
   CustomGameMap,
   Difficulty,
@@ -11,8 +9,17 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import type { SnapshotHeader } from "@openfront/engine-api/game/SnapshotHeader";
+import { tspMapValue } from "@openfront/engine-api/game/TspMaps";
+import { MAX_NATIONS, MAX_TRIBES } from "@openfront/engine-api/Schemas";
 import { MAX_BOTS, TeamCountConfig } from "@openfront/engine-api/Schemas";
 import { DoomsdayClockSpeed } from "@openfront/engine-lib/game/DoomsdayClock";
+import {
+  IMPROVED_TEAMS,
+  IMPROVED_TEAMS_MAPS,
+  isImprovedTeamsMap,
+} from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
+import { ZILKA_DIFFICULTY } from "@openfront/engine-lib/game/ZilkaMode";
 import { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import {
@@ -23,12 +30,6 @@ import { PlayerCosmetics } from "@openfront/shared/WireSchemas";
 import { html, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { showToast, translateText } from "../client/Utils";
-import {
-  IMPROVED_TEAMS,
-  IMPROVED_TEAMS_MAPS,
-  isImprovedTeamsMap,
-} from "@openfront/engine-lib/game/ImprovedTeamsRules";
-import { tspMapValue } from "@openfront/engine-api/game/TspMaps";
 import { responseHasLinkedIdentity } from "./AccountIdentity";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
@@ -717,6 +718,10 @@ export class SinglePlayerModal extends BaseModal {
               difficulty: {
                 selected: this.selectedDifficulty,
                 disabled: this.nations === 0,
+                recommended:
+                  this.commanders || this.buffSites
+                    ? ZILKA_DIFFICULTY
+                    : undefined,
               },
               gameMode: {
                 selected: this.gameMode,
@@ -1360,6 +1365,13 @@ export class SinglePlayerModal extends BaseModal {
     }
   }
 
+  /** Commanders or Buffs turned on: the nations' advised difficulty, Hard. */
+  private zilkaDifficulty(on: boolean) {
+    if (on && !this.commanders && !this.buffSites) {
+      this.selectedDifficulty = ZILKA_DIFFICULTY;
+    }
+  }
+
   private handleConfigMapSelected = (e: Event) => {
     const customEvent = e as CustomEvent<{ map: GameMapType }>;
     this.handleMapSelection(customEvent.detail.map);
@@ -1458,9 +1470,11 @@ export class SinglePlayerModal extends BaseModal {
         if (checked) void this.switchToTestLimitMap();
         break;
       case "game_settings.commanders_mode":
+        this.zilkaDifficulty(checked);
         this.commanders = checked;
         break;
       case "game_settings.buffs_mode":
+        this.zilkaDifficulty(checked);
         this.buffSites = checked;
         break;
       case "game_settings.strong_nations":

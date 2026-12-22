@@ -59,6 +59,31 @@ describe("Tribes and Nations note", () => {
   });
 });
 
+describe("recommended difficulty (Commanders & Buffs: Hard)", () => {
+  it("marks only the recommended card", async () => {
+    const badges = async (recommended?: Difficulty) => {
+      const el = document.createElement(
+        "game-config-settings",
+      ) as GameConfigSettings;
+      el.settings = {
+        ...settings,
+        difficulty: { ...settings.difficulty, recommended },
+      };
+      document.body.appendChild(el);
+      await el.updateComplete;
+      const out = [...el.querySelectorAll("[data-recommended]")].map(
+        (b) => b.closest("button")?.textContent ?? "",
+      );
+      el.remove();
+      return out;
+    };
+    expect(await badges()).toEqual([]);
+    const marked = await badges(Difficulty.Hard);
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContain("difficulty.hard");
+  });
+});
+
 // TeamStats.Pro: our settings layout has no collapsed "advanced" part.
 describe.skip("GameConfigSettings advanced settings", () => {
   let el: GameConfigSettings;

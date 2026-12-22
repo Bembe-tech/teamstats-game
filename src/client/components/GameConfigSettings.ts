@@ -1,4 +1,3 @@
-import { BOT_COUNT_WARNING, MAX_NATIONS, MAX_TRIBES } from "@openfront/engine-api/Schemas";
 import {
   Difficulty,
   Duos,
@@ -10,11 +9,20 @@ import {
   Trios,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import {
+  BOT_COUNT_WARNING,
+  MAX_NATIONS,
+  MAX_TRIBES,
+} from "@openfront/engine-api/Schemas";
 import { MAX_BOTS, TeamCountConfig } from "@openfront/engine-api/Schemas";
 import {
   DOOMSDAY_CLOCK_SPEEDS,
   DoomsdayClockSpeed,
 } from "@openfront/engine-lib/game/DoomsdayClock";
+import {
+  IMPROVED_TEAMS,
+  IMPROVED_TEAMS_MAPS,
+} from "@openfront/engine-lib/game/ImprovedTeamsRules";
 import {
   LitElement,
   SVGTemplateResult,
@@ -24,10 +32,6 @@ import {
   svg,
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import {
-  IMPROVED_TEAMS,
-  IMPROVED_TEAMS_MAPS,
-} from "@openfront/engine-lib/game/ImprovedTeamsRules";
 import { translateText } from "../Utils";
 import "./Difficulties";
 import "./DifficultyInfo";
@@ -216,6 +220,8 @@ export interface GameConfigSettingsData {
   difficulty: {
     selected: Difficulty;
     disabled: boolean;
+    /** A mode's advice (Commanders & Buffs: Hard), marked on its card. */
+    recommended?: Difficulty;
   };
   gameMode: {
     selected: GameMode;
@@ -527,10 +533,9 @@ export class GameConfigSettings extends LitElement {
     return html`
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div
-          class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${bots >
-          0
-            ? ACTIVE_CARD
-            : INACTIVE_CARD}"
+          class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${
+            bots > 0 ? ACTIVE_CARD : INACTIVE_CARD
+          }"
         >
           <fluent-slider
             min="0"
@@ -542,45 +547,48 @@ export class GameConfigSettings extends LitElement {
             @value-changed=${this.handleBotsChanged}
           ></fluent-slider>
         </div>
-        ${showNations
-          ? html`<div
-              class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${nations!
-                .value > 0
-                ? ACTIVE_CARD
-                : INACTIVE_CARD}"
-            >
-              <fluent-slider
-                min="0"
-                max=${MAX_NATIONS}
-                step="1"
-                .value=${nations!.value}
-                .defaultValue=${nations!.defaultValue}
-                defaultLabelKey="common.map_default"
-                labelKey=${nations!.labelKey}
-                disabledKey=${nations!.disabledKey}
-                @value-changed=${this.handleNationsChanged}
-              ></fluent-slider>
-            </div>`
-          : nothing}
+        ${
+          showNations
+            ? html`<div
+                class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${
+                  nations!.value > 0 ? ACTIVE_CARD : INACTIVE_CARD
+                }"
+              >
+                <fluent-slider
+                  min="0"
+                  max=${MAX_NATIONS}
+                  step="1"
+                  .value=${nations!.value}
+                  .defaultValue=${nations!.defaultValue}
+                  defaultLabelKey="common.map_default"
+                  labelKey=${nations!.labelKey}
+                  disabledKey=${nations!.disabledKey}
+                  @value-changed=${this.handleNationsChanged}
+                ></fluent-slider>
+              </div>`
+            : nothing
+        }
         ${it ? this.renderImprovedTeamsNations(it) : nothing}
       </div>
-      ${settings.testLimit
-        ? html`<div
-            class="ts-bot-nudge mt-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-sm font-medium text-cyan-200"
-          >
-            🚀 ${translateText("host_modal.test_limit_nudge")}
-          </div>`
-        : unstable
+      ${
+        settings.testLimit
           ? html`<div
-            class="ts-bot-warning mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300"
-            role="status"
-          >
-            ⚠
-            ${translateText("host_modal.bots_unstable_warning", {
-              num: BOT_COUNT_WARNING,
-            })}
-          </div>`
-        : nothing}
+              class="ts-bot-nudge mt-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-sm font-medium text-cyan-200"
+            >
+              🚀 ${translateText("host_modal.test_limit_nudge")}
+            </div>`
+          : unstable
+            ? html`<div
+                class="ts-bot-warning mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300"
+                role="status"
+              >
+                ⚠
+                ${translateText("host_modal.bots_unstable_warning", {
+                  num: BOT_COUNT_WARNING,
+                })}
+              </div>`
+            : nothing
+      }
     `;
   }
 
@@ -589,10 +597,9 @@ export class GameConfigSettings extends LitElement {
     it: NonNullable<GameConfigSettingsData["improvedTeams"]>,
   ): TemplateResult {
     return html`<div
-        class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${it.botsPerTeam >
-        0
-          ? ACTIVE_CARD
-          : INACTIVE_CARD}"
+        class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${
+          it.botsPerTeam > 0 ? ACTIVE_CARD : INACTIVE_CARD
+        }"
       >
         <fluent-slider
           min="0"
@@ -610,11 +617,13 @@ export class GameConfigSettings extends LitElement {
       >
         <span class="${CARD_LABEL_CLASS} text-white">
           🏴‍☠️
-          ${it.pirates > 0
-            ? translateText("host_modal.improved_teams_pirates", {
-                num: it.pirates,
-              })
-            : translateText("host_modal.improved_teams_pirates_title")}
+          ${
+            it.pirates > 0
+              ? translateText("host_modal.improved_teams_pirates", {
+                  num: it.pirates,
+                })
+              : translateText("host_modal.improved_teams_pirates_title")
+          }
         </span>
         <span class="text-xs text-white/60">
           ${translateText("host_modal.improved_teams_pirates_hint")}
@@ -650,218 +659,258 @@ export class GameConfigSettings extends LitElement {
     const settings = this.settings;
     const it = settings.improvedTeams;
     // A mode with its own maps: only those are shown
-    const lockedMaps = it ? IMPROVED_TEAMS_MAPS : (settings.map.onlyMaps ?? null);
+    const lockedMaps = it
+      ? IMPROVED_TEAMS_MAPS
+      : (settings.map.onlyMaps ?? null);
 
     return html`
       <div
         class="${this.sectionGapClass} ${this.locked ? "opacity-60" : ""}"
         ?inert=${this.locked}
       >
-        ${!this.shows("map")
-          ? nothing
-          : renderSection(
-              MAP_ICON,
-              "text-aquarius",
-              "bg-malibu-blue/20",
-              "map.map",
-              html`<map-picker
-                .selectedMap=${settings.map.selected}
-                .useRandomMap=${settings.map.useRandom}
-                .randomMapDivider=${settings.map.randomMapDivider ?? false}
-                .showMedals=${settings.map.showMedals ?? false}
-                .mapWins=${settings.map.mapWins ?? new Map()}
-                .onSelectMap=${this.handleSelectMap}
-                .onSelectRandom=${this.handleSelectRandom}
-                .customTab=${lockedMaps ? undefined : settings.map.customTab}
-                .searchQuery=${lockedMaps ? "" : this.mapSearchQuery}
-                .onlyMaps=${lockedMaps}
-                .onlyMapsTitle=${it
-                  ? translateText("host_modal.improved_teams_maps")
-                  : (settings.map.onlyMapsTitle ?? "")}
-                .onlyMapsHint=${it
-                  ? translateText("host_modal.improved_teams_maps_hint")
-                  : (settings.map.onlyMapsHint ?? "")}
-              ></map-picker>`,
-              undefined,
-              lockedMaps ? undefined : this.renderMapSearchInput(),
-            )}
-        ${!this.shows("mode")
-          ? nothing
-          : renderSection(
-              OPTIONS_ICON,
-              "text-orange-400",
-              "bg-orange-500/20",
-              "host_modal.tribes_and_nations",
-              this.renderTribesAndNations(settings),
-            )}
+        ${
+          !this.shows("map")
+            ? nothing
+            : renderSection(
+                MAP_ICON,
+                "text-aquarius",
+                "bg-malibu-blue/20",
+                "map.map",
+                html`<map-picker
+                  .selectedMap=${settings.map.selected}
+                  .useRandomMap=${settings.map.useRandom}
+                  .randomMapDivider=${settings.map.randomMapDivider ?? false}
+                  .showMedals=${settings.map.showMedals ?? false}
+                  .mapWins=${settings.map.mapWins ?? new Map()}
+                  .onSelectMap=${this.handleSelectMap}
+                  .onSelectRandom=${this.handleSelectRandom}
+                  .customTab=${lockedMaps ? undefined : settings.map.customTab}
+                  .searchQuery=${lockedMaps ? "" : this.mapSearchQuery}
+                  .onlyMaps=${lockedMaps}
+                  .onlyMapsTitle=${
+                    it
+                      ? translateText("host_modal.improved_teams_maps")
+                      : (settings.map.onlyMapsTitle ?? "")
+                  }
+                  .onlyMapsHint=${
+                    it
+                      ? translateText("host_modal.improved_teams_maps_hint")
+                      : (settings.map.onlyMapsHint ?? "")
+                  }
+                ></map-picker>`,
+                undefined,
+                lockedMaps ? undefined : this.renderMapSearchInput(),
+              )
+        }
+        ${
+          !this.shows("mode")
+            ? nothing
+            : renderSection(
+                OPTIONS_ICON,
+                "text-orange-400",
+                "bg-orange-500/20",
+                "host_modal.tribes_and_nations",
+                this.renderTribesAndNations(settings),
+              )
+        }
         ${it && this.shows("mode") ? this.renderImprovedTeamsRules() : nothing}
-        ${!this.shows("mode") || it
-          ? nothing
-          : renderSection(
-              DIFFICULTY_ICON,
-              "text-green-400",
-              "bg-green-500/20",
-              "difficulty.difficulty",
-              html`
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  ${DIFFICULTY_OPTIONS.map(([key, value]) => {
-                    const isSelected = settings.difficulty.selected === value;
-                    const isDisabled = settings.difficulty.disabled;
-                    return html`
-                      <div class="group/difficulty-card relative">
-                        <button
-                          ?disabled=${isDisabled}
-                          @click=${() =>
-                            !isDisabled &&
-                            this.handleDifficultySelect(value as Difficulty)}
-                          class="${isDisabled
-                            ? `${DISABLED_CARD} flex flex-col items-center p-4 gap-3 h-full`
-                            : cardClass(
-                                isSelected,
-                                "flex flex-col items-center p-4 gap-3 h-full",
-                              )}"
-                        >
-                          <difficulty-display
-                            .difficultyKey=${key}
-                            class="transform scale-125 origin-center ${isDisabled
-                              ? "pointer-events-none"
-                              : ""}"
-                          ></difficulty-display>
-                          <span
-                            class="${CARD_LABEL_CLASS} text-center mt-1 text-white"
+        ${
+          !this.shows("mode") || it
+            ? nothing
+            : renderSection(
+                DIFFICULTY_ICON,
+                "text-green-400",
+                "bg-green-500/20",
+                "difficulty.difficulty",
+                html`
+                  <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    ${DIFFICULTY_OPTIONS.map(([key, value]) => {
+                      const isSelected = settings.difficulty.selected === value;
+                      const isDisabled = settings.difficulty.disabled;
+                      return html`
+                        <div class="group/difficulty-card relative">
+                          <button
+                            ?disabled=${isDisabled}
+                            @click=${() =>
+                              !isDisabled &&
+                              this.handleDifficultySelect(value as Difficulty)}
+                            class="${
+                              isDisabled
+                                ? `${DISABLED_CARD} flex flex-col items-center p-4 gap-3 h-full`
+                                : cardClass(
+                                    isSelected,
+                                    "flex flex-col items-center p-4 gap-3 h-full",
+                                  )
+                            }"
                           >
-                            ${translateText(`difficulty.${key.toLowerCase()}`)}
+                            <difficulty-display
+                              .difficultyKey=${key}
+                              class="transform scale-125 origin-center ${
+                                isDisabled ? "pointer-events-none" : ""
+                              }"
+                            ></difficulty-display>
+                            <span
+                              class="${CARD_LABEL_CLASS} text-center mt-1 text-white"
+                            >
+                              ${translateText(`difficulty.${key.toLowerCase()}`)}
+                            </span>
+                            ${
+                              settings.difficulty.recommended === value &&
+                              !isDisabled
+                                ? html`<span
+                                    data-recommended
+                                    class="rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-300"
+                                    >${translateText("difficulty.recommended")}</span
+                                  >`
+                                : nothing
+                            }
+                          </button>
+                          <difficulty-info
+                            .difficultyKey=${key}
+                            .disabled=${isDisabled}
+                          ></difficulty-info>
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `,
+              )
+        }
+        ${
+          !this.shows("mode") || it
+            ? nothing
+            : renderSection(
+                MODE_ICON,
+                "text-purple-400",
+                "bg-purple-500/20",
+                "host_modal.mode",
+                html`
+                  <div class="grid grid-cols-2 gap-4">
+                    ${[GameMode.FFA, GameMode.Team].map((mode) => {
+                      const isSelected = settings.gameMode.selected === mode;
+                      return html`
+                        <button
+                          class="${cardClass(isSelected, "py-6 text-center")}"
+                          @click=${() => this.handleGameModeSelect(mode)}
+                        >
+                          <span
+                            class="text-sm font-bold text-white uppercase tracking-widest"
+                          >
+                            ${
+                              mode === GameMode.FFA
+                                ? translateText("game_mode.ffa")
+                                : translateText("game_mode.teams")
+                            }
                           </span>
                         </button>
-                        <difficulty-info
-                          .difficultyKey=${key}
-                          .disabled=${isDisabled}
-                        ></difficulty-info>
-                      </div>
-                    `;
-                  })}
-                </div>
-              `,
-            )}
-        ${!this.shows("mode") || it
-          ? nothing
-          : renderSection(
-              MODE_ICON,
-              "text-purple-400",
-              "bg-purple-500/20",
-              "host_modal.mode",
-              html`
-                <div class="grid grid-cols-2 gap-4">
-                  ${[GameMode.FFA, GameMode.Team].map((mode) => {
-                    const isSelected = settings.gameMode.selected === mode;
-                    return html`
-                      <button
-                        class="${cardClass(isSelected, "py-6 text-center")}"
-                        @click=${() => this.handleGameModeSelect(mode)}
-                      >
-                        <span
-                          class="text-sm font-bold text-white uppercase tracking-widest"
+                      `;
+                    })}
+                  </div>
+                `,
+              )
+        }
+        ${
+          settings.gameMode.selected === GameMode.FFA ||
+          !this.shows("mode") ||
+          it
+            ? nothing
+            : html`
+                <section class="space-y-6">
+                  <div
+                    class="text-xs font-bold text-white/40 uppercase tracking-widest mb-4 pl-2"
+                  >
+                    ${translateText("host_modal.team_count")}
+                  </div>
+                  <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                    ${TEAM_COUNT_OPTIONS.map((o) => {
+                      const isSelected = settings.teamCount.selected === o;
+                      return html`
+                        <button
+                          class="${cardClass(
+                            isSelected,
+                            "px-4 py-3 text-center",
+                          )}"
+                          @click=${() => this.handleTeamCountSelect(o)}
                         >
-                          ${mode === GameMode.FFA
-                            ? translateText("game_mode.ffa")
-                            : translateText("game_mode.teams")}
-                        </span>
-                      </button>
-                    `;
-                  })}
-                </div>
-              `,
-            )}
-        ${settings.gameMode.selected === GameMode.FFA ||
-        !this.shows("mode") ||
-        it
-          ? nothing
-          : html`
-              <section class="space-y-6">
-                <div
-                  class="text-xs font-bold text-white/40 uppercase tracking-widest mb-4 pl-2"
-                >
-                  ${translateText("host_modal.team_count")}
-                </div>
-                <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  ${TEAM_COUNT_OPTIONS.map((o) => {
-                    const isSelected = settings.teamCount.selected === o;
-                    return html`
-                      <button
-                        class="${cardClass(
-                          isSelected,
-                          "px-4 py-3 text-center",
-                        )}"
-                        @click=${() => this.handleTeamCountSelect(o)}
-                      >
-                        <span class="${CARD_LABEL_CLASS} text-white">
-                          ${typeof o === "string"
-                            ? o === HumansVsNations
-                              ? translateText("public_lobby.teams_hvn")
-                              : translateText(`host_modal.teams_${o}`)
-                            : translateText("public_lobby.teams", { num: o })}
-                        </span>
-                      </button>
-                    `;
-                  })}
-                </div>
-              </section>
-            `}
-        ${!this.shows("options")
-          ? nothing
-          : renderSection(
-              OPTIONS_ICON,
-              "text-orange-400",
-              "bg-orange-500/20",
-              settings.options.titleKey ?? "game_settings.options",
-              html`
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  ${settings.options.toggles.map((toggle) =>
-                    this.renderOptionToggle(toggle),
-                  )}
-                  ${settings.options.inputCards}
-                </div>
-              `,
-            )}
-        ${settings.hostCheats?.visible && this.shows("options")
-          ? renderSection(
-              HOST_CHEATS_ICON,
-              "text-yellow-400",
-              "bg-yellow-500/20",
-              settings.hostCheats.titleKey,
-              html`
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  ${settings.hostCheats.toggles.map((toggle) =>
-                    renderTextCardButton(
-                      translateText(toggle.labelKey),
-                      toggle.checked,
-                      () => this.handleHostCheatToggle(toggle),
-                      "p-4 text-center",
-                    ),
-                  )}
-                  ${settings.hostCheats.inputCards}
-                </div>
-              `,
-            )
-          : nothing}
-        ${!this.shows("units")
-          ? nothing
-          : renderSection(
-              ENABLES_ICON,
-              "text-teal-400",
-              "bg-teal-500/20",
-              settings.unitTypes.titleKey,
-              html`
-                <div
-                  class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
-                >
-                  ${this.renderUnitTypeOptions(
-                    settings.unitTypes.disabledUnits,
-                  )}
-                </div>
-              `,
-              "space-y-6 pb-6",
-            )}
+                          <span class="${CARD_LABEL_CLASS} text-white">
+                            ${
+                              typeof o === "string"
+                                ? o === HumansVsNations
+                                  ? translateText("public_lobby.teams_hvn")
+                                  : translateText(`host_modal.teams_${o}`)
+                                : translateText("public_lobby.teams", {
+                                    num: o,
+                                  })
+                            }
+                          </span>
+                        </button>
+                      `;
+                    })}
+                  </div>
+                </section>
+              `
+        }
+        ${
+          !this.shows("options")
+            ? nothing
+            : renderSection(
+                OPTIONS_ICON,
+                "text-orange-400",
+                "bg-orange-500/20",
+                settings.options.titleKey ?? "game_settings.options",
+                html`
+                  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    ${settings.options.toggles.map((toggle) =>
+                      this.renderOptionToggle(toggle),
+                    )}
+                    ${settings.options.inputCards}
+                  </div>
+                `,
+              )
+        }
+        ${
+          settings.hostCheats?.visible && this.shows("options")
+            ? renderSection(
+                HOST_CHEATS_ICON,
+                "text-yellow-400",
+                "bg-yellow-500/20",
+                settings.hostCheats.titleKey,
+                html`
+                  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    ${settings.hostCheats.toggles.map((toggle) =>
+                      renderTextCardButton(
+                        translateText(toggle.labelKey),
+                        toggle.checked,
+                        () => this.handleHostCheatToggle(toggle),
+                        "p-4 text-center",
+                      ),
+                    )}
+                    ${settings.hostCheats.inputCards}
+                  </div>
+                `,
+              )
+            : nothing
+        }
+        ${
+          !this.shows("units")
+            ? nothing
+            : renderSection(
+                ENABLES_ICON,
+                "text-teal-400",
+                "bg-teal-500/20",
+                settings.unitTypes.titleKey,
+                html`
+                  <div
+                    class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
+                  >
+                    ${this.renderUnitTypeOptions(
+                      settings.unitTypes.disabledUnits,
+                    )}
+                  </div>
+                `,
+                "space-y-6 pb-6",
+              )
+        }
       </div>
     `;
   }

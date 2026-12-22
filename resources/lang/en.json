@@ -1251,7 +1251,8 @@
     "info_smarts_medium": "Average",
     "info_troops": "{percent}% of a human's max troops",
     "info_troops_same": "the same max troops as a human",
-    "medium": "Medium"
+    "medium": "Medium",
+    "recommended": "Recommended"
   },
   "discord_user_header": {
     "avatar_alt": "Avatar"

@@ -28,7 +28,11 @@
 // ...) asks the helpers at the bottom of this file with the player's
 // ZilkaView, so the client computes the same prices and caps.
 import type { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { TerrainType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import {
+  Difficulty,
+  TerrainType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
 import type {
   SpawnArea,
   TeamGameSpawnAreas,
@@ -84,6 +88,9 @@ export const ZILKA_NATION_NAMES = [
   "Franjoinito",
   "Mazibazi",
 ] as const;
+
+/** The nations' difficulty the lobby advises and picks for the mode (Bembe 12-22). */
+export const ZILKA_DIFFICULTY = Difficulty.Hard;
 
 export const ZILKA = {
   // --- Buff sites ---
