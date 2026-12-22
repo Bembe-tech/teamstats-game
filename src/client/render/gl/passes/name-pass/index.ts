@@ -29,6 +29,22 @@ import type { RenderSettings } from "../../RenderSettings";
 import { createFullscreenQuad } from "../../utils/GlUtils";
 
 import { renderTroops } from "@openfront/engine-lib/Format";
+import { FogOfWar } from "../../../../FogOfWar";
+
+/**
+ * The troop line under a player's name. TeamStats.Pro Fog of War (Bembe
+ * 12-23): an enemy shows its name only, unless it attacks you right now or
+ * your radar shows the whole map.
+ */
+export function nameTroopText(
+  fog: Pick<FogOfWar, "showsTroopsOf"> | null,
+  smallID: number,
+  troops: number,
+): string {
+  return fog !== null && !fog.showsTroopsOf(smallID)
+    ? ""
+    : renderTroops(troops);
+}
 import type { GlyphTables } from "./AtlasData";
 import {
   buildEmojiLookup,
@@ -500,7 +516,11 @@ export class NamePass {
       ) {
         slot.lastTroopBucket = troopBucket;
         const troops = ps?.troops ?? 0;
-        const troopStr = renderTroops(troops);
+        const troopStr = nameTroopText(
+          FogOfWar.current,
+          slot.static.smallID,
+          troops,
+        );
         if (troopStr !== slot.lastTroopStr) {
           slot.troopLen = Math.min(troopStr.length, MAX_CHARS);
           slot.lastTroopStr = troopStr;

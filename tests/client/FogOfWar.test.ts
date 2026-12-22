@@ -2,6 +2,7 @@
 // revealing their flight and blast for a few seconds (not allies' nukes).
 import { Commander } from "@openfront/engine-lib/game/ZilkaMode";
 import { FogOfWar } from "../../src/client/FogOfWar";
+import { nameTroopText } from "../../src/client/render/gl/passes/name-pass";
 
 const W = 200;
 const H = 200;
@@ -193,6 +194,14 @@ describe("Fog of War", () => {
     expect(fog.hidesStatsOf(ENEMY)).toBe(false);
     expect(one.hidesStatsOf(ENEMY)).toBe(true);
     expect(ring2.hidesStatsOf(ENEMY)).toBe(true);
+  });
+
+  test("the map shows an enemy's name without its troops (Bembe 12-23)", () => {
+    const fog = new FogOfWar(W, H);
+    fog.filter(view(false), frame(1, world()));
+    expect(nameTroopText(fog, ENEMY, 176_0000)).toBe("");
+    expect(nameTroopText(fog, ALLY, 176_0000)).not.toBe("");
+    expect(nameTroopText(null, ENEMY, 176_0000)).not.toBe("");
   });
 
   test("enemy numbers are hidden, an ally's are not", () => {
