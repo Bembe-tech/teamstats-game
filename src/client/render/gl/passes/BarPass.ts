@@ -15,6 +15,7 @@
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import type { Config } from "@openfront/engine-lib/configuration/Config";
 import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
+import { warshipLevelPercent } from "@openfront/engine-lib/game/ZilkaMode";
 import type { RendererConfig, UnitState } from "../../types";
 import { UT_MISSILE_SILO, UT_SAM_LAUNCHER } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
@@ -148,11 +149,16 @@ export class BarPass {
       if (unit.unitType === "Submarine") continue;
       // Veteran warships have a higher effective max health, so a full veteran
       // ship reads as full. Shared with the engine's UnitImpl.maxHealth().
-      const maxHealth = maxHealthWithVeterancy(
+      const vetMax = maxHealthWithVeterancy(
         this.warshipMaxHealth,
         unit.veterancy,
         this.veterancyHealthBonus,
       );
+      // Pirate warship levels: same rule as the engine's UnitImpl.maxHealth()
+      const maxHealth =
+        unit.level > 1
+          ? Math.floor((vetMax * warshipLevelPercent(unit.level)) / 100)
+          : vetMax;
       if (unit.health < maxHealth) {
         this.pushHealth(unit, unit.health / maxHealth);
       }

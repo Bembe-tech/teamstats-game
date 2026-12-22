@@ -447,6 +447,14 @@ const NUKES = new Set<UnitType>([
 ]);
 const SHIPS = new Set<UnitType>([UnitType.Warship, UnitType.Submarine]);
 
+/** Pirate warship upgrades (Bembe 12-23): health and shell damage per level above 1. */
+export const WARSHIP_LEVEL_BONUS_PERCENT = 25;
+
+/** A warship's health and damage in percent of a level 1 ship. */
+export function warshipLevelPercent(level: number): number {
+  return 100 + WARSHIP_LEVEL_BONUS_PERCENT * Math.max(0, level - 1);
+}
+
 /** The Pirate's price for one more ship when it owns `owned` of them. */
 export function pirateShipCost(owned: number): number {
   const { shipCosts, shipStep } = COMMANDERS.pirate;

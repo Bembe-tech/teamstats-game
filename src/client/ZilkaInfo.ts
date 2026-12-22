@@ -6,6 +6,7 @@ import { RADAR } from "@openfront/engine-lib/game/Radar";
 import {
   COMMANDERS,
   Commander,
+  WARSHIP_LEVEL_BONUS_PERCENT,
   ZILKA,
   ZilkaSite,
   commanderKey,
@@ -289,7 +290,7 @@ export function commanderInfo(c: number): CommanderInfo | null {
           perk("pirate_gold", {
             percent: pirate.piracyGoldPercent - 100,
           }),
-          perk("pirate_upgrade"),
+          perk("pirate_upgrade", { percent: WARSHIP_LEVEL_BONUS_PERCENT }),
         ],
         ultimateTitle: translateText("zilka_titles.pirate_ultimate"),
         ultimate: translateText("zilka.pirate_ultimate", {

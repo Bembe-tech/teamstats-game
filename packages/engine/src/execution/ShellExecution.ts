@@ -1,5 +1,6 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { warshipLevelPercent } from "@openfront/engine-lib/game/ZilkaMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   zInt,
@@ -108,6 +109,16 @@ export class ShellExecution implements Execution {
       const bonusPercent = this.mg.config().warshipVeterancyShellDamageBonus();
       damageMultiplier = Math.floor(
         (damageMultiplier * (100 + veterancy * bonusPercent)) / 100,
+      );
+    }
+
+    // TeamStats.Pro Commanders: an upgraded (Pirate) warship hits harder
+    if (
+      this.ownerUnit.type() === UnitType.Warship &&
+      this.ownerUnit.level() > 1
+    ) {
+      damageMultiplier = Math.floor(
+        (damageMultiplier * warshipLevelPercent(this.ownerUnit.level())) / 100,
       );
     }
 

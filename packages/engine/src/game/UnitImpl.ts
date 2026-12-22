@@ -16,6 +16,10 @@ import {
 } from "@openfront/engine-api/game/GameUpdates";
 import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
 import {
+  WARSHIP_LEVEL_BONUS_PERCENT,
+  warshipLevelPercent,
+} from "@openfront/engine-lib/game/ZilkaMode";
+import {
   snapshotType,
   zFinite,
   zInt,
@@ -285,11 +289,16 @@ export class UnitImpl implements Unit {
   maxHealth(): number {
     const base = this.info().maxHealth ?? 1;
     // veterancy() is 0 for non-warships, so this returns base for them.
-    return maxHealthWithVeterancy(
+    const max = maxHealthWithVeterancy(
       base,
       this.veterancy(),
       this.mg.config().warshipVeterancyHealthBonus(),
     );
+    // TeamStats.Pro Commanders: an upgraded (Pirate) warship has more
+    if (this._type === UnitType.Warship && this._level > 1) {
+      return Math.floor((max * warshipLevelPercent(this._level)) / 100);
+    }
+    return max;
   }
 
   modifyHealth(delta: number, attacker?: Player): void {
@@ -754,6 +763,11 @@ export class UnitImpl implements Unit {
       };
     }
     this._level++;
+    // TeamStats.Pro Commanders: the new level's extra health comes at once
+    if (this._type === UnitType.Warship) {
+      const base = this.info().maxHealth ?? 1;
+      this.modifyHealth(Math.floor((base * WARSHIP_LEVEL_BONUS_PERCENT) / 100));
+    }
     // unitCount()/unitsOwned() are level-weighted and memoised on these versions
     this.mg.bumpUnitsVersion();
     this._owner._myUnitsVersion++;

@@ -153,6 +153,8 @@ export class StructureLevelPass {
   // Last units uploaded + which font that layout used, so draw() can re-layout
   // when the font toggles (digit advances differ between fonts).
   private lastUnits: Map<number, UnitState> | null = null;
+  private lastShips: UnitState[] = [];
+  private shipsKey = "";
   private layoutClassic: boolean | null = null;
 
   constructor(
@@ -304,6 +306,27 @@ export class StructureLevelPass {
     img.src = url;
   }
 
+  /**
+   * TeamStats.Pro Commanders: the Pirate's upgraded warships carry their
+   * level too (Bembe 12-23). Called every frame with the moving units; the
+   * buffer is only rebuilt when a ship's tile or level changed.
+   */
+  updateShips(units: Map<number, UnitState>): void {
+    const ships: UnitState[] = [];
+    let key = "";
+    for (const unit of units.values()) {
+      if (!unit.isActive || unit.unitType !== "Warship" || unit.level <= 1) {
+        continue;
+      }
+      ships.push(unit);
+      key += `${unit.pos}:${unit.level},`;
+    }
+    if (key === this.shipsKey) return;
+    this.shipsKey = key;
+    this.lastShips = ships;
+    this.updateStructures(this.lastUnits ?? new Map());
+  }
+
   updateStructures(units: Map<number, UnitState>): void {
     this.lastUnits = units;
     const classic = this.settings.structureLevel.classicFont;
@@ -311,9 +334,15 @@ export class StructureLevelPass {
     const glyph = classic ? this.classic.glyph : this.msdf.glyph;
 
     let count = 0;
-    for (const unit of units.values()) {
+    const labelled = (function* (ships: UnitState[]) {
+      yield* units.values();
+      yield* ships;
+    })(this.lastShips);
+    for (const unit of labelled) {
       if (!unit.isActive) continue;
-      if (!STRUCTURE_TYPES.has(unit.unitType)) continue;
+      if (!STRUCTURE_TYPES.has(unit.unitType) && unit.unitType !== "Warship") {
+        continue;
+      }
       if (unit.level <= 1) continue;
 
       const levelStr = unit.level.toString();

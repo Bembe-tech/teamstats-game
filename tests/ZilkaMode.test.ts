@@ -20,6 +20,7 @@ import {
   commanderPostRange,
   radarFullMapLevel,
   pirateShipCost,
+  warshipLevelPercent,
   zilkaBuildTicks,
   emptyZilkaView,
   samShootsAtNuke,
@@ -31,6 +32,7 @@ import { ConstructionExecution } from "@openfront/engine/execution/ConstructionE
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
 import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
 import { SAMLauncherExecution } from "@openfront/engine/execution/SAMLauncherExecution";
+import { ShellExecution } from "@openfront/engine/execution/ShellExecution";
 import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
 import {
   TradeShipExecution,
@@ -117,6 +119,41 @@ describe("Commanders & Buffs (Zilka)", () => {
     const { game, a } = await makeGame(false);
     expect(a.zilka()).toBeNull();
     expect(pickCommander(game, a, Commander.Warlord)).toBe(false);
+  });
+
+  test("an upgraded warship has 25% more health and damage a level", async () => {
+    const grid = Array.from({ length: 200 }, (_, t) => (t % 20 < 10 ? L : W));
+    const game = createGame(
+      { width: 20, height: 10, grid },
+      {
+        commanders: true,
+      },
+    );
+    const b = game.addPlayer(new PlayerInfo("b", PlayerType.Human, null, "b"));
+    b.setZilka({ ...emptyZilkaView(), commander: Commander.Pirate });
+    const sea = game.ref(15, 5);
+    const ship = b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    const base = ship.maxHealth();
+    expect(ship.health()).toBe(base);
+    b.upgradeUnit(ship);
+    expect(ship.level()).toBe(2);
+    expect(ship.maxHealth()).toBe(Math.floor(base * 1.25));
+    // the extra health comes at once
+    expect(ship.health()).toBe(ship.maxHealth());
+    b.upgradeUnit(ship);
+    expect(ship.maxHealth()).toBe(Math.floor(base * 1.5));
+    expect(warshipLevelPercent(1)).toBe(100);
+    expect(warshipLevelPercent(3)).toBe(150);
+    // shells: same roll, half again as hard from a level 3 ship
+    const shot = (from: typeof ship) => {
+      const e = new ShellExecution(sea, b, from, from);
+      e.init(game, 0);
+      return e.getEffectOnTargetForTesting();
+    };
+    const plain = b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    const d1 = shot(plain);
+    const d3 = shot(ship);
+    expect(d3 / d1).toBeCloseTo(1.5, 1);
   });
 
   test("the Pirate builds ports twice as fast", async () => {

@@ -9,8 +9,8 @@
  *     structure levels → bars → bloom → trails → missiles → fx → conquest → names
  */
 
-import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
 import type { UnitType } from "@openfront/engine-api/game/GameTypes";
+import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
 import type { Config } from "@openfront/engine-lib/configuration/Config";
 import { commanderPostRange } from "@openfront/engine-lib/game/ZilkaMode";
 import { translateText } from "../../Utils";
@@ -932,6 +932,7 @@ export class GPURenderer {
     this.unitPass.updateUnits(units, gameTick);
     this.samRadiusPass.setTick(gameTick);
     this.barPass.updateBars(units, this.lastStructures, gameTick);
+    this.structureLevelPass.updateShips(units);
     this.pointLightPass.updateLights(units);
     this.heatManager.decayHeat();
   }
