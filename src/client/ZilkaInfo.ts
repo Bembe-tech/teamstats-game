@@ -277,10 +277,14 @@ export function commanderInfo(c: number): CommanderInfo | null {
         tagline: translateText("zilka_short.pirate_about"),
         perks: [
           perk("pirate_ships", {
-            cost: k(pirate.shipCost),
+            step: pirate.shipStep,
+            first: k(pirate.shipCosts[0]),
+            second: k(pirate.shipCosts[1]),
+            rest: k(pirate.shipCosts[2]),
           }),
           perk("pirate_ports", {
             percent: 100 - pirate.portCostPercent,
+            times: 100 / pirate.portBuildPercent,
           }),
           perk("pirate_gold", {
             percent: pirate.piracyGoldPercent - 100,

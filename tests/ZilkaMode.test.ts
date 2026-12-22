@@ -19,11 +19,15 @@ import {
   zilkaTeamSpawnAreas,
   commanderPostRange,
   radarFullMapLevel,
+  pirateShipCost,
+  zilkaBuildTicks,
+  emptyZilkaView,
   samShootsAtNuke,
   zilkaCost,
   zilkaNukeSpeedMult,
 } from "@openfront/engine-lib/game/ZilkaMode";
 import { CityExecution } from "@openfront/engine/execution/CityExecution";
+import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
 import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
 import { SAMLauncherExecution } from "@openfront/engine/execution/SAMLauncherExecution";
@@ -53,6 +57,7 @@ import {
   decodeClientMessage,
   encodeClientMessage,
 } from "@openfront/shared/ZbinWire";
+import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
@@ -114,6 +119,41 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(pickCommander(game, a, Commander.Warlord)).toBe(false);
   });
 
+  test("the Pirate builds ports twice as fast", async () => {
+    const pz = { ...emptyZilkaView(), commander: Commander.Pirate };
+    expect(zilkaBuildTicks(pz, UnitType.Port, 100)).toBe(50);
+    expect(zilkaBuildTicks(pz, UnitType.City, 100)).toBe(100);
+    expect(zilkaBuildTicks(null, UnitType.Port, 100)).toBe(100);
+    // 20 x 10: land on the left half, water on the right
+    const grid = Array.from({ length: 200 }, (_, t) => (t % 20 < 10 ? L : W));
+    const game = createGame(
+      { width: 20, height: 10, grid },
+      {
+        commanders: true,
+      },
+    );
+    const b = game.addPlayer(new PlayerInfo("b", PlayerType.Human, null, "b"));
+    game.map().forEachTile((t) => {
+      if (game.isLand(t)) b.conquer(t);
+    });
+    b.addGold(100_000_000n);
+    const full = game.unitInfo(UnitType.Port).constructionDuration ?? 0;
+    expect(full).toBeGreaterThan(4);
+    const coast = game.ref(9, 5);
+    for (const commander of [Commander.Pirate, Commander.Banker]) {
+      b.setZilka({ ...emptyZilkaView(), commander });
+      const build = new ConstructionExecution(b, UnitType.Port, coast);
+      build.init(game, game.ticks());
+      for (let i = 0; i < Math.ceil(full / 2) + 2; i++) build.tick(i);
+      const ports = b.units(UnitType.Port);
+      const port = ports[ports.length - 1];
+      expect(port.isUnderConstruction(), String(commander)).toBe(
+        commander !== Commander.Pirate,
+      );
+      port.delete();
+    }
+  });
+
   test("commander discounts", async () => {
     const { game, a, b } = await makeGame(true, {
       a: Commander.Banker,
@@ -122,15 +162,29 @@ describe("Commanders & Buffs (Zilka)", () => {
     const cityA = game.unitInfo(UnitType.City).cost(game, a);
     const cityB = game.unitInfo(UnitType.City).cost(game, b);
     expect(cityA * 2n).toBe(cityB);
-    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(250_000n);
-    // ...and the price stays 250k with ships owned, also for an upgrade
+    // Pirate ships in steps (Bembe 12-23): 3 at 250k, 3 at 500k, then 750k
+    const warship = () => game.unitInfo(UnitType.Warship).cost(game, b);
+    expect(warship()).toBe(250_000n);
     b.addGold(10_000_000n);
     const sea = b.spawnTile()!;
-    const first = b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
-    b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
-    b.upgradeUnit(first);
-    expect(game.unitInfo(UnitType.Warship).cost(game, b)).toBe(250_000n);
+    const prices: bigint[] = [];
+    for (let i = 0; i < 7; i++) {
+      b.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+      prices.push(warship());
+    }
+    expect(prices).toEqual([
+      250_000n,
+      250_000n,
+      500_000n,
+      500_000n,
+      500_000n,
+      750_000n,
+      750_000n,
+    ]);
+    // submarines count on their own
     expect(game.unitInfo(UnitType.Submarine).cost(game, b)).toBe(250_000n);
+    expect(pirateShipCost(0)).toBe(250_000);
+    expect(pirateShipCost(100)).toBe(750_000);
     // both pay half for a port (Banker: building, Pirate: port)
     expect(game.unitInfo(UnitType.Port).cost(game, b)).toBe(
       game.unitInfo(UnitType.Port).cost(game, a),

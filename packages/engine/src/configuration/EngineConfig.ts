@@ -14,17 +14,12 @@ import { TeamCountConfig } from "@openfront/engine-api/Schemas";
 import { NukeType } from "@openfront/engine-api/StatsSchemas";
 import { Config } from "@openfront/engine-lib/configuration/Config";
 import { exp, log, pow, pow2 } from "@openfront/engine-lib/DetMath";
-import {
-  assertNever,
-  sigmoid,
-  toInt,
-  within,
-} from "@openfront/engine-lib/Util";
 import { BOSS_MODE } from "@openfront/engine-lib/game/BossMode";
 import {
   IMPROVED_TEAMS,
   SUBMARINE,
 } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { RADAR } from "@openfront/engine-lib/game/Radar";
 import { WORKFORCE } from "@openfront/engine-lib/game/WorkforceRules";
 import {
   COMMANDERS,
@@ -32,7 +27,12 @@ import {
   ZILKA,
   zilkaCost,
 } from "@openfront/engine-lib/game/ZilkaMode";
-import { RADAR } from "@openfront/engine-lib/game/Radar";
+import {
+  assertNever,
+  sigmoid,
+  toInt,
+  within,
+} from "@openfront/engine-lib/Util";
 import type { EngineUnitInfo, Game, Player, Unit } from "../game/Game";
 
 export interface AttackLogicInput {
@@ -516,7 +516,7 @@ export class EngineConfig extends Config {
       const cost = BigInt(costFn(numUnits + extraUnits));
       // TeamStats.Pro Commanders & Buffs: Banker / Scientist / Pirate discounts
       return types.length > 0
-        ? zilkaCost(this.zv(player), types[0], cost)
+        ? zilkaCost(this.zv(player), types[0], cost, numUnits + extraUnits)
         : cost;
     };
   }

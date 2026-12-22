@@ -6,6 +6,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
 import { wouldNukeBreakAlliance } from "@openfront/engine-lib/execution/NukeAlliance";
+import { zilkaBuildTicks } from "@openfront/engine-lib/game/ZilkaMode";
 import {
   zInt,
   zPlayerRef,
@@ -116,7 +117,12 @@ export class ConstructionExecution implements Execution {
         spawnTile,
         {},
       );
-      const duration = info.constructionDuration ?? 0;
+      // TeamStats.Pro Commanders: the Pirate builds ports twice as fast
+      const duration = zilkaBuildTicks(
+        this.player.zilka?.() ?? null,
+        this.constructionType,
+        info.constructionDuration ?? 0,
+      );
       if (duration > 0) {
         this.structure.setUnderConstruction(true);
         this.ticksUntilComplete = duration;

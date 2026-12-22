@@ -87,6 +87,7 @@ export const ZILKA_NATION_NAMES = [
   "Srewis",
   "Franjoinito",
   "Mazibazi",
+  "SaaS",
 ] as const;
 
 /** The nations' difficulty the lobby advises and picks for the mode (Bembe 12-22). */
@@ -202,10 +203,14 @@ export const COMMANDERS = {
     ultAttackTimePercent: 120,
   },
   pirate: {
-    /** Every warship, submarine and warship upgrade costs this, however many
-     *  the Pirate owns (Bembe 12-20; was a price that grew with each ship). */
-    shipCost: 250_000,
+    /** Warships, submarines and warship upgrades in steps (Bembe 12-23):
+     *  shipStep at each price, then the last price for every further one.
+     *  Counted like the normal price: ships the Pirate owns now. */
+    shipCosts: [250_000, 500_000, 750_000],
+    shipStep: 3,
     portCostPercent: 50,
+    /** Ports are built twice as fast (Bembe 12-23). */
+    portBuildPercent: 50,
     /** +50% gold from captured trade ships. */
     piracyGoldPercent: 150,
     /** A level 5 port unlocks the built-in warship SAM (was warship level 3 before 12-16). */
@@ -442,11 +447,35 @@ const NUKES = new Set<UnitType>([
 ]);
 const SHIPS = new Set<UnitType>([UnitType.Warship, UnitType.Submarine]);
 
+/** The Pirate's price for one more ship when it owns `owned` of them. */
+export function pirateShipCost(owned: number): number {
+  const { shipCosts, shipStep } = COMMANDERS.pirate;
+  const step = Math.min(
+    Math.floor(Math.max(0, owned) / shipStep),
+    shipCosts.length - 1,
+  );
+  return shipCosts[step];
+}
+
+/** Construction ticks of `type` for this player (the Pirate's ports: half). */
+export function zilkaBuildTicks(
+  z: ZilkaView | null,
+  type: UnitType,
+  ticks: number,
+): number {
+  if (z?.commander === Commander.Pirate && type === UnitType.Port) {
+    return Math.ceil((ticks * COMMANDERS.pirate.portBuildPercent) / 100);
+  }
+  return ticks;
+}
+
 /** Price of `type` for this player after commander discounts. */
 export function zilkaCost(
   z: ZilkaView | null,
   type: UnitType,
   cost: bigint,
+  /** Units of this kind owned (the Pirate's ship price steps). */
+  owned = 0,
 ): bigint {
   if (z === null || cost <= 0n) return cost;
   switch (z.commander) {
@@ -472,7 +501,7 @@ export function zilkaCost(
       }
       return cost;
     case Commander.Pirate:
-      if (SHIPS.has(type)) return BigInt(COMMANDERS.pirate.shipCost);
+      if (SHIPS.has(type)) return BigInt(pirateShipCost(owned));
       if (type === UnitType.Port) {
         return (cost * BigInt(COMMANDERS.pirate.portCostPercent)) / 100n;
       }
