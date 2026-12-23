@@ -78,6 +78,7 @@ import {
   galleryPattern,
   rememberSiteUser,
   siteAvatar,
+  siteClan,
   siteUserHeader,
   siteVerified,
 } from "./SiteLink";
@@ -1197,6 +1198,7 @@ export async function startWorker() {
           hideCard,
         );
         client.siteAvatar = lobbyAvatar;
+        client.siteClan = siteClan(req.headers["x-tsp-clan"]) ?? undefined;
 
         // TeamStats.Pro: the teamstats.pro account of this socket (set by teamstats/front.cjs)
         rememberSiteUser(

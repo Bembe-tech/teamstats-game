@@ -87,4 +87,6 @@ export class Client {
   // TeamStats.Pro: Discord avatar of a teamstats.pro login, shown only in the lobby player list
   // (never in the game itself: Bembe 2026-11-30).
   public siteAvatar?: string;
+  // TeamStats.Pro: the clan the teamstats.pro account is a member of (SiteLink.siteClan).
+  public siteClan?: string;
 }

@@ -62,6 +62,7 @@ import "./components/LobbyPresetControls";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
 import "./components/TspLobbyProfile";
+import "./TspClans";
 import { ListLobbyOptions } from "./components/ListLobbyDialog";
 import "./components/ZilkaStartPoints";
 import { modalHeader } from "./components/ui/ModalHeader";
@@ -1218,6 +1219,7 @@ export class HostLobbyModal extends BaseModal {
           : nothing
       }
       ${this.renderTspPublicToggle()}
+      <tsp-clan-call .lobbyId=${this.lobbyId}></tsp-clan-call>
       <button
         type="button"
         class="ts-invite"

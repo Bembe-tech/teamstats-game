@@ -257,6 +257,11 @@ export class NameVisibility {
         spectator: c.spectator || undefined,
         teamIndex,
         avatar: c.siteAvatar,
+        // TeamStats.Pro: the shown tag is the clan this account really is in
+        clanMember:
+          !hideClientClanTag && c.siteClan && c.siteClan === c.clanTag
+            ? true
+            : undefined,
         // Only beside a real name — the anonymized branch above omits it, as a
         // level beside an anonymous name would point out the veterans. Kept on
         // a teammate reveal: it describes the teammate alone, like `verified`.

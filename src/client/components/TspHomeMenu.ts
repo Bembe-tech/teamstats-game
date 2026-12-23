@@ -8,13 +8,14 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { HIDDEN_MODES } from "../HiddenModes";
+import "../TspClans";
 import "../TspLastGames";
 import "../TspPublicLobbies";
 import { translateText } from "../Utils";
 import "./TspGraphics";
 import "./TspHomeLook";
 
-type Panel = "create" | "lobbies" | "look" | "games" | "graphics";
+type Panel = "create" | "lobbies" | "clans" | "look" | "games" | "graphics";
 
 const MODES = [
   "Fog of War",
@@ -78,6 +79,7 @@ ${HOME} .ts-stream-note{display:block;color:#f6cf6b;font-weight:600}
 .tsm-panel .tsl-grid{grid-template-columns:1fr}
 
 @media (max-width:1023px){
+  .tsm-item{padding:.75dvh 0;font-size:clamp(20px,4.1dvh,44px)}.tsm-item.main{font-size:clamp(30px,6dvh,64px)}
   ${HOME} page-footer footer{padding:2px 0 max(6px,env(safe-area-inset-bottom))}
   ${HOME} page-footer footer *{font-size:10px;line-height:1.35}
   ${HOME} .ts-stream-note{padding:0 16px;text-align:center}
@@ -178,6 +180,8 @@ export class TspHomeMenu extends LitElement {
     switch (this.panel) {
       case "lobbies":
         return html`<tsp-public-lobbies></tsp-public-lobbies>`;
+      case "clans":
+        return html`<tsp-clans></tsp-clans>`;
       case "look":
         return html`<tsp-home-look></tsp-home-look>`;
       case "games":
@@ -201,6 +205,7 @@ export class TspHomeMenu extends LitElement {
     return html`<style>
         ${STYLE}
       </style>
+      <tsp-clan-calls></tsp-clan-calls>
       <div class="tsm">
         <div class="tsm-left">
           <h1 class="tsm-brand">TEAMSTATS<span>.PRO</span></h1>
@@ -218,6 +223,7 @@ export class TspHomeMenu extends LitElement {
             </button>
             ${this.actionItem(translateText("main.join"), this.onJoin)}
             ${this.panelItem("lobbies", "Public lobbies")}
+            ${this.panelItem("clans", "Clans")}
             ${this.panelItem("look", "Skins and effects")}
             ${this.panelItem("games", "Last games")}
             ${this.panelItem("graphics", "Graphics", "phone")}

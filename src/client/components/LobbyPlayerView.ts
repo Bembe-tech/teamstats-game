@@ -19,7 +19,7 @@ import {
 } from "@openfront/shared/LevelBadgeWire";
 import { createRandomName } from "@openfront/shared/SharedUtil";
 import { ClientInfo } from "@openfront/shared/WireSchemas";
-import { LitElement, html } from "lit";
+import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { repeat } from "lit/directives/repeat.js";
@@ -303,7 +303,7 @@ export class LobbyTeamView extends LitElement {
         style=${ifDefined(this.tagBackdrop(client))}
       >
         ${this.renderAvatar(client)}${this.renderLevelBadge(client, badgeSlot)}${displayName}
-        ${this.renderVerifiedBadge(client)} ${this.renderFriendBadge(client)}
+        ${this.renderVerifiedBadge(client)}${this.renderClanMark(client)} ${this.renderFriendBadge(client)}
       </div>`;
     }
     return html`<div
@@ -315,7 +315,7 @@ export class LobbyTeamView extends LitElement {
           class="truncate text-white"
           >${displayName}</span
         >
-        ${this.renderVerifiedBadge(client)} ${this.renderFriendBadge(client)}
+        ${this.renderVerifiedBadge(client)}${this.renderClanMark(client)} ${this.renderFriendBadge(client)}
       </span>
       ${this.renderTeamRowControls(client, displayName)}
     </div>`;
@@ -421,7 +421,7 @@ export class LobbyTeamView extends LitElement {
     >
       <span class="text-white flex items-center gap-1"
         >${this.renderAvatar(client)}${this.renderLevelBadge(client, false)}${displayName}
-        ${this.renderVerifiedBadge(client)}
+        ${this.renderVerifiedBadge(client)}${this.renderClanMark(client)}
         ${this.renderFriendBadge(client)}</span
       >
       ${this.renderRevealToggle(client.clientID)}
@@ -573,7 +573,7 @@ export class LobbyTeamView extends LitElement {
                         ${this.renderAvatar(p)}
                         ${this.renderLevelBadge(p, badgeSlot)}
                         <span class="truncate text-white">${displayName}</span>
-                        ${this.renderVerifiedBadge(p)}
+                        ${this.renderVerifiedBadge(p)}${this.renderClanMark(p)}
                         ${this.renderFriendBadge(p)}
                       </span>
                       ${this.renderTeamRowControls(p, displayName)}
@@ -822,6 +822,28 @@ export class LobbyTeamView extends LitElement {
     return url === null
       ? undefined
       : stillBackdropStyle(url, this.isCurrentPlayer(client));
+  }
+
+  // TeamStats.Pro: a shield when the tag is the clan the player really is in (anyone can type any tag).
+  private renderClanMark(client: ClientInfo) {
+    const anonymized =
+      this.userSettings.anonymousNames() && !this.isCurrentPlayer(client);
+    if (client.clanMember !== true || !client.clanTag || anonymized)
+      return nothing;
+    const label = `Member of the clan ${client.clanTag} on teamstats.pro`;
+    return html`<svg
+      viewBox="0 0 24 24"
+      class="inline-block w-3.5 h-3.5 align-[-2px] shrink-0"
+      style="color:#57e6ff"
+      role="img"
+      aria-label=${label}
+    >
+      <title>${label}</title>
+      <path
+        d="M12 2l8 3v6c0 5.2-3.3 9.2-8 11-4.7-1.8-8-5.8-8-11V5z"
+        fill="currentColor"
+      ></path>
+    </svg>`;
   }
 
   // Blue check for players on their server-validated account name. Withheld

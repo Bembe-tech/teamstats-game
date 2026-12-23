@@ -129,7 +129,8 @@ describe("golden wire vectors", () => {
   // in declaration order.
   // TeamStats.Pro: the avatar field after cardBackground spills the header
   // into a second byte (bit 0 of byte 2 = avatar).
-  it("a roster entry's header is two bytes, avatar last", () => {
+  // clanMember takes the next bits of the same second byte.
+  it("a roster entry's header is two bytes, avatar and clanMember last", () => {
     const S = zb.object(ClientInfoSchema.shape);
     // clanTag null -> bit0 (nullBit); levelBadge present -> bit6; cardBackground absent.
     expect(

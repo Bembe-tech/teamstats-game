@@ -252,6 +252,8 @@ export const ClientInfoSchema = z.object({
   // TeamStats.Pro: the Discord avatar of a player logged in with teamstats.pro (appended last: zbin
   // encodes fields in declaration order).
   avatar: z.string().max(200).optional(),
+  // TeamStats.Pro: the clan tag is the clan this teamstats.pro account really is in (after avatar, see above).
+  clanMember: z.boolean().optional(),
 });
 
 export const GameInfoSchema = z.object({
@@ -395,6 +397,8 @@ export interface ClientInfo {
   cardBackground?: string;
   // TeamStats.Pro: Discord avatar of a player logged in with teamstats.pro.
   avatar?: string;
+  // TeamStats.Pro: the clan tag is the clan this account really is in.
+  clanMember?: boolean;
 }
 
 export enum LogSeverity {

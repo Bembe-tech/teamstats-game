@@ -298,8 +298,14 @@ async function findGamePort(gameID) {
 let publicCache = { at: 0, list: [] };
 async function publicLobbyList() {
   if (Date.now() - publicCache.at < 4000) return publicCache.list;
+  const list = await openLobbyRows(publicLobbies);
+  publicCache = { at: Date.now(), list };
+  return list;
+}
+// The lobbies of a map (gameID -> { port, host, avatar, at }) still waiting for players, as the home page shows them.
+async function openLobbyRows(lobbies) {
   const list = [];
-  for (const [id, l] of publicLobbies) {
+  for (const [id, l] of lobbies) {
     const e = await getJsonLocal(l.port, `/api/game/${id}/exists`);
     // gone, finished, started or left by its host: off the list
     if (
@@ -309,7 +315,7 @@ async function publicLobbyList() {
       e.started ||
       Date.now() - l.at > 3 * 3600 * 1000
     ) {
-      publicLobbies.delete(id);
+      lobbies.delete(id);
       continue;
     }
     const info = await getJsonLocal(l.port, `/api/game/${id}`);
@@ -329,8 +335,164 @@ async function publicLobbyList() {
       since: l.at,
     });
   }
-  publicCache = { at: Date.now(), list };
   return list;
+}
+
+// Clans (Bembe 2026-12-22): the clans, members and ranks live on the site (JR-WEBPAGE play-clans.js); this front asks
+// with signed requests naming the account from the signed cookie. "Call clan": the host of a lobby calls their clan and
+// every member sees the lobby on the home page until it starts or closes. Calls are kept here, in memory only.
+const CLAN_OPS = new Set([
+  "join",
+  "withdraw",
+  "create",
+  "leave",
+  "accept",
+  "decline",
+  "remove",
+  "role",
+  "settings",
+]);
+const CLAN_KEEP_MS = 60 * 1000;
+const clanMembers = new Map(); // account -> { at, tag }: the clan the account is in, "" = none
+const clanCalls = new Map(); // gameID -> { tag, port, owner, host, avatar, at }
+let clanListCache = { at: 0, r: null };
+let clanListRun = null;
+function rememberClan(uid, tag) {
+  clanMembers.delete(uid);
+  clanMembers.set(uid, { at: Date.now(), tag: tag || "" });
+  if (clanMembers.size > 5000)
+    clanMembers.delete(clanMembers.keys().next().value);
+}
+async function siteClan(op, uid, more) {
+  const r = await siteCall("/api/play/clan", {
+    ...more,
+    op,
+    ...(uid ? { user: uid } : {}),
+  });
+  if (r.status === 200 && uid) {
+    if (op === "me" || op === "leave") rememberClan(uid, r.body.tag);
+    else if (r.body.myRole) rememberClan(uid, r.body.tag);
+  }
+  // someone was let in, removed or given a rank: their clan is asked again
+  if (more?.target) clanMembers.delete(String(more.target));
+  return r;
+}
+async function clanTagOf(uid) {
+  if (!uid || !ticketsOn) return "";
+  const hit = clanMembers.get(uid);
+  if (hit && Date.now() - hit.at < CLAN_KEEP_MS) return hit.tag;
+  const r = await siteClan("me", uid);
+  // the site does not answer: what was known last
+  return r.status === 200 ? r.body.tag || "" : hit?.tag || "";
+}
+function clanList() {
+  if (clanListCache.r && Date.now() - clanListCache.at < 30000)
+    return Promise.resolve(clanListCache.r);
+  clanListRun ??= siteClan("list", "")
+    .then((r) => {
+      if (r.status === 200) clanListCache = { at: Date.now(), r };
+      // the site is away for a moment: the list as it was
+      return r.status === 200 ? r : clanListCache.r || r;
+    })
+    .finally(() => (clanListRun = null));
+  return clanListRun;
+}
+async function handleClan(req, res, u) {
+  const uid = userId(req);
+  if (!ticketsOn) return sendJson(res, 503, { error: "Clans are off here." });
+  if (u.pathname === "/api/tsp/clans" && req.method === "GET") {
+    const r = await clanList();
+    return sendJson(res, r.status, r.body);
+  }
+  if (u.pathname === "/api/tsp/clan" && req.method === "GET") {
+    const r = await siteClan("clan", uid, {
+      tag: short(u.searchParams.get("tag"), 10),
+    });
+    return sendJson(res, r.status, r.body);
+  }
+  if (!uid) return sendJson(res, 401, { error: "Log in with Discord first." });
+  // The home page asks this every few seconds: who am I in which clan, and who calls it.
+  if (u.pathname === "/api/tsp/clan/me" && req.method === "GET") {
+    const r = await siteClan("me", uid);
+    return sendJson(res, r.status, r.body);
+  }
+  if (u.pathname === "/api/tsp/clan/calls" && req.method === "GET") {
+    const tag = await clanTagOf(uid);
+    const mine = new Map(
+      [...clanCalls].filter(([, c]) => tag && c.tag === tag),
+    );
+    const calls = await openLobbyRows(mine);
+    // openLobbyRows took the closed ones out of the copy
+    for (const [id, c] of clanCalls)
+      if (tag && c.tag === tag && !mine.has(id)) clanCalls.delete(id);
+    return sendJson(res, 200, {
+      tag,
+      calls: calls.map((c) => ({
+        ...c,
+        mine: mine.get(c.gameID)?.owner === uid,
+      })),
+    });
+  }
+  if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
+  const b = await readJson(req, 4000);
+  if (!b || typeof b !== "object")
+    return sendJson(res, 400, { error: "Bad request." });
+  if (u.pathname === "/api/tsp/clan/call") {
+    const gameID = String(b.gameID || "");
+    if (!/^[A-Za-z0-9]{4,16}$/.test(gameID))
+      return sendJson(res, 400, { error: "Bad lobby." });
+    if (!hasKey(req) && lastGame.get(uid)?.id !== gameID)
+      return sendJson(res, 403, {
+        error: "Only the host of this lobby can call the clan.",
+      });
+    if (b.call !== true) {
+      clanCalls.delete(gameID);
+      return sendJson(res, 200, { called: false });
+    }
+    const tag = await clanTagOf(uid);
+    if (!tag)
+      return sendJson(res, 409, {
+        error: "You are not in a clan yet. Join one in Clans on the home page.",
+      });
+    const known = lastGame.get(uid);
+    const port = known?.id === gameID ? known.port : await findGamePort(gameID);
+    const e = port
+      ? await getJsonLocal(port, `/api/game/${gameID}/exists`)
+      : null;
+    if (!e || !e.exists || e.started)
+      return sendJson(res, 409, {
+        error: "This lobby has already started or closed.",
+      });
+    // one call per account: an older lobby of the same host is not called any more
+    for (const [id, c] of clanCalls)
+      if (id !== gameID && c.owner === uid) clanCalls.delete(id);
+    const me = siteUser(req);
+    clanCalls.set(gameID, {
+      tag,
+      port,
+      owner: uid,
+      host: short(me?.name || "Host", 20),
+      avatar: me?.avatar || "",
+      at: clanCalls.get(gameID)?.at || Date.now(),
+    });
+    console.log(new Date().toISOString(), "clan call", tag, gameID, uid);
+    return sendJson(res, 200, { called: true, tag });
+  }
+  if (u.pathname !== "/api/tsp/clan" || !CLAN_OPS.has(b.op))
+    return sendJson(res, 404, { error: "Not found" });
+  const { op, tag, name, about, discord, open, text, target, role } = b;
+  const r = await siteClan(op, uid, {
+    tag,
+    name,
+    about,
+    discord,
+    open,
+    text,
+    target,
+    role,
+  });
+  if (r.status === 200) clanListCache.at = 0;
+  return sendJson(res, r.status, r.body);
 }
 
 // Signs finished games for the site (new key per start; the site fetches /api/tsp/pubkey).
@@ -927,6 +1089,8 @@ location.replace(${JSON.stringify(safeTo)});
   if (u.pathname === "/api/tsp/public-lobbies" && req.method === "GET") {
     return sendJson(res, 200, { lobbies: await publicLobbyList() });
   }
+  if (/^\/api\/tsp\/(clans|clan|clan\/(me|calls|call))$/.test(u.pathname))
+    return handleClan(req, res, u);
   // "Public game" switch of a host: { gameID, public }.
   if (u.pathname === "/api/tsp/public" && req.method === "POST") {
     const me = siteUser(req);
@@ -1298,7 +1462,7 @@ location.replace(${JSON.stringify(safeTo)});
   });
 }
 
-server.on("upgrade", (req, socket, head) => {
+server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => socket.destroy());
   let t, who;
   try {
@@ -1309,6 +1473,16 @@ server.on("upgrade", (req, socket, head) => {
     return socket.destroy();
   }
   const uid = String(who?.id || "");
+  // The player's clan for the mark next to their tag in the lobby. A slow site must not hold up the join.
+  const clan = uid
+    ? await Promise.race([
+        clanTagOf(uid).catch(() => ""),
+        new Promise((r) =>
+          setTimeout(() => r(clanMembers.get(uid)?.tag || ""), 1500),
+        ),
+      ])
+    : "";
+  if (socket.destroyed) return;
   const up = net.connect(t.port, "127.0.0.1", () => {
     let raw = `${req.method} ${t.path} HTTP/1.1\r\n`;
     for (let i = 0; i < req.rawHeaders.length; i += 2)
@@ -1319,6 +1493,7 @@ server.on("upgrade", (req, socket, head) => {
       // the Discord avatar shown next to the name (SiteLink.siteAvatar); checked when the cookie was made
       if (who.avatar)
         raw += `x-tsp-avatar: ${String(who.avatar).replace(/[^\x21-\x7e]/g, "")}\r\n`;
+      if (/^[A-Z0-9]{2,5}$/.test(clan)) raw += `x-tsp-clan: ${clan}\r\n`;
     }
     up.write(raw + "\r\n");
     if (head && head.length) up.write(head);

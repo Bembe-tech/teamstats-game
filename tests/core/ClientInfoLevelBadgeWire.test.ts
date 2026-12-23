@@ -62,9 +62,14 @@ describe("ClientInfo.levelBadge on the wire", () => {
   it("is followed only by cardBackground, the last field of ClientInfo", () => {
     // Its presence bit is the seventh bit of the one-byte header;
     // cardBackground's is the eighth.
-    // TeamStats.Pro: then our avatar field.
+    // TeamStats.Pro: then our avatar and clan member fields.
     const keys = Object.keys(ClientInfoSchema.shape);
-    expect(keys.slice(-3)).toEqual(["levelBadge", "cardBackground", "avatar"]);
+    expect(keys.slice(-4)).toEqual([
+      "levelBadge",
+      "cardBackground",
+      "avatar",
+      "clanMember",
+    ]);
   });
 
   it.each<LevelBadge>([

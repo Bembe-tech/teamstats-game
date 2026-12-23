@@ -44,6 +44,13 @@ export function siteAvatar(v: string | string[] | undefined): string | null {
     : null;
 }
 
+// The clan this account really is in (x-tsp-clan, asked by front.cjs from the site). Anyone may type any
+// tag; the lobby marks only a tag that is the player's own clan (NameVisibility.ts lobbyClients).
+export function siteClan(v: string | string[] | undefined): string | null {
+  const s = Array.isArray(v) ? v[0] : v;
+  return typeof s === "string" && /^[A-Z0-9]{2,5}$/.test(s) ? s : null;
+}
+
 // Territory patterns from the public Skin Gallery of teamstats.pro (PLAY_SITE/api/skins, only what anyone
 // may see there; private skins never show up). The player's pick is "tsp_<gallery id as hex>"; the colours
 // come with the skin. Refreshed every 10 minutes.
