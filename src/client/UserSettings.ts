@@ -1211,6 +1211,19 @@ export class UserSettings {
     return chosenBefore ? AUDIO_DEFAULTS.master : 0;
   }
 
+  /** Silent only because the player never chose a volume (the web default). */
+  soundOffByDefault(): boolean {
+    return (
+      this.getCached("settings.audio.master") === null &&
+      this.audioVolume("master") === 0
+    );
+  }
+
+  /** The sound hint's button: the default loudness for every channel. */
+  turnSoundOn(): void {
+    this.setAudioVolume("master", AUDIO_DEFAULTS.master);
+  }
+
   audioVolume(category: AudioCategory): number {
     const legacyKey = AUDIO_LEGACY_KEY[category];
     // Only master is platform-dependent; every channel default is the same

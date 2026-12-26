@@ -2,11 +2,15 @@
 // collects crown time; with a time limit the longest holder wins when it
 // runs out. The limit is optional: without one the normal win applies.
 import {
+  GameMode,
+  PlayerInfo,
+  PlayerType,
+} from "@openfront/engine-api/game/GameTypes";
+import {
   crownHolder,
   KingOfTheHillExecution,
 } from "@openfront/engine/execution/KingOfTheHillExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
 import { setup } from "./util/Setup";
 
 let game: Game;
@@ -109,5 +113,76 @@ describe("King of the Hill", () => {
       [new PlayerInfo("a", PlayerType.Human, null, "a_id")],
     );
     expect(g.config().kingOfTheHillMinutes()).toBe(20);
+  });
+
+  test("with a time limit the last side left wins at once", () => {
+    game.config().kingOfTheHillMinutes = () => 30;
+    game.elapsedGameSeconds = () => 5 * 60;
+    big.addCrownTicks(5000);
+    let winner: unknown = undefined;
+    game.setWinner = (w) => {
+      winner = w;
+    };
+    const exec = new KingOfTheHillExecution();
+    exec.init(game, 0);
+    // A tribe is not a side
+    const tribe = game.addPlayer(
+      new PlayerInfo("tribe", PlayerType.Bot, null, "tribe_id"),
+    );
+    tribe.conquer(game.ref(3, 8));
+    exec.tick(10);
+    expect(winner).toBeUndefined();
+    for (const t of [...big.tiles()]) big.relinquish(t);
+    exec.tick(20);
+    expect(winner).toBe(small);
+    expect(exec.isActive()).toBe(false);
+  });
+
+  test("a player who is alone from the start plays on", () => {
+    game.config().kingOfTheHillMinutes = () => 30;
+    for (const t of [...small.tiles()]) small.relinquish(t);
+    let winner: unknown = undefined;
+    game.setWinner = (w) => {
+      winner = w;
+    };
+    const exec = new KingOfTheHillExecution();
+    exec.init(game, 0);
+    exec.tick(10);
+    expect(winner).toBeUndefined();
+    expect(exec.isActive()).toBe(true);
+  });
+
+  test("team game: the last team wins at once, however many players it has", async () => {
+    const g = await setup(
+      "half_land_half_ocean",
+      {
+        kingOfTheHill: true,
+        maxTimerValue: 20,
+        gameMode: GameMode.Team,
+        playerTeams: 2,
+      },
+      [
+        new PlayerInfo("a", PlayerType.Human, null, "a_id", false, "AAA"),
+        new PlayerInfo("b", PlayerType.Human, null, "b_id", false, "AAA"),
+        new PlayerInfo("c", PlayerType.Human, null, "c_id", false, "CCC"),
+      ],
+    );
+    const [a, b, c] = ["a_id", "b_id", "c_id"].map((id) => g.player(id));
+    expect(a.team()).toBe(b.team());
+    expect(a.team()).not.toBe(c.team());
+    a.conquer(g.ref(0, 0));
+    b.conquer(g.ref(0, 3));
+    c.conquer(g.ref(0, 6));
+    let winner: unknown = undefined;
+    g.setWinner = (w) => {
+      winner = w;
+    };
+    const exec = new KingOfTheHillExecution();
+    exec.init(g, 0);
+    exec.tick(10);
+    expect(winner).toBeUndefined();
+    c.relinquish(g.ref(0, 6));
+    exec.tick(20);
+    expect(winner).toBe(a.team());
   });
 });

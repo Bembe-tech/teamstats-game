@@ -6,6 +6,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import "./components/TspLobbyProfile";
 import "./components/ZilkaStartPoints";
+import { isTspMap, tspMapFileUrl } from "@openfront/engine-api/game/TspMaps";
 import {
   ClientID,
   GAME_ID_REGEX,
@@ -39,7 +40,6 @@ import {
   translateText,
 } from "../client/Utils";
 import { boostLobby, getApiBase, getUserMe } from "./Api";
-import { isTspMap, tspMapFileUrl } from "@openfront/engine-api/game/TspMaps";
 import { backStack, type BackLayer } from "./BackStack";
 import { BaseModal } from "./components/BaseModal";
 import "./components/ConfirmDialog";
@@ -59,7 +59,6 @@ import { gamePortal } from "./GamePortal";
 import { SendSpectateEvent } from "./LobbyEvents";
 import { PublicLobbySocket } from "./LobbySocket";
 import { JoinLobbyEvent } from "./Main";
-import { UserSettings } from "./UserSettings";
 import { openReplayViewer } from "./replay/ReplayEntry";
 import {
   followClientID,
@@ -67,18 +66,19 @@ import {
   followingUrl,
 } from "./replay/ReplayFollow";
 import { loadLobbyMap, type LobbyScenarioRef } from "./scenario/LobbyScenario";
-import "./scenario/LobbyScenarioCard";
 import {
   publishedScenarioName,
   scenarioThumbnailUrl,
 } from "./scenario/ScenarioName";
-import "./components/CopyButton";
+import "./scenario/LobbyScenarioCard";
 import { ensureServerList, redirectToGameVersion } from "./ServerList";
+import "./components/CopyButton";
+import { terrainMapFileLoader } from "./TerrainMapFileLoader";
 import "./components/LobbyPlayerView";
 import { loginHref, tspMe } from "./TspProfile";
 import "./TspPublicLobbies";
 import "./components/LobbyStoreRow";
-import { terrainMapFileLoader } from "./TerrainMapFileLoader";
+import { UserSettings } from "./UserSettings";
 import {
   disabledUnitsBox,
   hostCheatsBox,
@@ -160,7 +160,8 @@ export class JoinLobbyModal extends BaseModal {
   // Back leaves the lobby like the arrow of this window, after the same question
   private readonly backLayer: BackLayer = {
     close: async () => {
-      if (this.currentLobbyId && !(await this.confirmBeforeClose())) return false;
+      if (this.currentLobbyId && !(await this.confirmBeforeClose()))
+        return false;
       this.leaveLobbyOnClose = true;
       this.close();
     },
@@ -478,9 +479,9 @@ export class JoinLobbyModal extends BaseModal {
                   ${this.gameConfig ? this.renderGameConfig() : html``}
                   ${this.showStoreRow ? html`<lobby-store-row></lobby-store-row>` : nothing}
                   ${
-                    (this.gameConfig?.zilkaMode === true ||
-                      this.gameConfig?.commanders === true ||
-                      this.gameConfig?.buffSites === true)
+                    this.gameConfig?.zilkaMode === true ||
+                    this.gameConfig?.commanders === true ||
+                    this.gameConfig?.buffSites === true
                       ? html`<zilka-start-points
                           class="block"
                           .gameMap=${this.gameConfig.gameMap}
@@ -983,36 +984,38 @@ export class JoinLobbyModal extends BaseModal {
         <span class="text-2xl leading-none">🎨</span>
         <span class="flex-1 min-w-0">
           <span class="block text-sm font-bold uppercase tracking-wider"
-            >Your look: skin, effects and nick</span
+            >${translateText("tsp_lobby.your_look")}</span
           >
           <span class="block text-xs text-white/60"
-            >Pick your skin and colour set here, the others see it when the
-            game starts</span
+            >${translateText("tsp_lobby.your_look_desc")}</span
           >
         </span>
         <span
           class="shrink-0 px-3 py-1.5 rounded-md bg-sky-500 text-white text-xs font-bold uppercase tracking-wider"
-          >${this.profileOpen ? "Close" : "Change"}</span
+          >${this.profileOpen ? translateText("tsp_common.close") : translateText("tsp_common.change")}</span
         >
       </button>
-      ${this.profileOpen
-        ? html`<tsp-lobby-profile
-            class="block mt-2"
-            .clients=${this.players}
-            .myClientID=${this.currentClientID}
-          ></tsp-lobby-profile>`
-        : nothing}
-      ${this.login
-        ? html`<p class="mt-2 text-xs text-white/60">
-            <a
-              href=${loginHref(this.login)}
-              class="text-sky-300 font-bold underline"
-              >Log in with Discord</a
-            >
-            to play with your saved skin and settings. You come back to this
-            lobby.
-          </p>`
-        : nothing}
+      ${
+        this.profileOpen
+          ? html`<tsp-lobby-profile
+              class="block mt-2"
+              .clients=${this.players}
+              .myClientID=${this.currentClientID}
+            ></tsp-lobby-profile>`
+          : nothing
+      }
+      ${
+        this.login
+          ? html`<p class="mt-2 text-xs text-white/60">
+              <a
+                href=${loginHref(this.login)}
+                class="text-sky-300 font-bold underline"
+                >${translateText("tsp_common.log_in_discord")}</a
+              >
+              ${translateText("tsp_lobby.log_in_why")}
+            </p>`
+          : nothing
+      }
     </div>`;
   }
 
@@ -1052,7 +1055,7 @@ export class JoinLobbyModal extends BaseModal {
     >
       <label
         class="text-[10px] font-bold uppercase tracking-widest text-white/50 shrink-0"
-        >Nickname</label
+        >${translateText("tsp_lobby.nickname")}</label
       >
       <input
         class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white text-sm focus:outline-none focus:border-sky-400"
@@ -1064,12 +1067,12 @@ export class JoinLobbyModal extends BaseModal {
         class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold uppercase tracking-wider"
         @click=${save}
       >
-        Save
+        ${translateText("tsp_common.save")}
       </button>
       <button
         type="button"
         class="px-3 py-2 rounded-lg border border-sky-400/40 bg-sky-400/10 hover:bg-sky-400/20 text-sky-300 text-xs font-bold uppercase tracking-wider shrink-0"
-        title="Pick a free skin from the TeamStats.pro Skin Gallery"
+        title=${translateText("tsp_lobby.choose_skin_title")}
         @click=${(e: Event) => {
           e.preventDefault();
           // TspProfile.ts opens the Skin Gallery; picking reloads the page so this game uses it
@@ -1078,7 +1081,7 @@ export class JoinLobbyModal extends BaseModal {
           );
         }}
       >
-        Choose skin
+        ${translateText("tsp_look.choose_skin")}
       </button>
     </form>`;
   }
@@ -1162,7 +1165,9 @@ export class JoinLobbyModal extends BaseModal {
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener("session-reauth", this.onSessionReauth);
-    void tspMe().then((me) => (this.login = me.loggedIn ? "" : (me.login ?? "")));
+    void tspMe().then(
+      (me) => (this.login = me.loggedIn ? "" : (me.login ?? "")),
+    );
     document.addEventListener(EXPERIMENTS_CHANGED, this.onExperimentsChanged);
   }
 

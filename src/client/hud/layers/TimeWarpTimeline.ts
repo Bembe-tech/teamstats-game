@@ -1,12 +1,13 @@
 // TeamStats.Pro "OpenFront 4D": the timeline above the bottom HUD.
-//   left of "now": the last 15 s (click or drag to look back; events that
+//   left of translateText("tsp_time.now"): the last 15 s (click or drag to look back; events that
 //   happened: attacks started, Time Echoes, ghosts, paradoxes, orders fired)
-//   right of "now": the next 30 s (your delayed orders, boats landing,
+//   right of translateText("tsp_time.now"): the next 30 s (your delayed orders, boats landing,
 //   attacks running out of troops, the end of a freeze)
 import { LitElement, html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { TimeWarp } from "../../TimeWarp";
+import { translateText } from "../../Utils";
 import { GameView } from "../../view";
 
 const FUTURE_S = 30;
@@ -82,7 +83,7 @@ export class TimeWarpTimeline extends LitElement implements Controller {
         out.push({
           s: shield,
           icon: "🛡",
-          text: "freeze on you ends",
+          text: translateText("tsp_time.freeze_ends"),
           color: TONE.me,
         });
       }
@@ -92,7 +93,9 @@ export class TimeWarpTimeline extends LitElement implements Controller {
       out.push({
         s: b.etaS,
         icon: "⚓",
-        text: b.mine ? "your boat lands" : "enemy boat lands",
+        text: b.mine
+          ? translateText("tsp_time.your_boat")
+          : translateText("tsp_time.enemy_boat"),
         color: b.mine ? TONE.boat : TONE.foe,
       });
     }
@@ -101,7 +104,9 @@ export class TimeWarpTimeline extends LitElement implements Controller {
       out.push({
         s: f.endsInS,
         icon: "🔮",
-        text: f.incoming ? "attack on you runs out" : "your attack runs out",
+        text: f.incoming
+          ? translateText("tsp_time.attack_on_you")
+          : translateText("tsp_time.your_attack"),
         color: f.incoming ? TONE.foe : TONE.me,
       });
     }
@@ -152,25 +157,28 @@ export class TimeWarpTimeline extends LitElement implements Controller {
       >
         <div
           class="absolute top-0 bottom-0 rounded-l-md bg-amber-900/40"
-          style="left:${this.pctOf(-avail)}%;width:${nowPct -
-          this.pctOf(-avail)}%"
-          title="Look back (click or drag)"
+          style="left:${this.pctOf(-avail)}%;width:${
+            nowPct - this.pctOf(-avail)
+          }%"
+          title=${translateText("tsp_time.look_back")}
         ></div>
         <div
           class="absolute top-0 bottom-0 right-0 rounded-r-md bg-cyan-900/25"
           style="left:${nowPct}%"
-          title="Forecast"
+          title=${translateText("tsp_time.forecast")}
         ></div>
         <div
           class="absolute top-0 bottom-0 w-0.5 bg-white"
           style="left:${nowPct}%"
         ></div>
-        ${past > 0
-          ? html`<div
-              class="absolute top-[-3px] bottom-[-3px] w-1 rounded bg-amber-400"
-              style="left:calc(${this.pctOf(-past)}% - 2px)"
-            ></div>`
-          : nothing}
+        ${
+          past > 0
+            ? html`<div
+                class="absolute top-[-3px] bottom-[-3px] w-1 rounded bg-amber-400"
+                style="left:calc(${this.pctOf(-past)}% - 2px)"
+              ></div>`
+            : nothing
+        }
         ${this.marks(warp).map(
           (m) =>
             html`<span
@@ -178,9 +186,17 @@ export class TimeWarpTimeline extends LitElement implements Controller {
               style="left:${this.pctOf(
                 m.s,
               )}%;color:${m.color};text-shadow:0 0 3px #000"
-              title="${m.s < 0
-                ? `${Math.round(-m.s)} s ago`
-                : `in ${Math.round(m.s)} s`}: ${m.text}"
+              title=${
+                m.s < 0
+                  ? translateText("tsp_time.ago", {
+                      s: Math.round(-m.s),
+                      text: m.text,
+                    })
+                  : translateText("tsp_time.in", {
+                      s: Math.round(m.s),
+                      text: m.text,
+                    })
+              }
               >${m.icon}</span
             >`,
         )}
@@ -190,7 +206,7 @@ export class TimeWarpTimeline extends LitElement implements Controller {
         <span
           class="absolute top-0 -translate-x-1/2 text-[9px] text-white"
           style="left:${nowPct}%"
-          >${past > 0 ? `-${past}s` : "now"}</span
+          >${past > 0 ? `-${past}s` : translateText("tsp_time.now")}</span
         >
         <span class="absolute top-0 right-1 text-[9px] text-gray-400"
           >+${FUTURE_S}s</span

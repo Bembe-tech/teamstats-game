@@ -24,6 +24,8 @@ import {
   tspPatternChoice,
 } from "../TspPattern";
 import { UserSettings } from "../UserSettings";
+import { effectSetText } from "../utilities/EffectText";
+import { translateText } from "../Utils";
 import { animateTspEffect } from "./TspEffectCanvas";
 import { tspSelectedEffects, type TspEffectsPicker } from "./TspEffectsPicker";
 
@@ -164,19 +166,21 @@ export class TspHomeLook extends LitElement {
       ? skin.name
       : this.pattern
         ? this.skins === null
-          ? "Loading…"
-          : "Your skin"
+          ? translateText("tsp_common.loading")
+          : translateText("tsp_look.your_skin")
         : null;
     return html`<div class="tsl-card tsl-skin">
-      <div class="tsl-label">Skin <b>${name ?? "Plain colour"}</b></div>
+      <div class="tsl-label">
+        ${translateText("tsp_look.skin")}
+        <b>${name ?? translateText("tsp_look.plain")}</b>
+      </div>
       <div class="tsl-prev">
         ${
           skin
             ? html`<canvas data-tsl-skin width="440" height="224"></canvas> ${
                   skin.owner
                     ? html`<span class="tsl-tag"
-                        >by
-                        ${skin.owner}${
+                        >${translateText("tsp_look.by", { name: skin.owner })}${
                           skin.rating
                             ? html` · ★ ${skin.rating.toFixed(1)}`
                             : nothing
@@ -186,11 +190,13 @@ export class TspHomeLook extends LitElement {
                 }`
             : html`<div class="tsl-plain">
                 <div>
-                  <b>${this.pattern ? "Skin chosen" : "No skin yet"}</b>
+                  <b
+                    >${this.pattern ? translateText("tsp_look.skin_chosen") : translateText("tsp_look.no_skin_yet")}</b
+                  >
                   ${
                     this.pattern
-                      ? "Its preview needs the gallery"
-                      : "Your land is one plain colour"
+                      ? translateText("tsp_look.preview_needs")
+                      : translateText("tsp_look.one_colour")
                   }
                 </div>
               </div>`
@@ -205,7 +211,7 @@ export class TspHomeLook extends LitElement {
               new CustomEvent("tsp-open-skins", { detail: { reload: false } }),
             )}
         >
-          Choose skin
+          ${translateText("tsp_look.choose_skin")}
         </button>
         ${
           this.pattern
@@ -214,11 +220,11 @@ export class TspHomeLook extends LitElement {
                 class="tsl-ghost"
                 @click=${() => setTspPatternChoice(null)}
               >
-                Remove
+                ${translateText("tsp_common.remove")}
               </button>`
             : nothing
         }
-        <span class="tsl-muted">Free skins from the TeamStats.pro gallery</span>
+        <span class="tsl-muted">${translateText("tsp_look.free_gallery")}</span>
       </div>
     </div>`;
   }
@@ -229,21 +235,25 @@ export class TspHomeLook extends LitElement {
     const atomTheme = themeOf(this.effects.atom);
     return html`<div class="tsl-card">
       <div class="tsl-label">
-        Effects &amp; colour sets
+        ${translateText("tsp_look.effects_sets")}
         <b
           >${
             whole
-              ? whole.name + " set"
+              ? translateText("tsp_look.set_name", { name: whole.name })
               : n === 0
-                ? "Default"
-                : `Mixed · ${n} of ${TSP_EFFECT_SLOTS.length}`
+                ? translateText("tsp_look.default")
+                : translateText("tsp_look.mixed", {
+                    n,
+                    all: TSP_EFFECT_SLOTS.length,
+                  })
           }</b
         >
       </div>
       <div class="tsl-prev" style="height:112px">
         <canvas data-tsl-fx></canvas>
         <span class="tsl-tag"
-          >Atom bomb${atomTheme ? " · " + atomTheme.name : " · default"}</span
+          >${translateText("tsp_look.atom_bomb")} ·
+          ${atomTheme ? atomTheme.name : translateText("tsp_look.default")}</span
         >
       </div>
       <div class="tsl-sets">
@@ -252,7 +262,7 @@ export class TspHomeLook extends LitElement {
             html`<button
               type="button"
               class="tsl-set ${this.wearsSet(t) ? "on" : ""}"
-              title="${t.name}: ${t.desc} (click to wear the whole set)"
+              title=${translateText("tsp_look.wear_whole", { name: t.name, desc: effectSetText(t.id) ?? t.desc })}
               @click=${() => this.equipSet(t)}
             >
               <span class="tsl-sw"
@@ -271,7 +281,7 @@ export class TspHomeLook extends LitElement {
               "tsp-effects-picker",
             )?.openWindow()}
         >
-          All effects
+          ${translateText("tsp_look.all_effects")}
         </button>
         ${
           n > 0
@@ -280,13 +290,11 @@ export class TspHomeLook extends LitElement {
                 class="tsl-ghost"
                 @click=${() => this.clearEffects()}
               >
-                Reset
+                ${translateText("tsp_look.reset")}
               </button>`
             : nothing
         }
-        <span class="tsl-muted"
-          >Click a set to wear it, or mix single effects</span
-        >
+        <span class="tsl-muted">${translateText("tsp_look.click_set")}</span>
       </div>
       <tsp-effects-picker bare></tsp-effects-picker>
     </div>`;
@@ -299,19 +307,16 @@ export class TspHomeLook extends LitElement {
       <section class="tsl">
         <div class="tsl-head">
           <div>
-            <div class="tsl-kicker">Your look</div>
-            <h3 class="tsl-title">Skin and effects</h3>
-            <p class="tsl-sub">
-              What other players see in your games. Free for everyone, saved in
-              this browser (or on your account when logged in).
-            </p>
+            <div class="tsl-kicker">${translateText("tsp_look.your_look")}</div>
+            <h3 class="tsl-title">${translateText("tsp_look.skin_effects")}</h3>
+            <p class="tsl-sub">${translateText("tsp_look.home_intro")}</p>
           </div>
           <button
             type="button"
             class="tsl-link"
             @click=${() => window.dispatchEvent(new CustomEvent("tsp-open-profile"))}
           >
-            Profile &amp; settings
+            ${translateText("tsp_look.profile_settings")}
           </button>
         </div>
         <div class="tsl-grid">${this.skinCard()} ${this.effectsCard()}</div>

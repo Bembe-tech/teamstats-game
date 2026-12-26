@@ -75,8 +75,8 @@ async function runOne(seed: string) {
   } as unknown as GameStartInfo;
   const config = new EngineConfig(gameConfig, false);
   (
-    config as unknown as { percentageTilesOwnedToWin(): number }
-  ).percentageTilesOwnedToWin = () => 101;
+    config as unknown as { percentageTilesOwnedToWinTenths(): number }
+  ).percentageTilesOwnedToWinTenths = () => 1010;
   const { loadTerrainMap } = (await import(
     `../../../packages/engine-lib/src/game/TerrainMapLoader.ts?game=${seed}`
   )) as typeof import("@openfront/engine-lib/game/TerrainMapLoader");
@@ -128,7 +128,22 @@ async function runOne(seed: string) {
     const any = game.players().find((p) => p.zilkaSites() !== null);
     for (const s of any?.zilkaSites() ?? []) {
       const prev = seenSites.get(s.id);
-      if (prev === undefined) seenSites.set(s.id, "spawned");
+      if (prev === undefined) {
+        seenSites.set(s.id, "spawned");
+        if (s.kind === "state") {
+          const ranked = game
+            .players()
+            .filter((p) => p.type() !== PlayerType.Bot)
+            .sort((a, b) => b.numTilesOwned() - a.numTilesOwned());
+          const rank = ranked.findIndex((p) => p === game.owner(s.tile)) + 1;
+          captures.push(
+            `${Math.floor(game.elapsedGameSeconds() / 60)}m STATE appears on the land of #${rank}, sizes ${ranked
+              .slice(0, 3)
+              .map((p) => p.displayName() + " " + p.numTilesOwned())
+              .join(", ")}`,
+          );
+        }
+      }
       if (s.holder !== 0 && prev !== `held:${s.holder}`) {
         seenSites.set(s.id, `held:${s.holder}`);
         const p = game.playerBySmallID(s.holder) as never as {

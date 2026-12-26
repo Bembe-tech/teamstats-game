@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HeadsUpMessage } from "../../src/client/hud/layers/HeadsUpMessage";
+import { UserSettings } from "../../src/client/UserSettings";
 
 function dispatchPointer(
   target: EventTarget,
@@ -158,6 +159,78 @@ describe("HeadsUpMessage spawn message", () => {
     await element.updateComplete;
     expect(element.textContent).not.toContain("heads_up_message.catching_up");
     expect(element.querySelector(".fixed")).toBeNull();
+    element.remove();
+  });
+});
+
+describe("HeadsUpMessage sound hint", () => {
+  const game = (isReplay = false) => ({
+    updatesSinceLastTick: () => null,
+    ticks: () => 0,
+    inSpawnPhase: () => true,
+    isSpawnImmunityActive: () => false,
+    elapsedGameSeconds: () => 0,
+    players: () => [],
+    myPlayer: () => null,
+    config: () => ({
+      numSpawnPhaseTurns: () => 300,
+      hasExtendedSpawnImmunity: () => false,
+      overtimeConfig: () => ({ enabled: false, startMinutes: 0 }),
+      isReplay: () => isReplay,
+      isIntentionalSpectator: () => false,
+      isRandomSpawn: () => false,
+      bossMode: () => false,
+      gameConfig: () => ({ tutorial: false }),
+    }),
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    // The settings cache outlives a cleared storage
+    new UserSettings().resetAudio();
+  });
+  afterEach(() => localStorage.clear());
+
+  async function show(isReplay = false): Promise<HeadsUpMessage> {
+    const element = document.createElement(
+      "heads-up-message",
+    ) as HeadsUpMessage;
+    (element as unknown as { game: unknown }).game = game(isReplay);
+    document.body.appendChild(element);
+    element.tick();
+    await element.updateComplete;
+    return element;
+  }
+  const buttons = (el: HeadsUpMessage) =>
+    el.querySelectorAll<HTMLButtonElement>("[data-sound-hint] button");
+
+  it("turns the sound on and does not come back", async () => {
+    const element = await show();
+    buttons(element)[0].click();
+    expect(new UserSettings().audioVolume("master")).toBeGreaterThan(0);
+    element.tick();
+    await element.updateComplete;
+    expect(element.querySelector("[data-sound-hint]")).toBeNull();
+    element.remove();
+  });
+
+  it("keeps the sound off when asked, and does not ask again", async () => {
+    const element = await show();
+    buttons(element)[1].click();
+    expect(new UserSettings().audioVolume("master")).toBe(0);
+    element.remove();
+    const next = await show();
+    expect(next.querySelector("[data-sound-hint]")).toBeNull();
+    next.remove();
+  });
+
+  it("is silent for a player who chose a volume, and in replays", async () => {
+    const replay = await show(true);
+    expect(replay.querySelector("[data-sound-hint]")).toBeNull();
+    replay.remove();
+    new UserSettings().setAudioVolume("master", 0);
+    const element = await show();
+    expect(element.querySelector("[data-sound-hint]")).toBeNull();
     element.remove();
   });
 });

@@ -6,6 +6,7 @@ import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { loadTspMaps } from "./TspMapsClient";
+import { dateLocale, translateText } from "./Utils";
 
 interface LastGame {
   gameID: string;
@@ -28,14 +29,16 @@ const PAGE = 10;
 
 function ago(t: number): string {
   const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(t).toLocaleDateString();
+  if (s < 60) return translateText("tsp_home.just_now");
+  if (s < 3600)
+    return translateText("tsp_home.min_ago", { n: Math.floor(s / 60) });
+  if (s < 86400)
+    return translateText("tsp_home.h_ago", { n: Math.floor(s / 3600) });
+  return new Date(t).toLocaleDateString(dateLocale());
 }
 function length(sec: number): string {
   const m = Math.floor(sec / 60);
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m + " min";
 }
 
 @customElement("tsp-last-games")
@@ -76,9 +79,13 @@ export class TspLastGames extends LitElement {
 
   private winnerText(g: LastGame): string {
     if (g.winnerTeam)
-      return `${g.winnerTeam} won${g.winners.length ? ` (${g.winners.join(", ")})` : ""}`;
-    if (g.winners.length) return `${g.winners.join(", ")} won`;
-    return "No winner";
+      return translateText("tsp_home.won", {
+        name:
+          g.winnerTeam + (g.winners.length ? ` (${g.winners.join(", ")})` : ""),
+      });
+    if (g.winners.length)
+      return translateText("tsp_home.won", { name: g.winners.join(", ") });
+    return translateText("tsp_home.no_winner");
   }
 
   render() {
@@ -92,71 +99,77 @@ export class TspLastGames extends LitElement {
       >
         <span
           style="font:800 12px Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8f9bab"
-          >Last games</span
+          >${translateText("tsp_home.last_games")}</span
         >
         <span style="font-size:12px;color:#8f9bab"
-          >${this.games.length ? "Replays work until the next game update" : ""}</span
+          >${this.games.length ? translateText("tsp_home.replays_work") : ""}</span
         >
       </div>
-      ${list.length === 0
-        ? html`<div style="color:#8f9bab;font-size:13px;padding:6px 0">
-            No finished games yet.
-          </div>`
-        : list.map(
-            (g) =>
-              html`<div
-                style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)"
-              >
-                <div style="flex:1;min-width:0">
-                  <div
-                    style="font-weight:800;font-size:14px;color:#edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-                  >
-                    ${mapLabel(g.map) || "Game"}
-                    <span style="color:#8f9bab;font-weight:600"
-                      >·
-                      ${nice(g.mode)}${g.teams && /team/i.test(g.mode)
-                        ? ` (${g.teams})`
-                        : ""}${g.fog ? " · Fog of War" : ""}</span
+      ${
+        list.length === 0
+          ? html`<div style="color:#8f9bab;font-size:13px;padding:6px 0">
+              ${translateText("tsp_home.no_games")}
+            </div>`
+          : list.map(
+              (g) =>
+                html`<div
+                  style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)"
+                >
+                  <div style="flex:1;min-width:0">
+                    <div
+                      style="font-weight:800;font-size:14px;color:#edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
                     >
+                      ${mapLabel(g.map) || translateText("tsp_home.game")}
+                      <span style="color:#8f9bab;font-weight:600"
+                        >·
+                        ${nice(g.mode)}${
+                          g.teams && /team/i.test(g.mode) ? ` (${g.teams})` : ""
+                        }${g.fog ? ` · ${translateText("tsp_modes.fog")}` : ""}</span
+                      >
+                    </div>
+                    <div
+                      style="font-size:12px;color:#57e6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
+                    >
+                      🏆 ${this.winnerText(g)}
+                    </div>
+                    <div
+                      style="font-size:12px;color:#8f9bab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
+                      title=${g.players.join(", ")}
+                    >
+                      ${ago(g.end)} · ${length(g.duration)} ·
+                      ${translateText("tsp_home.n_players", { n: g.players.length })}:
+                      ${g.players.slice(0, 8).join(", ")}${
+                        g.players.length > 8 ? ", …" : ""
+                      }
+                    </div>
                   </div>
-                  <div
-                    style="font-size:12px;color:#57e6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-                  >
-                    🏆 ${this.winnerText(g)}
-                  </div>
-                  <div
-                    style="font-size:12px;color:#8f9bab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-                    title=${g.players.join(", ")}
-                  >
-                    ${ago(g.end)} · ${length(g.duration)} · ${g.players.length}
-                    player${g.players.length === 1 ? "" : "s"}:
-                    ${g.players.slice(0, 8).join(", ")}${g.players.length > 8
-                      ? ", …"
-                      : ""}
-                  </div>
-                </div>
-                ${g.replay
-                  ? html`<a
-                      href=${"/game/" + g.gameID}
-                      style="padding:8px 14px;border-radius:10px;background:#3d7dff;color:#fff;font-weight:800;text-decoration:none;flex:none"
-                      >Watch replay</a
-                    >`
-                  : html`<span
-                      style="font-size:12px;color:#8f9bab;flex:none;max-width:110px;text-align:right"
-                      title="This game was played on an older version of the game, which cannot replay it any more."
-                      >Older version</span
-                    >`}
-              </div>`,
-          )}
-      ${this.games.length > this.shown
-        ? html`<button
-            type="button"
-            @click=${() => (this.shown += PAGE)}
-            style="margin-top:8px;width:100%;padding:9px;border-radius:10px;border:1px solid rgba(110,168,255,.25);background:transparent;color:#6ea8ff;font-weight:700;cursor:pointer"
-          >
-            Show more
-          </button>`
-        : nothing}
+                  ${
+                    g.replay
+                      ? html`<a
+                          href=${"/game/" + g.gameID}
+                          style="padding:8px 14px;border-radius:10px;background:#3d7dff;color:#fff;font-weight:800;text-decoration:none;flex:none"
+                          >${translateText("tsp_home.watch")}</a
+                        >`
+                      : html`<span
+                          style="font-size:12px;color:#8f9bab;flex:none;max-width:110px;text-align:right"
+                          title=${translateText("tsp_home.old_version_title")}
+                          >${translateText("tsp_home.old_version")}</span
+                        >`
+                  }
+                </div>`,
+            )
+      }
+      ${
+        this.games.length > this.shown
+          ? html`<button
+              type="button"
+              @click=${() => (this.shown += PAGE)}
+              style="margin-top:8px;width:100%;padding:9px;border-radius:10px;border:1px solid rgba(110,168,255,.25);background:transparent;color:#6ea8ff;font-weight:700;cursor:pointer"
+            >
+              ${translateText("tsp_common.show_more")}
+            </button>`
+          : nothing
+      }
     </section>`;
   }
 }

@@ -61,17 +61,17 @@ import "./components/ListLobbyDialog";
 import { ZILKA_DIFFICULTY, ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
 import "./components/LobbyPlayerView";
 import "./components/LobbyPresetControls";
-import { readHostedLobby, rememberHostedLobby } from "./HostedLobbySession";
+import { ListLobbyOptions } from "./components/ListLobbyDialog";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
 import "./components/TspLobbyProfile";
 import "./TspClans";
-import { ListLobbyOptions } from "./components/ListLobbyDialog";
-import "./components/ZilkaStartPoints";
 import { modalHeader } from "./components/ui/ModalHeader";
+import "./components/ZilkaStartPoints";
 import { fetchCosmetics, InsufficientCurrency } from "./Cosmetics";
 import { gamePortal } from "./GamePortal";
 import { HIDDEN_MODES } from "./HiddenModes";
+import { readHostedLobby, rememberHostedLobby } from "./HostedLobbySession";
 import { whenModalLoaded } from "./LazyModals";
 import {
   SendSetLobbyMapEvent,
@@ -117,11 +117,9 @@ import {
   sliderToNationsConfig,
   toOptionalNumber,
 } from "./utilities/GameConfigHelpers";
-import {
-  clashingModes,
-  modesWithoutTheirTeams,
-} from "./utilities/ModeRules";
 import { notableLobbySettings } from "./utilities/LobbySettingsSummary";
+import { clashingModes, modesWithoutTheirTeams } from "./utilities/ModeRules";
+import { serverText } from "./utilities/ServerText";
 import { getMapName } from "./Utils";
 import { buffsDescription } from "./ZilkaInfo";
 
@@ -764,18 +762,18 @@ export class HostLobbyModal extends BaseModal {
       @click=${() => void this.tspSetPublic(!this.tspPublic)}
       title=${
         this.tspPublic
-          ? "Listed on the home page, anyone can join. Click to make it private."
-          : "Only people with the invite link can join. Click to list it on the home page."
+          ? translateText("tsp_lobby.public_on_title")
+          : translateText("tsp_lobby.public_off_title")
       }
     >
       <span
         style="font:800 11px Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase"
-        >Public game<small
+        >${translateText("tsp_lobby.public_game")}<small
           style="display:block;margin-top:2px;font:500 11px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:#8f9bab"
           >${
             this.tspPublic
-              ? "On: listed on the home page, anyone can join"
-              : "Off: only people with your link can join"
+              ? translateText("tsp_lobby.public_on")
+              : translateText("tsp_lobby.public_off")
           }</small
         ></span
       >
@@ -800,12 +798,17 @@ export class HostLobbyModal extends BaseModal {
         public?: boolean;
         error?: string;
       };
-      if (!r.ok) throw new Error(d.error ?? "Could not change it");
+      if (!r.ok)
+        throw new Error(
+          d.error
+            ? serverText(d.error)
+            : translateText("tsp_lobby.public_failed"),
+        );
       this.tspPublic = d.public === true;
       showToast(
         this.tspPublic
-          ? "Your lobby is public on the home page"
-          : "Your lobby is private again",
+          ? translateText("tsp_lobby.now_public")
+          : translateText("tsp_lobby.now_private"),
         "green",
         1800,
       );
@@ -837,15 +840,15 @@ export class HostLobbyModal extends BaseModal {
       </div>`;
     return html`<section class="ts-modes-tab">
       <div class="ts-modes-intro">
-        <h3 class="ts-h">TeamStats Gamemodes</h3>
-        <p>Our own rules on top of the normal game. Mix them as you like.</p>
+        <h3 class="ts-h">${translateText("tsp_lobby.gamemodes")}</h3>
+        <p>${translateText("tsp_modes.intro")}</p>
       </div>
       <div class="ts-mode-grid">
         ${card(
           this.fogOfWar,
           "🌫",
-          "Fog of War",
-          "You only see around your land and units. Warships, SAMs and ports see further, so scout. Bigger countries, upgraded buildings and your railroads see further too. Spawns are hidden while players pick a spot. Your own nuke lights up its flight and the blast for a few seconds. " +
+          translateText("tsp_modes.fog"),
+          translateText("tsp_modes.fog_desc") +
             translateText("zilka.fog_rules", { cost: "3M" }),
           () => {
             this.fogOfWar = !this.fogOfWar;
@@ -855,8 +858,8 @@ export class HostLobbyModal extends BaseModal {
         ${card(
           this.kingOfTheHill,
           "👑",
-          "King of the Hill",
-          "The biggest player wears the crown and collects crown time. If the game has a Game length, whoever held the crown longest when the time runs out wins (in teams: the team's total). Without one the game ends as usual and crown time is just for glory.",
+          translateText("tsp_modes.koth"),
+          translateText("tsp_modes.koth_desc"),
           () => {
             this.kingOfTheHill = !this.kingOfTheHill;
             if (this.kingOfTheHill) this.kingOfTheHill2 = false;
@@ -864,8 +867,7 @@ export class HostLobbyModal extends BaseModal {
           },
           this.kingOfTheHill
             ? html`<span class="ts-mode-hint"
-                >⏱ Time limit is optional: turn on <b>Game length</b> in Options
-                (recommended: 30 min). Without it the game ends as usual.</span
+                >${translateText("tsp_modes.koth_hint")}</span
               >`
             : nothing,
         )}
@@ -875,8 +877,8 @@ export class HostLobbyModal extends BaseModal {
             : card(
                 this.selectSilo,
                 "🚀",
-                "Select Silo mode",
-                "Number your missile silos 1-9 (click a silo, pick a number). With a nuke selected, the mouse wheel switches the launch silo in number order, so you can fire from a farther silo and fly around SAMs. Without picking one, the nearest ready silo fires as usual.",
+                translateText("tsp_modes.silo"),
+                translateText("tsp_modes.silo_desc"),
                 () => {
                   this.selectSilo = !this.selectSilo;
                   this.putGameConfig();
@@ -886,8 +888,8 @@ export class HostLobbyModal extends BaseModal {
         ${card(
           this.homeEconomy,
           "🏝",
-          "Self Economy",
-          "No trade with anyone else, allies included. Trade ships sail between your own ports, and every train stop pays a flat 35k gold.",
+          translateText("tsp_modes.self_economy"),
+          translateText("tsp_modes.self_economy_desc"),
           () => {
             this.homeEconomy = !this.homeEconomy;
             this.putGameConfig();
@@ -896,18 +898,15 @@ export class HostLobbyModal extends BaseModal {
       </div>
       <div class="ts-modes-wip">
         <div class="ts-modes-wip-head">
-          <h4>🚧 Work in progress</h4>
-          <p>
-            Still being built and tested. They work, but rules and balance can
-            change.
-          </p>
+          <h4>${translateText("tsp_modes.wip")}</h4>
+          <p>${translateText("tsp_modes.wip_desc")}</p>
         </div>
         <div class="ts-mode-grid">
           ${card(
             this.improvedTeams,
             "🏹",
-            "Improved Teams",
-            "Teams that see what their mates do. Arrows on the map show every attack (who hits whom, with the troops sent), and your team's troop and gold gifts of the last minute (green = troops, gold = gold). Attacks on your team glow red. Everyone starts with a city already built and 50% more troops. Sent troops travel by train when your cities are rail-linked to your mate's, otherwise by a fast troop ship (3x a trade ship) between ports on the same sea; no link = no sending. Submarines: hidden, sonar, torpedoes, atom bomb. Warships repair at allied ports and, like submarines, sail out of a falling nuke's blast. Always 2 teams, each on its own side of the map (players are never mixed; pick below which side Red starts on). The map's nations are pirates: each holds its whole island from the start, has 2 warships, never attacks first, fights back, and keeps a treasury (1M gold, growing) for whoever conquers it. Played on its own maps (Pirate Seas for now): turning it on switches the map. In Tribes and Nations you pick the smart bots per team; the pirates come from the map. Turns on Teams (2) and troop/gold donations.",
+            translateText("tsp_modes.improved_teams"),
+            translateText("tsp_modes.improved_teams_desc"),
             () => {
               this.improvedTeams = !this.improvedTeams;
               if (this.improvedTeams) {
@@ -928,12 +927,12 @@ export class HostLobbyModal extends BaseModal {
             },
             this.improvedTeams
               ? html`<div class="ts-mode-field ts-mode-sides">
-                  Red team spawns:
+                  ${translateText("tsp_modes.red_spawns")}
                   ${(
                     [
-                      ["red_left", "Left"],
-                      ["red_right", "Right"],
-                      ["random", "Random"],
+                      ["red_left", translateText("tsp_modes.side_left")],
+                      ["red_right", translateText("tsp_modes.side_right")],
+                      ["random", translateText("tsp_modes.side_random")],
                     ] as const
                   ).map(
                     ([value, label]) =>
@@ -954,7 +953,7 @@ export class HostLobbyModal extends BaseModal {
           ${card(
             this.commanders,
             "🎖️",
-            "Commanders",
+            translateText("tsp_modes.commanders"),
             translateText("zilka.commanders_desc", {
               min: ZILKA.ultimateCooldownSec / 60,
             }),
@@ -963,25 +962,29 @@ export class HostLobbyModal extends BaseModal {
               this.commanders = !this.commanders;
               this.putGameConfig();
             },
-            html`<span class="ts-mode-hint">✍️ Created by <b>Zilka</b></span>`,
+            html`<span class="ts-mode-hint"
+              >${translateText("tsp_modes.created_by_zilka")}</span
+            >`,
           )}
           ${card(
             this.buffSites,
             "🛢️",
-            "Buffs",
+            translateText("tsp_modes.buffs"),
             buffsDescription(),
             () => {
               this.zilkaDifficulty(!this.buffSites);
               this.buffSites = !this.buffSites;
               this.putGameConfig();
             },
-            html`<span class="ts-mode-hint">✍️ Created by <b>Zilka</b></span>`,
+            html`<span class="ts-mode-hint"
+              >${translateText("tsp_modes.created_by_zilka")}</span
+            >`,
           )}
           ${card(
             this.strongNations,
             "🤖",
-            "Humans vs Strong Nations",
-            "All humans are one team against a team of strong AI nations. The nations play together like a good squad: they pick one target and hit it together, keep their troops near the fastest growth, send troops and gold to the teammates on the front and hit back when attacked. They always use the best (Impossible) tactics but have the same troops as you; pick difficulty Impossible to also give them +25% troops. Nations count: same as humans unless you set it in Options. Turns on Humans vs Nations.",
+            translateText("tsp_modes.strong_nations"),
+            translateText("tsp_modes.strong_nations_desc"),
             () => {
               this.strongNations = !this.strongNations;
               if (this.strongNations) {
@@ -997,8 +1000,8 @@ export class HostLobbyModal extends BaseModal {
           ${card(
             this.testLimit,
             "📈",
-            "TeamStats Test Limit",
-            "A stress test of the game (private lobbies only, best played alone): always the huge World 10000 map (no other map can be picked) with 1000 AI nations (change the number in Options). The game cuts corners to stay smooth: nations think half as often and plan no MIRVs, surrounded land is checked every 10 s and names move every 10 s. Turning it on switches the map.",
+            translateText("tsp_modes.test_limit"),
+            translateText("tsp_modes.test_limit_desc"),
             () => {
               this.testLimit = !this.testLimit;
               if (this.testLimit) {
@@ -1013,8 +1016,8 @@ export class HostLobbyModal extends BaseModal {
           ${card(
             this.bossMode,
             "👹",
-            "Boss Mode",
-            "You (the host) are the boss, everyone else is one team against you and can send each other troops and gold. You pick your spawn first (it is locked), then the challengers pick theirs. The boss starts on a bigger region, has Self Economy (own ports trade with each other, every train stop pays 35k, no trade with anyone) and about 70% of the whole team's troop growth. Challengers start with 5M gold and earn double gold. No nations, no MIRVs, 90 s PVP protection at the start. Kill the boss to win; the boss wins by wiping out the team. Turns on Teams (2).",
+            translateText("tsp_modes.boss"),
+            translateText("tsp_modes.boss_desc"),
             () => {
               this.bossMode = !this.bossMode;
               if (this.bossMode) {
@@ -1030,8 +1033,8 @@ export class HostLobbyModal extends BaseModal {
           ${card(
             this.troopsAndWorkers,
             "⚒️",
-            "Troops and Workers",
-            "The old troops/workers slider is back. Your population is split into troops and workers: troops attack and defend, workers make the gold (there is no flat income). A slider under your troop bar sets the split (start 70% troops). More workers = much more gold but a smaller army, so you can build an economy and switch back to troops before a war (troops come back slowly, about 1% of your cap per second). Nukes kill workers too.",
+            translateText("tsp_modes.troops_workers"),
+            translateText("tsp_modes.troops_workers_desc"),
             () => {
               this.troopsAndWorkers = !this.troopsAndWorkers;
               this.putGameConfig();
@@ -1040,8 +1043,8 @@ export class HostLobbyModal extends BaseModal {
           ${card(
             this.airports,
             "✈️",
-            "Airports and Planes",
-            "Ports become airports, built anywhere on your land (also on maps without water). Trade ships become cargo planes flying straight between airports, longer flights pay more. Boats become troop planes: pick any land tile, troops take off from your nearest land and land right there (free and no cooldown, like a boat, max 3 in the air). Warships become fighters that take off from an airport, patrol and shoot planes down. SAMs shoot down enemy troop planes on their way to land, and a nuke destroys every plane in its blast.",
+            translateText("tsp_modes.airports"),
+            translateText("tsp_modes.airports_desc"),
             () => {
               this.airports = !this.airports;
               this.putGameConfig();
@@ -1053,8 +1056,8 @@ export class HostLobbyModal extends BaseModal {
               : card(
                   this.timeWarp,
                   "⏳",
-                  "4D Time Warp",
-                  "Time is the fourth dimension. Look back up to 15 s to see how the map changed, and a forecast shows where boats land and how far attacks get in the next 10 s. Twice per game a Time Echo gives back the land you lost in the last 10 s and freezes attacks on you for 5 s (costs 30% of your gold, at least 100K).",
+                  translateText("tsp_modes.time_warp"),
+                  translateText("tsp_modes.time_warp_desc"),
                   () => {
                     this.timeWarp = !this.timeWarp;
                     this.putGameConfig();
@@ -1067,8 +1070,8 @@ export class HostLobbyModal extends BaseModal {
               : card(
                   this.kingOfTheHill2,
                   "🏰",
-                  "King of the Hill 2",
-                  "A throne stands on the land nearest the map center (the middle island on Surrounded-like maps). Own a tile in the throne zone and station troops there: the side with the biggest garrison reigns. The reign clock only runs while the garrison is a big part of your whole army and you pay gold every second, and the longer you reign the more gold and troops each second costs. A bigger garrison takes the throne over. First to reach the reign time wins (teams share garrison and reign). Land size does not win.",
+                  translateText("tsp_modes.koth2"),
+                  translateText("tsp_modes.koth2_desc"),
                   () => {
                     this.kingOfTheHill2 = !this.kingOfTheHill2;
                     if (this.kingOfTheHill2) this.kingOfTheHill = false;
@@ -1076,7 +1079,7 @@ export class HostLobbyModal extends BaseModal {
                   },
                   this.kingOfTheHill2
                     ? html`<label class="ts-mode-field"
-                          >Reign to win
+                          >${translateText("tsp_modes.koth2_reign")}
                           <input
                             type="number"
                             min="1"
@@ -1087,7 +1090,7 @@ export class HostLobbyModal extends BaseModal {
                           />
                           min</label
                         ><label class="ts-mode-field"
-                          >Garrison at least
+                          >${translateText("tsp_modes.koth2_garrison")}
                           <input
                             type="number"
                             min="5"
@@ -1096,7 +1099,7 @@ export class HostLobbyModal extends BaseModal {
                             @input=${this.handleKoth2ShareInput}
                             @keydown=${this.handleOvertimeMinutesKeyDown}
                           />
-                          % of army</label
+                          ${translateText("tsp_modes.koth2_share")}</label
                         >`
                     : nothing,
                 )
@@ -1105,12 +1108,12 @@ export class HostLobbyModal extends BaseModal {
       </div>
       <div class="ts-mode-notes">
         <div>
-          <b>👥 Manual teams</b> In team mode, open the Players tab and drag a
-          player (or tap the player, then the team) to move them.
+          <b>${translateText("tsp_modes.manual_teams_b")}</b>
+          ${translateText("tsp_modes.manual_teams_desc")}
         </div>
         <div>
-          <b>⏱ Scheduled start</b> Pick "Start in" next to Start Game: the
-          countdown starts the game for everyone.
+          <b>${translateText("tsp_modes.scheduled_b")}</b>
+          ${translateText("tsp_modes.scheduled_desc")}
         </div>
       </div>
     </section>`;
@@ -1121,12 +1124,12 @@ export class HostLobbyModal extends BaseModal {
     const players = this.clients.filter((c) => !c.spectator).length;
     const tabs: [typeof this.tab, string, string][] = [
       ["map", translateText("map.map"), "🗺"],
-      ["gamemodes", "TeamStats Gamemodes", "⭐"],
+      ["gamemodes", translateText("tsp_lobby.gamemodes"), "⭐"],
       ["mode", translateText("host_modal.tribes_and_nations"), "⚔"],
       ["options", translateText("game_settings.options"), "⚙"],
       ["units", translateText("game_settings.disable_units"), "🚫"],
       ["players", `${translateText("host_modal.players")} (${players})`, "👥"],
-      ["profile", "Your Profile and settings", "👤"],
+      ["profile", translateText("tsp_lobby.profile_tab"), "👤"],
     ];
     return html`<nav class="ts-tabs" role="tablist">
       ${tabs.map(
@@ -1148,7 +1151,7 @@ export class HostLobbyModal extends BaseModal {
   // server's start delay); the countdown then starts it for everyone.
   private renderStartIn() {
     const options: [number, string][] = [
-      [3, "Now"],
+      [3, translateText("tsp_lobby.start_now")],
       [60, "1 min"],
       [120, "2 min"],
       [300, "5 min"],
@@ -1158,7 +1161,7 @@ export class HostLobbyModal extends BaseModal {
     const current = this.startDelayValue ?? 0;
     const counting = this.lobbyStartAt !== null;
     return html`<div class="ts-startin">
-      <span class="ts-side-label">Start in</span>
+      <span class="ts-side-label">${translateText("tsp_lobby.start_in")}</span>
       ${options.map(
         ([seconds, label]) =>
           html`<button
@@ -1237,14 +1240,17 @@ export class HostLobbyModal extends BaseModal {
           <span>${translateText("host_modal.players")}</span><b>${players}</b>
         </div>
         <div>
-          <span>Bots / Nations</span><b>${this.bots} / ${this.seatNations()}</b>
+          <span>${translateText("tsp_lobby.bots_nations")}</span
+          ><b>${this.bots} / ${this.seatNations()}</b>
         </div>
       </div>
       <div class="ts-side-opts">
-        <div class="ts-side-label">Enabled</div>
+        <div class="ts-side-label">${translateText("tsp_lobby.enabled")}</div>
         ${
           settings.length === 0
-            ? html`<div class="ts-side-none">Standard rules</div>`
+            ? html`<div class="ts-side-none">
+                ${translateText("tsp_lobby.standard_rules")}
+              </div>`
             : settings.map(
                 (s) =>
                   html`<span class="ts-opt"
@@ -1260,10 +1266,10 @@ export class HostLobbyModal extends BaseModal {
       ${
         this.createError !== null && !this.lobbyId
           ? html`<div class="ts-create-error" role="alert">
-              <b>Lobby not created</b>
+              <b>${translateText("tsp_lobby.not_created")}</b>
               <span>${this.createError}</span>
               <button type="button" @click=${() => location.assign("/")}>
-                Try again
+                ${translateText("tsp_lobby.try_again")}
               </button>
             </div>`
           : nothing
@@ -1281,7 +1287,10 @@ export class HostLobbyModal extends BaseModal {
           if (!this.lobbyId) return;
           if (this.sharesLink()) {
             try {
-              await navigator.share({ title: "TeamStats.Pro lobby", url: link });
+              await navigator.share({
+                title: translateText("tsp_lobby.share_title"),
+                url: link,
+              });
               return;
             } catch (e) {
               // Closed without picking an app; anything else: copy it instead
@@ -1290,20 +1299,20 @@ export class HostLobbyModal extends BaseModal {
           }
           try {
             await copyToClipboard(link);
-            showToast("Invite link copied", "green", 1500);
+            showToast(translateText("tsp_lobby.link_copied"), "green", 1500);
           } catch {
             // Clipboard blocked: show the link so it can be copied by hand
-            window.prompt("Copy the invite link:", link);
+            window.prompt(translateText("tsp_lobby.copy_by_hand"), link);
           }
         }}
       >
         <span
           >${
             !this.lobbyId
-              ? "Creating lobby…"
+              ? translateText("tsp_lobby.creating")
               : this.sharesLink()
-                ? "Share invite link"
-                : "Copy invite link"
+                ? translateText("tsp_lobby.share_link")
+                : translateText("tsp_lobby.copy_link")
           }</span
         ><small
           >${
@@ -1580,9 +1589,8 @@ export class HostLobbyModal extends BaseModal {
                   useRandom: this.useRandomMap,
                   randomMapDivider: true,
                   onlyMaps: this.testLimit ? [TEST_LIMIT.map] : undefined,
-                  onlyMapsTitle: "TeamStats Test Limit",
-                  onlyMapsHint:
-                    "This stress test is played only on World 10000. Turn the mode off to pick another map.",
+                  onlyMapsTitle: translateText("tsp_modes.test_limit"),
+                  onlyMapsHint: translateText("tsp_modes.test_limit_only_map"),
                 },
                 testLimit: this.testLimit,
                 difficulty: {
@@ -1787,7 +1795,7 @@ export class HostLobbyModal extends BaseModal {
               <div class="mb-2 flex items-center justify-between gap-2">
                 <span
                   class="text-[10px] font-bold uppercase tracking-widest text-white/50"
-                  >You</span
+                  >${translateText("tsp_lobby.you")}</span
                 >
                 ${this.renderSpectateToggle()}
               </div>
@@ -1925,7 +1933,7 @@ export class HostLobbyModal extends BaseModal {
     if (this.createTimer !== null) clearTimeout(this.createTimer);
     this.createTimer = setTimeout(() => {
       if (!this.lobbyId && this.createError === null) {
-        this.createError = "The game server did not answer.";
+        this.createError = translateText("tsp_lobby.no_answer");
       }
     }, 15000);
     createLobby()
@@ -1963,10 +1971,10 @@ export class HostLobbyModal extends BaseModal {
       .catch((error: unknown) => {
         const msg = String((error as Error)?.message ?? error);
         this.createError = /status: 403/.test(msg)
-          ? "This browser has no host access. Open your host link (with ?key=… or from teamstats.pro/play) again."
+          ? translateText("tsp_lobby.no_host_access")
           : /status: 429/.test(msg)
-            ? "You already have an open lobby or game. Close it first."
-            : "The lobby could not be created.";
+            ? translateText("tsp_lobby.already_open")
+            : translateText("tsp_lobby.create_failed");
         // Clear clipboard so the host doesn't accidentally share a dead link
         void navigator.clipboard.writeText("").catch(() => {});
       });

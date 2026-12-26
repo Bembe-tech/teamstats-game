@@ -14,6 +14,7 @@ import { customElement } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { SendZilkaCommanderEvent } from "../../Transport";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
+import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { commanderBanner, commanderInfo } from "../../ZilkaInfo";
 
@@ -114,8 +115,10 @@ export class ZilkaPanel extends LitElement implements Controller {
           this.requestUpdate();
         }}
       >
-        ${info ? info.name : "Pick your commander"}
-        <span class="ml-1 text-white/60">▴ show</span>
+        ${info ? info.name : translateText("tsp_zilka.pick")}
+        <span class="ml-1 text-white/60"
+          >${translateText("tsp_zilka.show")}</span
+        >
       </button>`;
     }
     return html`<div
@@ -123,30 +126,27 @@ export class ZilkaPanel extends LitElement implements Controller {
       class="zilka-picker-in fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[60vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
     >
       <div class="mb-2 flex items-baseline justify-between gap-2">
-        <div class="text-lg font-bold text-amber-300">Pick your commander</div>
+        <div class="text-lg font-bold text-amber-300">
+          ${translateText("tsp_zilka.pick")}
+        </div>
         <div class="flex items-center gap-3">
           <div class="text-xs text-slate-300">
-            Created by <b>Zilka</b> · you can change it until the spawn phase
-            ends
+            ${translateText("tsp_zilka.pick_hint")}
           </div>
           <button
             type="button"
-            title="Hide this window to see the map"
+            title=${translateText("tsp_zilka.hide_title")}
             class="shrink-0 rounded-md border border-white/20 bg-white/10 px-2 py-1 text-xs font-bold text-white hover:bg-white/20"
             @click=${() => this.hidePicker()}
           >
-            ▾ Hide
+            ${translateText("tsp_zilka.hide")}
           </button>
         </div>
       </div>
       ${
         this.game.config().buffsMode?.()
           ? html`<div class="mb-2 text-xs text-slate-300">
-              The gray icons on the map are the first buff sites (hover them).
-              They turn active ${ZILKA.firstSiteSec / 60} min after the spawn
-              phase. You can't spawn within
-              ${zilkaSpawnBanRadius(this.game.width(), this.game.height())}
-              tiles of them.
+              ${translateText("tsp_zilka.sites_hint", { min: ZILKA.firstSiteSec / 60, tiles: zilkaSpawnBanRadius(this.game.width(), this.game.height()) })}
             </div>`
           : nothing
       }
@@ -222,7 +222,9 @@ export class ZilkaPanel extends LitElement implements Controller {
           <b>${info.ultimateTitle}:</b>
           <span class="text-amber-100">${info.ultimateShort}</span>
         </div>
-        <div class="text-slate-400">Unlock: ${info.unlock}</div>
+        <div class="text-slate-400">
+          ${translateText("tsp_zilka.unlock", { how: info.unlock })}
+        </div>
       </div>
     </button>`;
   }

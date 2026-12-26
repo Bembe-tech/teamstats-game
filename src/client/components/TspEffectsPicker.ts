@@ -6,10 +6,7 @@
 // (UserSettings, like the rest of the look) and sent with the next join; in the lobby's
 // "Your Profile and settings" tab it goes with Save. Fires "tsp-effects-change" on each pick.
 // Inline styles: it sits both in the home profile window (inline-styled) and in the lobby tab.
-import { html, LitElement, nothing, TemplateResult } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
 import { Effect, findEffectForSlot } from "@openfront/shared/CosmeticSchemas";
-import { UserSettings } from "../UserSettings";
 import {
   TSP_COSMETICS,
   TSP_EFFECT_LABELS,
@@ -17,6 +14,11 @@ import {
   TSP_THEMES,
   TspTheme,
 } from "@openfront/shared/TspEffects";
+import { html, LitElement, nothing, TemplateResult } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { UserSettings } from "../UserSettings";
+import { effectSetText, effectSlotText } from "../utilities/EffectText";
+import { translateText } from "../Utils";
 import { animateTspEffect } from "./TspEffectCanvas";
 
 /** The saved selection, keeping only slots/names our catalog still has. */
@@ -169,28 +171,35 @@ export class TspEffectsPicker extends LitElement {
       </div>
       <div style="flex:1;min-width:0">
         <b style="color:#edf2f7"
-          >${whole
-            ? whole.name + " set"
-            : n === 0
-              ? "Default effects"
-              : `${n} of ${TSP_EFFECT_SLOTS.length} effects on`}</b
+          >${
+            whole
+              ? translateText("tsp_look.set_name", { name: whole.name })
+              : n === 0
+                ? translateText("tsp_look.effects_default")
+                : translateText("tsp_look.effects_on", {
+                    n,
+                    all: TSP_EFFECT_SLOTS.length,
+                  })
+          }</b
         >
         <div style="color:#8f9bab;font-size:12.5px;line-height:1.5">
-          ${sets.length > 0
-            ? html`<div
-                style="display:flex;gap:6px;margin:4px 0;flex-wrap:wrap"
-              >
-                ${sets
-                  .slice(0, 4)
-                  .map(
-                    (t) =>
-                      html`<div style="width:44px" title=${t.name}>
-                        ${swatch(t.colors, 6)}
-                      </div>`,
-                  )}
-              </div>`
-            : nothing}
-          ${TSP_THEMES.length} colour sets · free for everyone
+          ${
+            sets.length > 0
+              ? html`<div
+                  style="display:flex;gap:6px;margin:4px 0;flex-wrap:wrap"
+                >
+                  ${sets
+                    .slice(0, 4)
+                    .map(
+                      (t) =>
+                        html`<div style="width:44px" title=${t.name}>
+                          ${swatch(t.colors, 6)}
+                        </div>`,
+                    )}
+                </div>`
+              : nothing
+          }
+          ${translateText("tsp_look.sets_free", { n: TSP_THEMES.length })}
         </div>
       </div>
       <button
@@ -198,7 +207,7 @@ export class TspEffectsPicker extends LitElement {
         style="padding:10px 14px;border-radius:10px;border:0;background:#3d7dff;color:#fff;font-weight:800;cursor:pointer"
         @click=${() => this.show()}
       >
-        Choose effects
+        ${translateText("tsp_look.choose_effects")}
       </button>
     </div>`;
   }
@@ -208,9 +217,9 @@ export class TspEffectsPicker extends LitElement {
   private setCard(t: TspTheme) {
     const on = this.wearsSet(t);
     return html`<div
-      style="flex:none;width:168px;padding:10px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));border:2px solid ${on
-        ? GOLD
-        : "rgba(255,255,255,.08)"};display:flex;flex-direction:column;gap:8px"
+      style="flex:none;width:168px;padding:10px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));border:2px solid ${
+        on ? GOLD : "rgba(255,255,255,.08)"
+      };display:flex;flex-direction:column;gap:8px"
     >
       ${swatch(t.colors, 12)}
       <div>
@@ -220,17 +229,17 @@ export class TspEffectsPicker extends LitElement {
         <div
           style="font-size:11.5px;color:#8f9bab;line-height:1.35;min-height:31px"
         >
-          ${t.desc}
+          ${effectSetText(t.id) ?? t.desc}
         </div>
       </div>
       <button
         type="button"
         @click=${() => this.equipSet(t)}
-        style="padding:7px 10px;border-radius:9px;cursor:pointer;font-weight:800;font-size:12px;border:0;background:${on
-          ? GOLD
-          : "#1f2a3c"};color:${on ? "#1a1300" : "#e2e8f0"}"
+        style="padding:7px 10px;border-radius:9px;cursor:pointer;font-weight:800;font-size:12px;border:0;background:${
+          on ? GOLD : "#1f2a3c"
+        };color:${on ? "#1a1300" : "#e2e8f0"}"
       >
-        ${on ? "✓ Equipped" : "Equip set"}
+        ${on ? translateText("tsp_look.equipped") : translateText("tsp_look.equip_set")}
       </button>
     </div>`;
   }
@@ -242,15 +251,15 @@ export class TspEffectsPicker extends LitElement {
     return html`<button
       type="button"
       @click=${() => (this.tab = s.slot)}
-      style="display:flex;flex-direction:column;gap:5px;text-align:left;padding:9px 11px;border-radius:11px;cursor:pointer;color:#e2e8f0;border:1px solid ${on
-        ? ACCENT
-        : "transparent"};background:${on
-        ? "rgba(56,189,248,.12)"
-        : "rgba(255,255,255,.03)"}"
+      style="display:flex;flex-direction:column;gap:5px;text-align:left;padding:9px 11px;border-radius:11px;cursor:pointer;color:#e2e8f0;border:1px solid ${
+        on ? ACCENT : "transparent"
+      };background:${on ? "rgba(56,189,248,.12)" : "rgba(255,255,255,.03)"}"
     >
-      <span style="font-weight:800;font-size:12.5px">${s.short}</span>
+      <span style="font-weight:800;font-size:12.5px"
+        >${effectSlotText(s.slot)?.short ?? s.short}</span
+      >
       <span style="font-size:11px;color:#8f9bab"
-        >${t ? t.name : "Default"}</span
+        >${t ? t.name : translateText("tsp_look.default")}</span
       >
       ${t ? swatch(t.colors, 4) : nothing}
     </button>`;
@@ -262,11 +271,9 @@ export class TspEffectsPicker extends LitElement {
     return html`<button
       type="button"
       @click=${() => this.pick(slot, name)}
-      style="position:relative;padding:0;border-radius:13px;overflow:hidden;cursor:pointer;text-align:left;background:#0b1018;border:2px solid ${on
-        ? ACCENT
-        : "rgba(255,255,255,.08)"};box-shadow:${on
-        ? "0 0 0 3px rgba(56,189,248,.18)"
-        : "none"}"
+      style="position:relative;padding:0;border-radius:13px;overflow:hidden;cursor:pointer;text-align:left;background:#0b1018;border:2px solid ${
+        on ? ACCENT : "rgba(255,255,255,.08)"
+      };box-shadow:${on ? "0 0 0 3px rgba(56,189,248,.18)" : "none"}"
     >
       ${this.canvas(slot, name, 104)}
       <div style="padding:8px 10px 10px">
@@ -274,21 +281,25 @@ export class TspEffectsPicker extends LitElement {
           style="display:flex;align-items:center;justify-content:space-between;gap:6px"
         >
           <span style="font-weight:800;font-size:12.5px;color:#f1f5f9"
-            >${t ? t.name : "Default"}</span
+            >${t ? t.name : translateText("tsp_look.default")}</span
           >
-          ${on
-            ? html`<span
-                style="font-size:10px;font-weight:800;color:#0b1018;background:${ACCENT};border-radius:99px;padding:2px 7px"
-                >ON</span
-              >`
-            : nothing}
+          ${
+            on
+              ? html`<span
+                  style="font-size:10px;font-weight:800;color:#0b1018;background:${ACCENT};border-radius:99px;padding:2px 7px"
+                  >${translateText("tsp_look.on")}</span
+                >`
+              : nothing
+          }
         </div>
         <div style="margin-top:6px">
-          ${t
-            ? swatch(t.colors, 5)
-            : html`<div style="font-size:11px;color:#8f9bab">
-                Standard game look
-              </div>`}
+          ${
+            t
+              ? swatch(t.colors, 5)
+              : html`<div style="font-size:11px;color:#8f9bab">
+                  ${translateText("tsp_look.standard_look")}
+                </div>`
+          }
         </div>
       </div>
     </button>`;
@@ -313,11 +324,10 @@ export class TspEffectsPicker extends LitElement {
         >
           <div style="flex:1">
             <div style="font-size:20px;font-weight:900;letter-spacing:.01em">
-              Effects
+              ${translateText("tsp_look.effects")}
             </div>
             <div style="font-size:12.5px;color:#8f9bab">
-              Free for everyone and only for looks. Other players see your
-              effects in the game.
+              ${translateText("tsp_look.effects_intro")}
             </div>
           </div>
           <button
@@ -325,21 +335,21 @@ export class TspEffectsPicker extends LitElement {
             @click=${() => this.save({})}
             style="padding:8px 12px;border-radius:10px;border:1px solid #2c3949;background:#101721;color:#cbd5e1;font-weight:700;cursor:pointer;font-size:12px"
           >
-            Reset all
+            ${translateText("tsp_look.reset_all")}
           </button>
           <button
             type="button"
             @click=${() => this.close()}
             style="padding:8px 16px;border-radius:10px;border:0;background:#3d7dff;color:#fff;font-weight:800;cursor:pointer"
           >
-            Done
+            ${translateText("tsp_common.done")}
           </button>
         </div>
         <div style="overflow:auto;padding:16px 20px 20px">
           <div
             style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8f9bab;margin-bottom:8px"
           >
-            Colour sets
+            ${translateText("tsp_look.colour_sets")}
           </div>
           <div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:8px">
             ${TSP_THEMES.map((t) => this.setCard(t))}
@@ -352,7 +362,7 @@ export class TspEffectsPicker extends LitElement {
               <div
                 style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8f9bab"
               >
-                Effect
+                ${translateText("tsp_look.effect")}
               </div>
               ${TSP_EFFECT_SLOTS.map((x) => this.slotTab(x))}
             </div>
@@ -365,9 +375,11 @@ export class TspEffectsPicker extends LitElement {
                   style="display:flex;align-items:center;gap:10px;padding:10px 14px"
                 >
                   <div style="flex:1">
-                    <div style="font-weight:900;font-size:15px">${s.label}</div>
+                    <div style="font-weight:900;font-size:15px">
+                      ${effectSlotText(s.slot)?.label ?? s.label}
+                    </div>
                     <div style="font-size:12px;color:#8f9bab">
-                      ${curTheme ? curTheme.name : "Default look"}
+                      ${curTheme ? curTheme.name : translateText("tsp_look.default_look")}
                     </div>
                   </div>
                   <div style="width:120px">

@@ -7,7 +7,9 @@
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { tspMe, type TspMe } from "./TspProfile";
+import { serverText } from "./utilities/ServerText";
 import { showToast } from "./Utils";
+import { dateLocale, translateText } from "./Utils";
 
 type Role = "leader" | "officer" | "member";
 interface ClanRow {
@@ -62,15 +64,25 @@ export interface ClanCall {
 }
 
 const CHANGED = "tsp-clan-changed";
-const ROLE_NAMES: Record<Role, string> = {
-  leader: "Leader",
-  officer: "Officer",
-  member: "Member",
+const roleName = (role: Role): string => {
+  switch (role) {
+    case "leader":
+      return translateText("tsp_clans.leader");
+    case "officer":
+      return translateText("tsp_clans.officer");
+    case "member":
+      return translateText("tsp_clans.member");
+    default:
+      return role;
+  }
 };
 const PAGE = 60;
 const nice = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2");
 const day = (t: number) =>
-  new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  new Date(t).toLocaleDateString(dateLocale(), {
+    day: "numeric",
+    month: "short",
+  });
 
 async function api<T>(path: string, body?: object): Promise<T> {
   let r: Response;
@@ -86,10 +98,13 @@ async function api<T>(path: string, body?: object): Promise<T> {
         : {}),
     });
   } catch {
-    throw new Error("No connection. Try again in a moment.");
+    throw new Error(translateText("tsp_clans.no_connection"));
   }
   const d = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(d.error ?? "Clans do not answer right now.");
+  if (!r.ok)
+    throw new Error(
+      d.error ? serverText(d.error) : translateText("tsp_clans.no_answer"),
+    );
   return d;
 }
 
@@ -105,13 +120,22 @@ export async function clanWaiting(): Promise<number> {
 
 /** One line of the clan log. */
 export function logLine(e: { what: string; by: string; who: string }): string {
-  if (e.what === "created") return `${e.who} created the clan`;
-  if (e.what === "joined") return `${e.who} joined`;
-  if (e.what === "left") return `${e.who} left`;
-  if (e.what === "accepted") return `${e.by} let ${e.who} in`;
-  if (e.what === "removed") return `${e.by} removed ${e.who}`;
+  if (e.what === "created")
+    return translateText("tsp_clans.log_created", { who: e.who });
+  if (e.what === "joined")
+    return translateText("tsp_clans.log_joined", { who: e.who });
+  if (e.what === "left")
+    return translateText("tsp_clans.log_left", { who: e.who });
+  if (e.what === "accepted")
+    return translateText("tsp_clans.log_accepted", { by: e.by, who: e.who });
+  if (e.what === "removed")
+    return translateText("tsp_clans.log_removed", { by: e.by, who: e.who });
   if (e.what.startsWith("rank:"))
-    return `${e.by} made ${e.who} ${ROLE_NAMES[e.what.slice(5) as Role] ?? e.what.slice(5)}`;
+    return translateText("tsp_clans.log_role", {
+      by: e.by,
+      who: e.who,
+      role: roleName(e.what.slice(5) as Role),
+    });
   return e.what;
 }
 
@@ -307,13 +331,13 @@ export class TspClans extends LitElement {
   }
 
   private renderList() {
-    if (!this.rows) return html`<p>Loading the clans...</p>`;
+    if (!this.rows) return html`<p>${translateText("tsp_clans.loading")}</p>`;
     const all = shownClans(this.rows, this.query, this.filter, this.sort);
     return html`<div class="tsc-tools">
         <input
           type="search"
-          placeholder="Search by tag or name"
-          aria-label="Search clans"
+          placeholder=${translateText("tsp_clans.search")}
+          aria-label=${translateText("tsp_clans.search_label")}
           .value=${this.query}
           @input=${(e: Event) => {
             this.query = (e.target as HTMLInputElement).value;
@@ -321,40 +345,45 @@ export class TspClans extends LitElement {
           }}
         />
         <select
-          aria-label="Which clans"
+          aria-label=${translateText("tsp_clans.which")}
           @change=${(e: Event) => {
             this.filter = (e.target as HTMLSelectElement)
               .value as typeof this.filter;
             this.limit = PAGE;
           }}
         >
-          <option value="all">All clans</option>
-          <option value="here">With members here</option>
-          <option value="open">Open to everyone</option>
+          <option value="all">${translateText("tsp_clans.all")}</option>
+          <option value="here">
+            ${translateText("tsp_clans.with_members")}
+          </option>
+          <option value="open">${translateText("tsp_clans.open_all")}</option>
         </select>
         <select
-          aria-label="Order"
+          aria-label=${translateText("tsp_clans.order")}
           @change=${(e: Event) =>
             (this.sort = (e.target as HTMLSelectElement)
               .value as typeof this.sort)}
         >
-          <option value="elo">Highest Clan ELO</option>
-          <option value="players">Most players</option>
-          <option value="tag">Tag, A to Z</option>
+          <option value="elo">${translateText("tsp_clans.by_elo")}</option>
+          <option value="players">
+            ${translateText("tsp_clans.by_players")}
+          </option>
+          <option value="tag">${translateText("tsp_clans.by_tag")}</option>
         </select>
       </div>
       ${
         this.statsReady
           ? nothing
-          : html`<p>
-              Clan ELO is not available right now. Try again in a few minutes.
-            </p>`
+          : html`<p>${translateText("tsp_clans.no_elo")}</p>`
       }
       ${
         all.length
           ? html`<div class="tsc-row head">
-                <span>Tag</span><span>Clan</span><span>Clan ELO</span
-                ><span>Players</span><span>Joining</span>
+                <span>${translateText("tsp_clans.tag")}</span
+                ><span>${translateText("tsp_clans.clan")}</span
+                ><span>${translateText("tsp_clans.elo")}</span
+                ><span>${translateText("tsp_clans.players")}</span
+                ><span>${translateText("tsp_clans.joining")}</span>
               </div>
               ${all.slice(0, this.limit).map(
                 (c) =>
@@ -368,19 +397,21 @@ export class TspClans extends LitElement {
                       >${
                         c.name ||
                         html`<span class="tsc-dim"
-                          >${c.wins} of ${c.games} won</span
+                          >${translateText("tsp_clans.won_of", { wins: c.wins, games: c.games })}</span
                         >`
                       }
                       ${
                         c.here
-                          ? html`<span class="tsc-dim">(${c.here} here)</span>`
+                          ? html`<span class="tsc-dim"
+                              >${translateText("tsp_clans.here", { n: c.here })}</span
+                            >`
                           : nothing
                       }</span
                     >
-                    <span>${c.elo ?? "none"}</span>
+                    <span>${c.elo ?? translateText("tsp_look.none")}</span>
                     <span>${c.players || c.here}</span>
                     <span
-                      >${c.open ? "Open" : "Apply"}</span
+                      >${c.open ? translateText("tsp_clans.open") : translateText("tsp_clans.apply")}</span
                     >
                   </button>`,
               )}
@@ -388,13 +419,15 @@ export class TspClans extends LitElement {
                 all.length > this.limit
                   ? html`<div class="tsc-acts">
                       ${this.btn(
-                        `Show more (${all.length - this.limit} left)`,
+                        translateText("tsp_clans.show_more", {
+                          n: all.length - this.limit,
+                        }),
                         () => (this.limit += PAGE),
                       )}
                     </div>`
                   : nothing
               }`
-          : html`<p>No clan found. Check the tag or change the filter.</p>`
+          : html`<p>${translateText("tsp_clans.none_found")}</p>`
       }`;
   }
 
@@ -404,38 +437,42 @@ export class TspClans extends LitElement {
       return this.user?.login
         ? html`<div class="tsc-acts">
             <a class="tsc-btn go" href=${this.user.login}
-              >Log in with Discord to join</a
+              >${translateText("tsp_clans.log_in_join")}</a
             >
           </div>`
         : nothing;
     if (this.me?.tag)
       return html`<p>
-        You are in [${this.me.tag}]. You can be in one clan at a time.
+        ${translateText("tsp_clans.one_at_a_time", { tag: this.me.tag })}
       </p>`;
     if (this.me?.cooldownUntil)
       return html`<p>
-        You left a clan. You can join one again on
-        ${day(this.me.cooldownUntil)}.
+        ${translateText("tsp_clans.left_join", { day: day(this.me.cooldownUntil) })}
       </p>`;
     if (c.applied)
       return html`<p>
           ${
             c.led
-              ? "Your application is waiting for an answer."
-              : `Your application is saved. Nobody leads [${c.tag}] here yet: the Leader sees it after joining.`
+              ? translateText("tsp_clans.waiting")
+              : translateText("tsp_clans.saved_no_leader", { tag: c.tag })
           }
         </p>
         <div class="tsc-acts">
           ${this.btn(
-            "Withdraw application",
+            translateText("tsp_clans.withdraw"),
             () => void this.act("withdraw", { tag: c.tag }),
           )}
         </div>`;
     if (c.join === "now")
       return html`<div class="tsc-acts">
         ${this.btn(
-          `Join ${c.tag}`,
-          () => void this.act("join", { tag: c.tag }, `You are in [${c.tag}]`),
+          translateText("tsp_clans.join", { tag: c.tag }),
+          () =>
+            void this.act(
+              "join",
+              { tag: c.tag },
+              translateText("tsp_clans.you_are_in", { tag: c.tag }),
+            ),
           "go",
         )}
       </div>`;
@@ -444,8 +481,8 @@ export class TspClans extends LitElement {
           c.led
             ? nothing
             : html`<p>
-                Nobody leads [${c.tag}] here yet. You can apply now: the Leader
-                sees it after joining. ${this.joinAtOnce(c)}
+                ${translateText("tsp_clans.no_leader_apply", { tag: c.tag })}
+                ${this.joinAtOnce(c)}
               </p>`
         }
         <form
@@ -456,20 +493,22 @@ export class TspClans extends LitElement {
             void this.act(
               "join",
               { tag: c.tag, text: f.get("text") },
-              "Application sent",
+              translateText("tsp_clans.sent"),
             );
           }}
         >
           <label
-            >Message to the leaders (optional)
+            >${translateText("tsp_clans.message")}
             <textarea name="text" rows="3" maxlength="300"></textarea>
           </label>
           <div>
-            <button class="tsc-btn go" ?disabled=${this.busy}>Apply</button>
+            <button class="tsc-btn go" ?disabled=${this.busy}>
+              ${translateText("tsp_clans.apply")}
+            </button>
           </div>
         </form>`;
     return html`<p>
-      Nobody leads [${c.tag}] here yet, so nobody can accept applications.
+      ${translateText("tsp_clans.no_leader", { tag: c.tag })}
       ${this.joinAtOnce(c)}
     </p>`;
   }
@@ -477,16 +516,16 @@ export class TspClans extends LitElement {
   /** How a player of the clan gets in without an answer. */
   private joinAtOnce(c: ClanView) {
     return this.me?.linked
-      ? "Players with at least 5 games under this tag this season can join at once."
-      : html`Do you play for ${c.tag}?
+      ? translateText("tsp_clans.at_once")
+      : html`${translateText("tsp_clans.play_for", { tag: c.tag })}
           <a
             href=${(this.user?.site ?? "") + "/account.html"}
             target="_blank"
             rel="noopener"
             style="color:#57e6ff"
-            >Link your player on teamstats.pro</a
+            >${translateText("tsp_clans.link_player")}</a
           >
-          and you can join at once.`;
+          ${translateText("tsp_clans.and_at_once")}`;
   }
 
   private person(p: Person, line: string, acts: unknown) {
@@ -500,7 +539,9 @@ export class TspClans extends LitElement {
         <b>${p.name}</b>
         ${
           p.player && p.player !== p.name
-            ? html`<span class="tsc-dim">plays as ${p.player}</span>`
+            ? html`<span class="tsc-dim"
+                >${translateText("tsp_clans.plays_as", { name: p.player })}</span
+              >`
             : nothing
         }
         <div class="tsc-dim">${line}</div>
@@ -512,17 +553,24 @@ export class TspClans extends LitElement {
   private renderMembers(c: ClanView) {
     const rank = { leader: 0, officer: 1, member: 2 };
     const mine = c.myRole ?? "member";
-    return html`<h3>Members</h3>
+    return html`<h3>${translateText("tsp_clans.members")}</h3>
       ${(c.members ?? []).map((m) =>
         this.person(
           m,
-          `${ROLE_NAMES[m.role]} since ${day(m.at)}`,
+          translateText("tsp_clans.role_since", {
+            role: roleName(m.role),
+            day: day(m.at),
+          }),
           m.id === this.user?.id
-            ? html`<span class="tsc-dim">You</span>`
+            ? html`<span class="tsc-dim"
+                >${translateText("tsp_clans.you")}</span
+              >`
             : html`${
                 mine === "leader" && m.role !== "leader"
                   ? html`${this.btn(
-                      m.role === "officer" ? "Make member" : "Make officer",
+                      m.role === "officer"
+                        ? translateText("tsp_clans.make_member")
+                        : translateText("tsp_clans.make_officer"),
                       () =>
                         void this.act("role", {
                           target: m.id,
@@ -532,8 +580,8 @@ export class TspClans extends LitElement {
                     )}
                     ${this.sureBtn(
                       "lead" + m.id,
-                      "Make leader",
-                      "Sure? You cannot undo this",
+                      translateText("tsp_clans.make_leader"),
+                      translateText("tsp_clans.make_leader_sure"),
                       () =>
                         void this.act("role", { target: m.id, role: "leader" }),
                       "small",
@@ -544,8 +592,8 @@ export class TspClans extends LitElement {
                 mine !== "member" && rank[m.role] > rank[mine]
                   ? this.sureBtn(
                       "out" + m.id,
-                      "Remove",
-                      "Remove from the clan?",
+                      translateText("tsp_common.remove"),
+                      translateText("tsp_clans.remove_sure"),
                       () => void this.act("remove", { target: m.id }),
                       "small",
                     )
@@ -558,7 +606,11 @@ export class TspClans extends LitElement {
   private renderClan() {
     const c = this.clan;
     if (!c)
-      return this.error ? nothing : html`<p>Loading [${this.wanted}]...</p>`;
+      return this.error
+        ? nothing
+        : html`<p>
+            ${translateText("tsp_clans.loading_one", { tag: this.wanted })}
+          </p>`;
     const tagInput = document.querySelector("username-input") as
       | (HTMLElement & {
           getClanTag(): string | null;
@@ -571,30 +623,42 @@ export class TspClans extends LitElement {
           c.elo === null
             ? nothing
             : html`<li>
-                <b>${c.elo}</b>Clan ELO${c.rank ? `, place ${c.rank}` : ""}
+                <b>${c.elo}</b
+                >${c.rank ? translateText("tsp_clans.elo_place", { rank: c.rank }) : translateText("tsp_clans.elo")}
               </li>`
         }
         ${
           c.games
-            ? html`<li><b>${c.wins} of ${c.games}</b>games won this season</li>`
+            ? html`<li>
+                <b
+                  >${translateText("tsp_clans.n_of", { n: c.wins, all: c.games })}</b
+                >
+                ${translateText("tsp_clans.won_season")}
+              </li>`
             : nothing
         }
-        <li><b>${c.here}</b>members here</li>
+        <li><b>${c.here}</b> ${translateText("tsp_clans.members_here")}</li>
       </ul>
       ${c.about ? html`<p>${c.about}</p>` : nothing}
       ${
         c.leaders.length
-          ? html`<p class="tsc-dim">Led by ${c.leaders.join(", ")}</p>`
+          ? html`<p class="tsc-dim">
+              ${translateText("tsp_clans.led_by", { names: c.leaders.join(", ") })}
+            </p>`
           : nothing
       }
       <div class="tsc-acts">
         ${
           c.myRole && tagInput && tagInput.getClanTag() !== c.tag
             ? this.btn(
-                `Wear the tag ${c.tag}`,
+                translateText("tsp_clans.wear_tag", { tag: c.tag }),
                 () => {
                   if (tagInput.setClanTag(c.tag))
-                    showToast(`You play as [${c.tag}] now`, "green", 2500);
+                    showToast(
+                      translateText("tsp_clans.play_as", { tag: c.tag }),
+                      "green",
+                      2500,
+                    );
                   this.requestUpdate();
                 },
                 "go",
@@ -608,7 +672,7 @@ export class TspClans extends LitElement {
                 href=${c.discord}
                 target="_blank"
                 rel="noopener noreferrer"
-                >Clan Discord</a
+                >${translateText("tsp_clans.discord")}</a
               >`
             : nothing
         }
@@ -620,25 +684,26 @@ export class TspClans extends LitElement {
                 href=${`${this.user.site}/clan/${c.tag}`}
                 target="_blank"
                 rel="noopener"
-                >Statistics on teamstats.pro</a
+                >${translateText("tsp_clans.stats")}</a
               >`
         }
       </div>
       ${this.renderJoin(c)}
       ${
         c.requests?.length
-          ? html`<h3>Applications</h3>
+          ? html`<h3>${translateText("tsp_clans.applications")}</h3>
               ${c.requests.map((r) =>
                 this.person(
                   r,
-                  r.text || `Applied on ${day(r.at)}`,
+                  r.text ||
+                    translateText("tsp_clans.applied_on", { day: day(r.at) }),
                   html`${this.btn(
-                    "Accept",
+                    translateText("tsp_clans.accept"),
                     () => void this.act("accept", { target: r.id }),
                     "small go",
                   )}
                   ${this.btn(
-                    "Decline",
+                    translateText("tsp_clans.decline"),
                     () => void this.act("decline", { target: r.id }),
                     "small",
                   )}`,
@@ -649,7 +714,7 @@ export class TspClans extends LitElement {
       ${c.members ? this.renderMembers(c) : nothing}
       ${
         c.myRole === "leader"
-          ? html`<h3>Clan settings</h3>
+          ? html`<h3>${translateText("tsp_clans.settings")}</h3>
               <form
                 class="tsc-form"
                 @submit=${(e: SubmitEvent) => {
@@ -662,12 +727,12 @@ export class TspClans extends LitElement {
                       discord: f.get("discord"),
                       open: f.get("open") !== null,
                     },
-                    "Saved",
+                    translateText("tsp_common.saved"),
                   );
                 }}
               >
                 <label
-                  >About the clan
+                  >${translateText("tsp_clans.about")}
                   <textarea
                     name="about"
                     rows="3"
@@ -676,7 +741,7 @@ export class TspClans extends LitElement {
                   ></textarea>
                 </label>
                 <label
-                  >Discord invite link
+                  >${translateText("tsp_clans.discord_link")}
                   <input
                     name="discord"
                     maxlength="100"
@@ -686,11 +751,11 @@ export class TspClans extends LitElement {
                 </label>
                 <label class="on"
                   ><input type="checkbox" name="open" .checked=${c.open} />
-                  Anyone can join without applying</label
+                  ${translateText("tsp_clans.anyone")}</label
                 >
                 <div>
                   <button class="tsc-btn go" ?disabled=${this.busy}>
-                    Save settings
+                    ${translateText("tsp_clans.save_settings")}
                   </button>
                 </div>
               </form>`
@@ -698,7 +763,7 @@ export class TspClans extends LitElement {
       }
       ${
         c.log?.length
-          ? html`<h3>Clan log</h3>
+          ? html`<h3>${translateText("tsp_clans.log")}</h3>
               ${c.log.map(
                 (e) =>
                   html`<div class="tsc-dim">${day(e.at)}: ${logLine(e)}</div>`,
@@ -710,9 +775,14 @@ export class TspClans extends LitElement {
           ? html`<div class="tsc-acts" style="margin-top:26px">
               ${this.sureBtn(
                 "leave",
-                "Leave clan",
-                "Leave? You cannot join a clan for 7 days",
-                () => void this.act("leave", {}, `You left [${c.tag}]`),
+                translateText("tsp_clans.leave"),
+                translateText("tsp_clans.leave_sure"),
+                () =>
+                  void this.act(
+                    "leave",
+                    {},
+                    translateText("tsp_clans.you_left", { tag: c.tag }),
+                  ),
               )}
             </div>`
           : nothing
@@ -721,25 +791,26 @@ export class TspClans extends LitElement {
 
   private renderCreate() {
     if (!this.user?.loggedIn)
-      return html`<p>Log in with Discord to create a clan.</p>
+      return html`<p>${translateText("tsp_clans.log_in_create")}</p>
         ${
           this.user?.login
             ? html`<div class="tsc-acts">
                 <a class="tsc-btn go" href=${this.user.login}
-                  >Log in with Discord</a
+                  >${translateText("tsp_common.log_in_discord")}</a
                 >
               </div>`
             : nothing
         }`;
     if (this.me?.tag)
-      return html`<p>You are in [${this.me.tag}]. Leave it first.</p>`;
+      return html`<p>
+        ${translateText("tsp_clans.leave_first", { tag: this.me.tag })}
+      </p>`;
     if (this.me?.cooldownUntil)
       return html`<p>
-        You left a clan. You can create one on ${day(this.me.cooldownUntil)}.
+        ${translateText("tsp_clans.left_create", { day: day(this.me.cooldownUntil) })}
       </p>`;
     return html`<p style="margin-bottom:14px">
-        Is your clan already in the list? Join it there. A new clan needs a tag
-        that no clan uses yet.
+        ${translateText("tsp_clans.create_intro")}
       </p>
       <form
         class="tsc-form"
@@ -749,12 +820,12 @@ export class TspClans extends LitElement {
           void this.act(
             "create",
             { tag: f.get("tag"), name: f.get("name"), about: f.get("about") },
-            "Your clan is ready",
+            translateText("tsp_clans.ready"),
           );
         }}
       >
         <label
-          >Tag
+          >${translateText("tsp_clans.tag")}
           <input
             name="tag"
             required
@@ -764,10 +835,10 @@ export class TspClans extends LitElement {
             autocomplete="off"
             style="text-transform:uppercase"
           />
-          <small>2 to 5 letters or digits</small>
+          <small>${translateText("tsp_clans.tag_rule")}</small>
         </label>
         <label
-          >Name
+          >${translateText("tsp_clans.name")}
           <input
             name="name"
             required
@@ -777,12 +848,14 @@ export class TspClans extends LitElement {
           />
         </label>
         <label
-          >About the clan (optional)
+          >${translateText("tsp_clans.about_optional")}
           <textarea name="about" rows="3" maxlength="200"></textarea>
         </label>
-        <small>The tag and the name cannot be changed later.</small>
+        <small>${translateText("tsp_clans.fixed")}</small>
         <div>
-          <button class="tsc-btn go" ?disabled=${this.busy}>Create clan</button>
+          <button class="tsc-btn go" ?disabled=${this.busy}>
+            ${translateText("tsp_clans.create_btn")}
+          </button>
         </div>
       </form>`;
   }
@@ -809,26 +882,28 @@ export class TspClans extends LitElement {
     return html`<style>
         ${STYLE}
       </style>
-      <section class="tsc" aria-label="Clans">
+      <section class="tsc" aria-label=${translateText("tsp_home.clans")}>
         <div class="tsc-top">
           ${
             mine
               ? this.tab(
-                  "My clan",
+                  translateText("tsp_clans.mine"),
                   this.view === "clan" && this.wanted === mine,
                   () => void this.open(mine),
                   this.me?.waiting,
                 )
               : nothing
           }
-          ${this.tab("All clans", this.view === "list", () =>
+          ${this.tab(translateText("tsp_clans.all"), this.view === "list", () =>
             this.show("list"),
           )}
           ${
             mine
               ? nothing
-              : this.tab("Create a clan", this.view === "create", () =>
-                  this.show("create"),
+              : this.tab(
+                  translateText("tsp_clans.create"),
+                  this.view === "create",
+                  () => this.show("create"),
                 )
           }
         </div>
@@ -966,16 +1041,17 @@ export class TspClanCalls extends LitElement {
       </style>
       <div class="tscc" role="status">
         <div>
-          <b>${c.host} calls ${this.tag} to a lobby</b>
-          ${nice(c.map) || "Lobby"},
+          <b
+            >${translateText("tsp_clans.calls", { host: c.host, tag: this.tag })}</b
+          >
+          ${nice(c.map) || translateText("tsp_home.lobby")},
           ${nice(c.mode)}${c.teams ? ` (${c.teams})` : ""},
-          ${c.players}${c.maxPlayers ? " of " + c.maxPlayers : ""}
-          ${c.players === 1 && !c.maxPlayers ? "player" : "players"} in
+          ${translateText("tsp_clans.players_in", { n: c.players + (c.maxPlayers ? "/" + c.maxPlayers : "") })}
         </div>
-        <a href=${"/game/" + c.gameID}>Join</a>
+        <a href=${"/game/" + c.gameID}>${translateText("tsp_common.join")}</a>
         <button
           type="button"
-          aria-label="Hide this call"
+          aria-label=${translateText("tsp_clans.hide_call")}
           @click=${() => {
             this.hidden_.add(c.gameID);
             this.requestUpdate();
@@ -1033,8 +1109,8 @@ export class TspClanCall extends LitElement {
       this.called = d.called;
       showToast(
         d.called
-          ? `Members of ${this.tag} see your lobby on the home page`
-          : "Your clan is not called any more",
+          ? translateText("tsp_clans.called_toast", { tag: this.tag })
+          : translateText("tsp_clans.not_called"),
         "green",
         2500,
       );
@@ -1060,14 +1136,16 @@ export class TspClanCall extends LitElement {
       @click=${() => void this.toggle()}
       title=${
         this.called
-          ? "Your clan sees this lobby on the home page. Click to stop."
-          : "Members of your clan who are on the home page see this lobby with a Join button."
+          ? translateText("tsp_clans.called_title")
+          : translateText("tsp_clans.call_title")
       }
     >
       <span
         style="font:800 11px Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase"
         >${
-          this.called ? `${this.tag} is called` : `Call clan ${this.tag}`
+          this.called
+            ? translateText("tsp_clans.is_called", { tag: this.tag })
+            : translateText("tsp_clans.call", { tag: this.tag })
         }</span
       >
       <span

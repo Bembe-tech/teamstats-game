@@ -6,6 +6,7 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ClientEnv } from "./ClientEnv";
+import { translateText } from "./Utils";
 
 const KEY = "tsp.running-match";
 // Auth.ts PERSISTENT_ID_KEY
@@ -168,18 +169,18 @@ export class TspReturnToGame extends LitElement {
       class="fixed z-[60] left-3 right-3 bottom-3 lg:bottom-auto lg:top-6 lg:left-[42vw] lg:right-[18vw] flex items-center gap-3 px-3.5 py-3 rounded-md bg-[#f6cf6b] text-[#2a1d00] text-sm"
     >
       <div class="flex-1 min-w-0">
-        <b class="block text-base">Your match is still running</b>
-        You closed its tab, your country is waiting for you.
+        <b class="block text-base">${translateText("tsp_home.match_runs")}</b>
+        ${translateText("tsp_home.match_waits")}
       </div>
       <a
         href=${ClientEnv.gamePath(id)}
         class="px-4 py-2.5 rounded bg-[#2a1d00] text-white font-bold no-underline"
-        >Return</a
+        >${translateText("tsp_home.return")}</a
       >
       <button
         type="button"
         class="px-2 text-xl font-bold cursor-pointer"
-        aria-label="Do not return to this match"
+        aria-label=${translateText("tsp_home.no_return")}
         @click=${this.forget}
       >
         ×

@@ -72,6 +72,12 @@ export const getCurrentLanguage = (): string => {
   return lang === "debug" ? "en" : lang;
 };
 
+/** The locale for dates: day before month in English too. */
+export const dateLocale = (): string => {
+  const lang = getCurrentLanguage();
+  return lang === "en" ? "en-GB" : lang;
+};
+
 /** Language codes whose script reads right-to-left (resources/lang/metadata.json). */
 const RTL_LANGUAGES = new Set(["ar", "fa", "he"]);
 

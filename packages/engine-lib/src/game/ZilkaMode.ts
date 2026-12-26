@@ -16,8 +16,8 @@
 //      - Oil Refinery: x3 gold generation (the passive income).
 //      - Mercenary Barracks: +0.25% troop regeneration (of the troop cap per
 //        second) and +100k max troops.
-//    From minute 20 THE STATE appears on the border of the two largest
-//    players (every 20 minutes). Whoever captures it gets $10M at once and
+//    From minute 20 THE STATE appears on the second largest player's land,
+//    close to the largest (every 20 minutes). Whoever captures it gets $10M at once and
 //    for 5 minutes +250k max troops, +50% attack speed, x2 nuke speed and x2
 //    vision in Fog of War.
 //

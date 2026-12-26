@@ -68,6 +68,7 @@ export class Footer extends LitElement {
               @click=${openLegalWindow}
               target="_blank"
               class="hover:text-white transition-colors"
+              data-i18n="tsp_home.terms"
               >Terms of Service</a
             >
             <a
@@ -75,6 +76,7 @@ export class Footer extends LitElement {
               @click=${openLegalWindow}
               target="_blank"
               class="hover:text-white transition-colors"
+              data-i18n="tsp_home.privacy"
               >Privacy Policy</a
             >
             <a
@@ -82,6 +84,7 @@ export class Footer extends LitElement {
               target="_blank"
               rel="noopener"
               class="hover:text-white transition-colors"
+              data-i18n="tsp_home.source"
               >Source code (AGPL-3.0)</a
             >
             <span data-i18n="main.copyright"></span>
@@ -91,7 +94,10 @@ export class Footer extends LitElement {
             class="ts-stream-note order-first text-xs"
             data-i18n="main.streamer_note"
           ></div>
-          <div class="ts-unofficial text-xs text-center px-4">
+          <div
+            class="ts-unofficial text-xs text-center px-4"
+            data-i18n="tsp_home.unofficial"
+          >
             Unofficial fan project by TeamStats.pro. Not affiliated with,
             endorsed by or sponsored by OpenFront.
           </div>

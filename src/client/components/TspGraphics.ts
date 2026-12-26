@@ -210,7 +210,7 @@ export class TspGraphics extends LitElement {
         ([name, overrides]) => ({
           id: `user:${name}`,
           name,
-          desc: "Saved by you",
+          desc: translateText("tsp_look.saved_by_you"),
           overrides,
         }),
       ),
@@ -281,7 +281,7 @@ export class TspGraphics extends LitElement {
     const now = this.current(list);
     if (this.view === "bar")
       return html`${this.sample(now.overrides, 128, 80)}
-        <span><b>Graphics</b>${now.name}</span>`;
+        <span><b>${translateText("tsp_home.graphics")}</b>${now.name}</span>`;
     const inSettings = this.view === "settings";
     return html`<style>
         ${STYLE}
@@ -294,8 +294,8 @@ export class TspGraphics extends LitElement {
               <div class="text-white/50 text-sm leading-snug">
                 ${translateText("user_setting.graphics_preset_desc")}
               </div>`
-          : html`<h2>Graphics</h2>
-              <p>Pick a template. Your next game will look like this.</p>`
+          : html`<h2>${translateText("tsp_home.graphics")}</h2>
+              <p>${translateText("tsp_look.graphics_intro")}</p>`
       }
       <div class="tsm-templates">
         ${list.map(
@@ -311,7 +311,7 @@ export class TspGraphics extends LitElement {
                 <b>${t.name}</b>
                 <span>${t.desc}</span>
               </button>
-              ${t.id.startsWith("user:") ? html`<button type="button" class="tsm-del" @click=${() => this.removeSaved(t)}>Delete</button>` : nothing}
+              ${t.id.startsWith("user:") ? html`<button type="button" class="tsm-del" @click=${() => this.removeSaved(t)}>${translateText("tsp_common.delete")}</button>` : nothing}
             </div>`,
         )}
       </div>
@@ -330,7 +330,7 @@ export class TspGraphics extends LitElement {
                   ).open({ tab: "graphics" }),
                 )}
             >
-              All graphics settings
+              ${translateText("tsp_look.all_graphics")}
             </button>`
       }`;
   }

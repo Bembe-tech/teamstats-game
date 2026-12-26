@@ -345,7 +345,8 @@ export class AttacksDisplay extends LitElement implements Controller {
   // otherwise, is shown while their attack on you goes on.
   private attackerArmy(attack: AttackUpdate): number | undefined {
     const fog = FogOfWar.current;
-    if (!fog?.active() || !fog.hidesStatsOf(attack.attackerID)) return undefined;
+    if (!fog?.active() || !fog.hidesStatsOf(attack.attackerID))
+      return undefined;
     const attacker = this.game.playerBySmallID(attack.attackerID);
     if (!(attacker instanceof PlayerView)) return undefined;
     return attacker.troops();
@@ -518,7 +519,7 @@ export class AttacksDisplay extends LitElement implements Controller {
             row.army !== undefined
               ? html`<span
                   class="shrink-0 ml-1 text-xs text-red-300/80"
-                  title="Attacker's troops"
+                  title=${translateText("tsp_common.attacker_troops")}
                   >(🛡️${renderTroops(row.army)})</span
                 >`
               : nothing

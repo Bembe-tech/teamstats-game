@@ -1132,10 +1132,10 @@ export class UsernameInput extends LitElement {
           spellcheck="false"
           aria-invalid=${invalid ? "true" : "false"}
           aria-label=${translateText("username.clan_label")}
-          title="Clan tag (2-5 letters or digits), optional"
-          class="h-full w-[5.5rem] rounded-lg bg-transparent px-2 text-base font-semibold uppercase tracking-wider text-white placeholder-white/45 focus:outline-none focus-visible:ring-2 focus-visible:ring-malibu-blue/60 hover:bg-white/5 ${invalid
-            ? "ring-2 ring-red-400/70"
-            : ""}"
+          title=${translateText("tsp_home.clan_tag_title")}
+          class="h-full w-[5.5rem] rounded-lg bg-transparent px-2 text-base font-semibold uppercase tracking-wider text-white placeholder-white/45 focus:outline-none focus-visible:ring-2 focus-visible:ring-malibu-blue/60 hover:bg-white/5 ${
+            invalid ? "ring-2 ring-red-400/70" : ""
+          }"
         />
       </div>
     `;

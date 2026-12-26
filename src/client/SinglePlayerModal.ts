@@ -710,9 +710,8 @@ export class SinglePlayerModal extends BaseModal {
                     ></custom-map-list>`
                   : undefined,
                 onlyMaps: this.testLimit ? [TEST_LIMIT.map] : undefined,
-                onlyMapsTitle: "TeamStats Test Limit",
-                onlyMapsHint:
-                  "This stress test is played only on World 10000. Turn the mode off to pick another map.",
+                onlyMapsTitle: translateText("tsp_modes.test_limit"),
+                onlyMapsHint: translateText("tsp_modes.test_limit_only_map"),
               },
               testLimit: this.testLimit,
               difficulty: {
@@ -1130,10 +1129,7 @@ export class SinglePlayerModal extends BaseModal {
       void loadTspMaps().then((list) => {
         const item = list.items.find((m) => m.id === wanted[1]);
         if (item) this.handleMapSelection(tspMapValue(item.id, item.v));
-        else
-          void showInGameAlert(
-            "This TeamStats map is not public yet (or still being prepared). Try again in a minute.",
-          );
+        else void showInGameAlert(translateText("tsp_lobby.map_not_public"));
       });
     }
     this.crowdControlConnected = crowdControl().isConnected();
@@ -1784,7 +1780,7 @@ export class SinglePlayerModal extends BaseModal {
         console.error("Max timer is enabled but no valid value is set");
         await showInGameAlert(
           translateText("single_modal.max_timer_invalid") ||
-            "Please enter a valid max timer value (1-120 minutes)",
+            translateText("tsp_lobby.max_timer_invalid"),
         );
         // Focus the input
         const input = this.getEndTimerInput();

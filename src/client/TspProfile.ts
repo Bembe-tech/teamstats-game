@@ -10,7 +10,6 @@ import { customElement, property, state } from "lit/decorators.js";
 import { backStack, type BackLayer } from "./BackStack";
 import "./components/TspEffectsPicker";
 import { verifiedBadge } from "./components/ui/VerifiedBadge";
-import { mergeSettings, type SettingsMap } from "./TspSettingsMerge";
 import {
   drawPattern,
   setTspPatternChoice,
@@ -19,6 +18,9 @@ import {
   tspPatternChoice,
   type TspGallerySkin,
 } from "./TspPattern";
+import { mergeSettings, type SettingsMap } from "./TspSettingsMerge";
+import { serverText } from "./utilities/ServerText";
+import { translateText } from "./Utils";
 
 export interface TspMe {
   loggedIn: boolean;
@@ -382,7 +384,11 @@ export class TspProfileButton extends LitElement {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.item)
-        throw new Error(d.error ?? "Could not save the rating.");
+        throw new Error(
+          d.error
+            ? serverText(d.error)
+            : translateText("tsp_profile.rate_failed"),
+        );
       // the same object sits in this.skins and this.preview
       s.rating = Number(d.item.rating) || 0;
       s.ratings = Number(d.item.ratings) || 0;
@@ -392,8 +398,8 @@ export class TspProfileButton extends LitElement {
       this.rates = { ...this.rates, mine };
       this.skins = this.skins ? [...this.skins] : this.skins;
       this.rateNote = stars
-        ? "Thanks! Your rating is saved."
-        : "Rating removed.";
+        ? translateText("tsp_profile.rate_saved")
+        : translateText("tsp_profile.rate_removed");
     } catch (e) {
       this.rateNote = (e as Error).message;
     }
@@ -407,57 +413,69 @@ export class TspProfileButton extends LitElement {
     const avg = p.rating
       ? html`<b style="color:#ffd166">★ ${p.rating.toFixed(1)}</b>
           <span style="color:#8f9bab"
-            >(${p.ratings ?? 0} rating${p.ratings === 1 ? "" : "s"})</span
+            >(${translateText("tsp_profile.n_ratings", { n: p.ratings ?? 0 })})</span
           >`
-      : html`<span style="color:#8f9bab">No ratings yet</span>`;
+      : html`<span style="color:#8f9bab"
+          >${translateText("tsp_profile.no_ratings")}</span
+        >`;
     let body;
-    if (r === null) body = html`<div style=${S.muted}>Loading…</div>`;
+    if (r === null)
+      body = html`<div style=${S.muted}>
+        ${translateText("tsp_common.loading")}
+      </div>`;
     else if (!r.loggedIn)
       body = html`<div style=${S.muted + ";margin-bottom:6px"}>
-          Log in with Discord to rate skins.
+          ${translateText("tsp_profile.log_in_rate")}
         </div>
-        ${r.login
-          ? html`<a
-              href=${loginHref(r.login)}
-              style=${S.btn + ";display:block;text-align:center"}
-              >Log in to rate</a
-            >`
-          : nothing}`;
+        ${
+          r.login
+            ? html`<a
+                href=${loginHref(r.login)}
+                style=${S.btn + ";display:block;text-align:center"}
+                >${translateText("tsp_profile.log_in_rate_btn")}</a
+              >`
+            : nothing
+        }`;
     else if (own)
       body = html`<div style=${S.muted}>
-        This is your skin. Others rate it.
+        ${translateText("tsp_profile.own_skin")}
       </div>`;
     else
       body = html`<div
           style="display:flex;gap:2px"
           @mouseleave=${() => (this.hoverStars = 0)}
           role="radiogroup"
-          aria-label="Your rating"
+          aria-label=${translateText("tsp_profile.your_rating")}
         >
           ${[1, 2, 3, 4, 5].map(
             (n) =>
               html`<button
-                title=${mine === n
-                  ? "Click again to remove your rating"
-                  : n + " star" + (n > 1 ? "s" : "")}
-                aria-label=${n + " star" + (n > 1 ? "s" : "")}
+                title=${
+                  mine === n
+                    ? translateText("tsp_profile.click_remove")
+                    : translateText("tsp_profile.n_stars", { n })
+                }
+                aria-label=${translateText("tsp_profile.n_stars", { n })}
                 aria-checked=${mine === n ? "true" : "false"}
                 role="radio"
                 ?disabled=${this.rateBusy}
                 @mouseenter=${() => (this.hoverStars = n)}
                 @click=${() => this.rateSkin(p, n)}
-                style="background:none;border:0;padding:0 2px;cursor:pointer;font-size:26px;line-height:1;color:${n <=
-                shown
-                  ? "#ffd166"
-                  : "#3a4558"}"
+                style="background:none;border:0;padding:0 2px;cursor:pointer;font-size:26px;line-height:1;color:${
+                  n <= shown ? "#ffd166" : "#3a4558"
+                }"
               >
                 ★
               </button>`,
           )}
         </div>
         <div style=${S.muted + ";font-size:12px"}>
-          ${this.rateNote ||
-          (mine ? "Your rating: " + mine + " ★" : "Click a star to rate.")}
+          ${
+            this.rateNote ||
+            (mine
+              ? `${translateText("tsp_profile.your_rating")}: ${mine} ★`
+              : translateText("tsp_profile.click_star"))
+          }
         </div>`;
     return html`<div
       style="margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid #1f2938;background:#0a0f18"
@@ -469,7 +487,7 @@ export class TspProfileButton extends LitElement {
         target="_blank"
         rel="noopener"
         style="display:block;margin-top:8px;color:#6ea8ff;font-size:12.5px"
-        >Comments in the gallery on teamstats.pro ↗</a
+        >${translateText("tsp_profile.comments")}</a
       >
     </div>`;
   }
@@ -501,18 +519,22 @@ export class TspProfileButton extends LitElement {
       style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;border:1px solid #232c3c;background:#0b1018"
     >
       <div style="width:96px;flex:none">
-        ${cur
-          ? this.patternCanvas(cur, 96, 60)
-          : html`<div
-              style="height:60px;border-radius:8px;background:#1a2230;display:grid;place-items:center;color:#8f9bab;font-size:11px"
-            >
-              Plain colour
-            </div>`}
+        ${
+          cur
+            ? this.patternCanvas(cur, 96, 60)
+            : html`<div
+                style="height:60px;border-radius:8px;background:#1a2230;display:grid;place-items:center;color:#8f9bab;font-size:11px"
+              >
+                ${translateText("tsp_look.plain")}
+              </div>`
+        }
       </div>
       <div style="flex:1;min-width:0">
-        <b>${cur ? cur.name : this.pickedPattern ? "Skin" : "No skin"}</b>
+        <b
+          >${cur ? cur.name : this.pickedPattern ? translateText("tsp_look.skin") : translateText("tsp_look.no_skin")}</b
+        >
         <div style=${S.muted}>
-          ${cur?.owner ? "by " + cur.owner + " · " : ""}Free for everyone
+          ${cur?.owner ? translateText("tsp_look.by", { name: cur.owner }) + " · " : ""}${translateText("tsp_profile.free_all")}
         </div>
       </div>
       <button
@@ -522,7 +544,7 @@ export class TspProfileButton extends LitElement {
           this.skinModal = true;
         }}
       >
-        Choose skin
+        ${translateText("tsp_look.choose_skin")}
       </button>
     </div>`;
   }
@@ -559,12 +581,9 @@ export class TspProfileButton extends LitElement {
         }}
         @dblclick=${() => this.pickPattern(s.pattern)}
         title=${s.name + (s.owner ? " by " + s.owner : "")}
-        style="text-align:left;padding:8px;border-radius:14px;cursor:pointer;background:#0d1320;border:2px solid ${p?.pattern ===
-        s.pattern
-          ? "#57e6ff"
-          : worn(s)
-            ? "#3d7dff"
-            : "#1f2938"};color:#edf2f7;display:flex;flex-direction:column;gap:6px;min-width:0"
+        style="text-align:left;padding:8px;border-radius:14px;cursor:pointer;background:#0d1320;border:2px solid ${
+          p?.pattern === s.pattern ? "#57e6ff" : worn(s) ? "#3d7dff" : "#1f2938"
+        };color:#edf2f7;display:flex;flex-direction:column;gap:6px;min-width:0"
       >
         ${this.patternCanvas(s, 160, 100)}
         <span
@@ -579,11 +598,13 @@ export class TspProfileButton extends LitElement {
             >${s.owner ? "by " + s.owner : ""}</span
           >
           <span style="flex:none"
-            >${worn(s)
-              ? html`<b style="color:#6ea8ff">WORN</b>`
-              : s.rating
-                ? "★ " + s.rating.toFixed(1)
-                : ""}</span
+            >${
+              worn(s)
+                ? html`<b style="color:#6ea8ff">WORN</b>`
+                : s.rating
+                  ? "★ " + s.rating.toFixed(1)
+                  : ""
+            }</span
           >
         </span>
       </button>`;
@@ -593,10 +614,12 @@ export class TspProfileButton extends LitElement {
       @click=${(e: Event) => e.target === e.currentTarget && close()}
     >
       <div
-        style=${S.card +
-        ";width:min(1040px,100%);max-height:92vh;display:flex;flex-direction:column;padding:0;overflow-y:auto"}
+        style=${
+          S.card +
+          ";width:min(1040px,100%);max-height:92vh;display:flex;flex-direction:column;padding:0;overflow-y:auto"
+        }
         role="dialog"
-        aria-label="Skin Gallery"
+        aria-label=${translateText("tsp_profile.gallery")}
       >
         <div
           style="display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #1f2938;flex-wrap:wrap"
@@ -605,11 +628,10 @@ export class TspProfileButton extends LitElement {
             <div
               style="font:900 22px Orbitron,Inter,system-ui,sans-serif;letter-spacing:.04em"
             >
-              SKIN <span style="color:#57e6ff">GALLERY</span>
+              ${translateText("tsp_profile.gallery").toUpperCase()}
             </div>
             <div style=${S.muted}>
-              All skins are <b style="color:#5ee39a">free</b>. Pick one and
-              everyone in your games sees it on your territory.
+              ${translateText("tsp_profile.gallery_intro")}
             </div>
           </div>
           <a
@@ -617,15 +639,21 @@ export class TspProfileButton extends LitElement {
             target="_blank"
             rel="noopener"
             style=${S.main}
-            >＋ Create your own skin</a
+            >${translateText("tsp_profile.create_skin")}</a
           >
-          <button style=${S.btn} @click=${close} aria-label="Close">✕</button>
+          <button
+            style=${S.btn}
+            @click=${close}
+            aria-label=${translateText("tsp_common.close")}
+          >
+            ✕
+          </button>
         </div>
         <div
           style="display:flex;gap:8px;padding:12px 20px;border-bottom:1px solid #1f2938;flex-wrap:wrap"
         >
           <input
-            placeholder="Search skins or creators"
+            placeholder=${translateText("tsp_profile.search")}
             .value=${this.skinQuery}
             @input=${(e: Event) =>
               (this.skinQuery = (e.target as HTMLInputElement).value)}
@@ -634,13 +662,15 @@ export class TspProfileButton extends LitElement {
           ${(["top", "new", "name"] as const).map(
             (k) =>
               html`<button
-                style=${S.btn +
-                (this.skinSort === k
-                  ? ";border-color:#57e6ff;color:#57e6ff"
-                  : "")}
+                style=${
+                  S.btn +
+                  (this.skinSort === k
+                    ? ";border-color:#57e6ff;color:#57e6ff"
+                    : "")
+                }
                 @click=${() => (this.skinSort = k)}
               >
-                ${k === "top" ? "Top rated" : k === "new" ? "Newest" : "A–Z"}
+                ${k === "top" ? translateText("tsp_profile.top") : k === "new" ? translateText("tsp_profile.newest") : "A–Z"}
               </button>`,
           )}
         </div>
@@ -648,78 +678,98 @@ export class TspProfileButton extends LitElement {
           <div
             style="flex:1 1 520px;min-width:0;overflow:auto;padding:16px 20px;max-height:62vh"
           >
-            ${this.skins === null
-              ? html`<div style=${S.muted}>Loading the Skin Gallery…</div>`
-              : list.length
-                ? html`<div
-                    style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,40vw),1fr));gap:10px"
-                  >
-                    ${list.map(card)}
+            ${
+              this.skins === null
+                ? html`<div style=${S.muted}>
+                    ${translateText("tsp_profile.gallery_loading")}
                   </div>`
-                : html`<div style=${S.muted}>
-                    ${all.length
-                      ? "No skin matches that search."
-                      : "The Skin Gallery has no public skins yet."}
-                  </div>`}
+                : list.length
+                  ? html`<div
+                      style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,40vw),1fr));gap:10px"
+                    >
+                      ${list.map(card)}
+                    </div>`
+                  : html`<div style=${S.muted}>
+                      ${
+                        all.length
+                          ? translateText("tsp_profile.no_match")
+                          : translateText("tsp_profile.gallery_empty")
+                      }
+                    </div>`
+            }
           </div>
           <div
             style="flex:0 1 280px;min-width:240px;padding:16px 20px;border-left:1px solid #1f2938;background:rgba(5,8,14,.5)"
           >
-            ${p
-              ? html`${this.patternCanvas(p, 256, 160)}
-                  <div style="font-weight:900;font-size:17px;margin-top:10px">
-                    ${p.name}
-                  </div>
-                  <div style=${S.muted}>${p.owner ? "by " + p.owner : ""}</div>
-                  <div style="display:flex;gap:6px;margin:10px 0">
-                    <span
-                      title="Territory colour"
-                      style="width:22px;height:22px;border-radius:6px;border:1px solid #fff3;background:${p.primary}"
-                    ></span>
-                    <span
-                      title="Pattern colour"
-                      style="width:22px;height:22px;border-radius:6px;border:1px solid #fff3;background:${p.secondary}"
-                    ></span>
-                  </div>
-                  ${worn(p)
-                    ? html`<button style=${S.btn + ";width:100%"} disabled>
-                        ✓ You wear this skin
-                      </button>`
-                    : html`<button
-                        style=${S.main + ";width:100%"}
-                        @click=${() => this.pickPattern(p.pattern)}
-                      >
-                        Use this skin
-                      </button>`}
-                  ${this.rateBox(p, site)}`
-              : html`<div style=${S.muted}>
-                  Click a skin to see it here. Double-click to wear it at once.
-                </div>`}
-            ${this.pickedPattern
-              ? html`<button
-                  style=${S.btn + ";width:100%;margin-top:14px"}
-                  @click=${() => this.pickPattern(null)}
-                >
-                  Remove skin (plain colour)
-                </button>`
-              : nothing}
+            ${
+              p
+                ? html`${this.patternCanvas(p, 256, 160)}
+                    <div style="font-weight:900;font-size:17px;margin-top:10px">
+                      ${p.name}
+                    </div>
+                    <div style=${S.muted}>
+                      ${p.owner ? translateText("tsp_look.by", { name: p.owner }) : ""}
+                    </div>
+                    <div style="display:flex;gap:6px;margin:10px 0">
+                      <span
+                        title=${translateText("tsp_profile.territory_colour")}
+                        style="width:22px;height:22px;border-radius:6px;border:1px solid #fff3;background:${p.primary}"
+                      ></span>
+                      <span
+                        title=${translateText("tsp_profile.pattern_colour")}
+                        style="width:22px;height:22px;border-radius:6px;border:1px solid #fff3;background:${p.secondary}"
+                      ></span>
+                    </div>
+                    ${
+                      worn(p)
+                        ? html`<button style=${S.btn + ";width:100%"} disabled>
+                            ${translateText("tsp_profile.wearing")}
+                          </button>`
+                        : html`<button
+                            style=${S.main + ";width:100%"}
+                            @click=${() => this.pickPattern(p.pattern)}
+                          >
+                            ${translateText("tsp_profile.use")}
+                          </button>`
+                    }
+                    ${this.rateBox(p, site)}`
+                : html`<div style=${S.muted}>
+                    ${translateText("tsp_profile.click_skin")}
+                  </div>`
+            }
+            ${
+              this.pickedPattern
+                ? html`<button
+                    style=${S.btn + ";width:100%;margin-top:14px"}
+                    @click=${() => this.pickPattern(null)}
+                  >
+                    ${translateText("tsp_profile.remove_skin")}
+                  </button>`
+                : nothing
+            }
             <div
               style="margin-top:16px;padding:12px;border-radius:12px;border:1px solid rgba(94,227,154,.3);background:rgba(94,227,154,.06);font-size:12.5px;line-height:1.5;color:#cbd5e1"
             >
-              <b style="color:#5ee39a">Free, always.</b> Skins cost nothing and
-              unlock nothing. Make your own in the
+              <b style="color:#5ee39a"
+                >${translateText("tsp_profile.free_always")}</b
+              >
+              ${translateText("tsp_profile.free_text")}
               <a
                 href=${site + "/skin-creator.html"}
                 target="_blank"
                 rel="noopener"
                 style="color:#6ea8ff"
-                >Skin Creator</a
-              >, share it in the gallery and anyone can play with it.
-              ${this.reloadAfterPick
-                ? "Your pick is used in this lobby right away"
-                : "Your pick applies from your next game"}${this.me?.loggedIn
-                ? " and is saved on your account."
-                : " and is saved in this browser."}
+                >${translateText("tsp_profile.creator")}</a
+              >${translateText("tsp_profile.free_share")}
+              ${
+                this.reloadAfterPick
+                  ? translateText("tsp_profile.pick_now")
+                  : translateText("tsp_profile.pick_next")
+              }${
+                this.me?.loggedIn
+                  ? translateText("tsp_profile.pick_account")
+                  : translateText("tsp_profile.pick_browser")
+              }
             </div>
           </div>
         </div>
@@ -742,14 +792,18 @@ export class TspProfileButton extends LitElement {
           style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
           >${p.name}</b
         >
-        ${worn
-          ? html`<span style="flex:none;font-weight:700">✓ Worn</span>`
-          : html`<button
-              style=${S.main + ";flex:none"}
-              @click=${() => this.pickPattern(p.pattern)}
-            >
-              Use this skin
-            </button>`}
+        ${
+          worn
+            ? html`<span style="flex:none;font-weight:700"
+                >${translateText("tsp_profile.worn")}</span
+              >`
+            : html`<button
+                style=${S.main + ";flex:none"}
+                @click=${() => this.pickPattern(p.pattern)}
+              >
+                ${translateText("tsp_profile.use")}
+              </button>`
+        }
       </div>
     </div>`;
   }
@@ -819,8 +873,7 @@ export class TspProfileButton extends LitElement {
   }
   private exportJson() {
     this.json = JSON.stringify(localSettings(), null, 1);
-    this.note =
-      "Copied the settings below. Keep them or paste them into another browser.";
+    this.note = translateText("tsp_profile.copied");
     void navigator.clipboard?.writeText(this.json).catch(() => {});
   }
   private importJson() {
@@ -833,33 +886,36 @@ export class TspProfileButton extends LitElement {
           s[k] = typeof x === "string" ? x : JSON.stringify(x);
       if (!Object.keys(s).length) throw new Error();
       for (const [k, x] of Object.entries(s)) localStorage.setItem(k, x);
-      this.note = "Imported. The page reloads to use them.";
+      this.note = translateText("tsp_profile.imported");
       const after = () => location.reload();
       if (this.me?.loggedIn && syncState !== "declined" && syncState !== "off")
         void saveToAccount().then(after);
       else setTimeout(after, 600);
     } catch {
-      this.note =
-        'That is not a settings JSON (it should look like {"settings.graphics": "..."}).';
+      this.note = translateText("tsp_profile.bad_json", {
+        example: '{"settings.graphics": "..."}',
+      });
     }
   }
 
   private statusLine() {
     switch (syncState) {
       case "off":
-        return "Settings are saved in this browser only.";
+        return translateText("tsp_profile.status_off");
       case "ask":
-        return "Your account has no settings yet.";
+        return translateText("tsp_profile.status_ask");
       case "declined":
-        return "Settings stay in this browser (you chose not to move them).";
+        return translateText("tsp_profile.status_declined");
       case "saving":
-        return "Saving to your account…";
+        return translateText("tsp_profile.status_saving");
       case "error":
-        return "Could not reach your account right now; settings are kept in this browser.";
+        return translateText("tsp_profile.status_error");
       default:
         return lastSaved
-          ? `Saved to your account at ${new Date(lastSaved).toLocaleTimeString()}.`
-          : "Saved to your teamstats.pro account.";
+          ? translateText("tsp_profile.status_saved_at", {
+              time: new Date(lastSaved).toLocaleTimeString(),
+            })
+          : translateText("tsp_profile.status_saved");
     }
   }
 
@@ -870,102 +926,133 @@ export class TspProfileButton extends LitElement {
       style=${S.overlay}
       @click=${(e: Event) => e.target === e.currentTarget && close()}
     >
-      <div style=${S.card} role="dialog" aria-label="Your Profile">
+      <div
+        style=${S.card}
+        role="dialog"
+        aria-label=${translateText("tsp_profile.title")}
+      >
         <div style="display:flex;align-items:center;gap:14px">
-          ${me?.loggedIn && me.avatar
-            ? html`<img
-                src=${me.avatar}
-                alt=""
-                style="width:56px;height:56px;border-radius:50%;border:2px solid #232c3c"
-              />`
-            : nothing}
+          ${
+            me?.loggedIn && me.avatar
+              ? html`<img
+                  src=${me.avatar}
+                  alt=""
+                  style="width:56px;height:56px;border-radius:50%;border:2px solid #232c3c"
+                />`
+              : nothing
+          }
           <div style="flex:1;min-width:0">
             <div
               style="font-size:20px;font-weight:900;display:flex;align-items:center;gap:6px"
             >
-              ${me?.loggedIn
-                ? html`${me.tag ? `[${me.tag}] ` : ""}${me.name}
-                  ${verifiedBadge(
-                    "w-5 h-5",
-                    "text-cyan-300",
-                    "Verified TeamStats.pro player",
-                  )}`
-                : "Your Profile"}
+              ${
+                me?.loggedIn
+                  ? html`${me.tag ? `[${me.tag}] ` : ""}${me.name}
+                    ${verifiedBadge(
+                      "w-5 h-5",
+                      "text-cyan-300",
+                      translateText("tsp_profile.verified"),
+                    )}`
+                  : translateText("tsp_profile.title")
+              }
             </div>
             <div style=${S.muted}>${this.statusLine()}</div>
           </div>
-          <button style=${S.btn} @click=${close} aria-label="Close">✕</button>
+          <button
+            style=${S.btn}
+            @click=${close}
+            aria-label=${translateText("tsp_common.close")}
+          >
+            ✕
+          </button>
         </div>
 
-        ${!me?.loggedIn
-          ? html`<p style=${S.muted + ";margin-top:16px"}>
-                Log in with Discord at TeamStats.pro to play under your site
-                name and clan tag with the verified check, keep your game
-                settings on your account in every browser and get your games on
-                your profile. You can always play without logging in.
-              </p>
-              <a style=${S.main} href=${loginHref(me?.login ?? "/login")}
-                >Log in with Discord</a
-              >`
-          : html`
-              ${syncState === "ask"
-                ? html`<div
-                    style="margin-top:16px;padding:14px;border-radius:12px;border:1px solid rgba(87,230,255,.35);background:rgba(87,230,255,.07)"
-                  >
-                    <b>Move this browser's settings to your account?</b>
-                    <div style=${S.muted}>
-                      Then they follow you to every browser where you log in.
-                    </div>
-                    <div
-                      style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"
-                    >
-                      <button style=${S.main} @click=${() => saveToAccount()}>
-                        Yes, move them
-                      </button>
-                      <button style=${S.btn} @click=${declineMove}>
-                        No, keep them here
-                      </button>
-                    </div>
-                  </div>`
-                : nothing}
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-                ${me.profile
-                  ? html`<a
-                      style=${S.main}
-                      href=${me.profile}
-                      target="_blank"
-                      rel="noopener"
-                      >My games on teamstats.pro</a
-                    >`
-                  : nothing}
-                ${syncState === "declined" || syncState === "error"
-                  ? html`<button style=${S.btn} @click=${() => saveToAccount()}>
-                      Save settings to my account
-                    </button>`
-                  : nothing}
-                <a style=${S.btn + ";text-decoration:none"} href="/logout"
-                  >Log out</a
+        ${
+          !me?.loggedIn
+            ? html`<p style=${S.muted + ";margin-top:16px"}>
+                  ${translateText("tsp_profile.log_in_why")}
+                </p>
+                <a style=${S.main} href=${loginHref(me?.login ?? "/login")}
+                  >${translateText("tsp_common.log_in_discord")}</a
+                >`
+            : html`
+                ${
+                  syncState === "ask"
+                    ? html`<div
+                        style="margin-top:16px;padding:14px;border-radius:12px;border:1px solid rgba(87,230,255,.35);background:rgba(87,230,255,.07)"
+                      >
+                        <b>${translateText("tsp_profile.move_ask")}</b>
+                        <div style=${S.muted}>
+                          ${translateText("tsp_profile.move_desc")}
+                        </div>
+                        <div
+                          style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"
+                        >
+                          <button
+                            style=${S.main}
+                            @click=${() => saveToAccount()}
+                          >
+                            ${translateText("tsp_profile.move_yes")}
+                          </button>
+                          <button style=${S.btn} @click=${declineMove}>
+                            ${translateText("tsp_profile.move_no")}
+                          </button>
+                        </div>
+                      </div>`
+                    : nothing
+                }
+                <div
+                  style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"
                 >
-              </div>
-            `}
+                  ${
+                    me.profile
+                      ? html`<a
+                          style=${S.main}
+                          href=${me.profile}
+                          target="_blank"
+                          rel="noopener"
+                          >${translateText("tsp_profile.my_games")}</a
+                        >`
+                      : nothing
+                  }
+                  ${
+                    syncState === "declined" || syncState === "error"
+                      ? html`<button
+                          style=${S.btn}
+                          @click=${() => saveToAccount()}
+                        >
+                          ${translateText("tsp_profile.save_account")}
+                        </button>`
+                      : nothing
+                  }
+                  <a style=${S.btn + ";text-decoration:none"} href="/logout"
+                    >${translateText("tsp_profile.log_out")}</a
+                  >
+                </div>
+              `
+        }
 
-        <div style=${S.h}>Territory pattern</div>
+        <div style=${S.h}>${translateText("tsp_profile.pattern")}</div>
         ${this.skinsSection()}
 
-        <div style=${S.h}>Effects</div>
+        <div style=${S.h}>${translateText("tsp_look.effects")}</div>
         <tsp-effects-picker></tsp-effects-picker>
 
-        <div style=${S.h}>Game settings</div>
+        <div style=${S.h}>${translateText("tsp_profile.game_settings")}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button style=${S.btn} @click=${this.openSettings}>
-            Open settings (graphics, sound, keys)
+            ${translateText("tsp_profile.open_settings")}
           </button>
-          <button style=${S.btn} @click=${this.exportJson}>Export JSON</button>
-          <button style=${S.btn} @click=${this.importJson}>Import JSON</button>
+          <button style=${S.btn} @click=${this.exportJson}>
+            ${translateText("tsp_profile.export")}
+          </button>
+          <button style=${S.btn} @click=${this.importJson}>
+            ${translateText("tsp_profile.import")}
+          </button>
         </div>
         <textarea
           style="margin-top:10px;width:100%;min-height:110px;border-radius:10px;border:1px solid #232c3c;background:#05060a;color:#edf2f7;font:12px ui-monospace,monospace;padding:10px;box-sizing:border-box"
-          placeholder="Paste a settings JSON here, then Import JSON. (A graphics preset JSON goes in Settings → Graphics.)"
+          placeholder=${translateText("tsp_profile.paste")}
           .value=${this.json}
           @input=${(e: Event) =>
             (this.json = (e.target as HTMLTextAreaElement).value)}
@@ -979,35 +1066,39 @@ export class TspProfileButton extends LitElement {
     const me = this.me;
     const small = this.size === "mobile";
     return html`<button
-      class="flex items-center gap-2 rounded-full cursor-pointer text-white/80 hover:text-malibu-blue transition-colors ${small
-        ? "px-2 h-9"
-        : "px-3 h-10"}"
+      class="flex items-center gap-2 rounded-full cursor-pointer text-white/80 hover:text-malibu-blue transition-colors ${
+        small ? "px-2 h-9" : "px-3 h-10"
+      }"
       style="border:1px solid rgba(110,168,255,.25);background:rgba(16,23,33,.7)"
       @click=${() => (this.open = true)}
-      title="Your Profile"
+      title=${translateText("tsp_profile.title")}
     >
-      ${me?.loggedIn && me.avatar
-        ? html`<img
-            src=${me.avatar}
-            alt=""
-            style="width:22px;height:22px;border-radius:50%"
-          />`
-        : html`<svg
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"
-            />
-          </svg>`}
-      ${small
-        ? nothing
-        : html`<span class="text-xs font-bold uppercase tracking-wider"
-            >${me?.loggedIn ? "Your Profile" : "Log in"}</span
-          >`}
+      ${
+        me?.loggedIn && me.avatar
+          ? html`<img
+              src=${me.avatar}
+              alt=""
+              style="width:22px;height:22px;border-radius:50%"
+            />`
+          : html`<svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"
+              />
+            </svg>`
+      }
+      ${
+        small
+          ? nothing
+          : html`<span class="text-xs font-bold uppercase tracking-wider"
+              >${me?.loggedIn ? translateText("tsp_profile.title") : translateText("tsp_profile.log_in")}</span
+            >`
+      }
     </button> `;
   }
 }

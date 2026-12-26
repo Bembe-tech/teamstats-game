@@ -10,10 +10,10 @@ import {
   Team,
   Trios,
 } from "@openfront/engine-api/game/GameTypes";
+import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { GameConfig } from "@openfront/engine-api/Schemas";
 import { DoomsdayClockSpeed } from "@openfront/engine-lib/game/DoomsdayClock";
 import { stripVersionPrefix } from "@openfront/shared/ServerList";
-import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { ClientEnv } from "./ClientEnv";
 import type { KeyboardLayoutMap } from "./KeyboardLayout";
 import { pagePin } from "./PagePin";
@@ -23,6 +23,7 @@ import { isRTL, translateText } from "./Translate";
 // the game's: code shipped outside it (the cosmetic preview package) imports
 // them from there. Everything else may keep importing them from here.
 export {
+  dateLocale,
   formatDebugTranslation,
   getCurrentLanguage,
   hasOwnTranslation,

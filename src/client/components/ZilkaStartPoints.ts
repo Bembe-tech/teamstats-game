@@ -19,12 +19,12 @@ import {
 import { ClientInfo } from "@openfront/shared/WireSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { translateText } from "../Utils";
-import { commanderBanner, commanderInfo } from "../ZilkaInfo";
 import {
   loadCachedTerrainMap,
   terrainMapFileLoader,
 } from "../TerrainMapFileLoader";
+import { translateText } from "../Utils";
+import { commanderBanner, commanderInfo } from "../ZilkaInfo";
 
 export type ZilkaSlotPick = { clientID: string; slot: number };
 export type ZilkaCommanderPick = { clientID: string; commander: number };
@@ -134,7 +134,8 @@ export class ZilkaStartPoints extends LitElement {
     this.error = "";
     const detail: typeof pick & { ok?: boolean } = { ...pick };
     document.dispatchEvent(new CustomEvent("tsp-zilka-lobby", { detail }));
-    if (detail.ok === false) this.error = "Could not send, try again";
+    if (detail.ok === false)
+      this.error = translateText("tsp_zilka.send_failed");
   }
 
   private teamIndexOf(clientID: string): number | null {
@@ -175,8 +176,12 @@ export class ZilkaStartPoints extends LitElement {
           this.send({ commander: v === "" ? null : Number(v) });
         }}
       >
-        <option value="" ?selected=${c === null}>Pick in game</option>
-        <option value="0" ?selected=${c === 0}>? Random</option>
+        <option value="" ?selected=${c === null}>
+          ${translateText("tsp_zilka.pick_in_game")}
+        </option>
+        <option value="0" ?selected=${c === 0}>
+          ${translateText("tsp_zilka.random")}
+        </option>
         ${COMMANDER_IDS.map(
           (id) =>
             html`<option value=${id} ?selected=${c === id}>
@@ -186,8 +191,13 @@ export class ZilkaStartPoints extends LitElement {
       </select>`;
     }
     if (c === null)
-      return html`<span class="text-white/40">Pick in game</span>`;
-    if (c === 0) return html`<span class="text-white/80">? Random</span>`;
+      return html`<span class="text-white/40"
+        >${translateText("tsp_zilka.pick_in_game")}</span
+      >`;
+    if (c === 0)
+      return html`<span class="text-white/80"
+        >${translateText("tsp_zilka.random")}</span
+      >`;
     return html`<span
       class="inline-flex items-center gap-1 font-semibold"
       style="color:${commanderInfo(c)?.text ?? "#fff"}"
@@ -285,9 +295,11 @@ export class ZilkaStartPoints extends LitElement {
             this.send({ slot: v === "" ? null : Number(v) });
           }}
         >
-          <option value="" ?selected=${slot === null}>Map</option>
+          <option value="" ?selected=${slot === null}>
+            ${translateText("tsp_zilka.map")}
+          </option>
           <option value="0" ?selected=${slot === ZILKA_RANDOM_SLOT}>
-            ? Random
+            ${translateText("tsp_zilka.random")}
           </option>
           ${this.slots.map(
             (s) =>
@@ -302,7 +314,7 @@ export class ZilkaStartPoints extends LitElement {
                   taken.has(s.n)
                     ? ` (${this.name(taken.get(s.n)!)})`
                     : !this.onSide(this.myClientID, s.n)
-                      ? " (other team)"
+                      ? translateText("tsp_zilka.other_team")
                       : ""
                 }
               </option>`,
@@ -311,7 +323,7 @@ export class ZilkaStartPoints extends LitElement {
         ${
           slot !== null && slot > 0 && !this.onSide(this.myClientID, slot)
             ? html`<div class="mt-0.5 text-[10px] text-red-300">
-                Not on your team's side: pick another
+                ${translateText("tsp_zilka.wrong_side")}
               </div>`
             : nothing
         }`;
@@ -325,7 +337,7 @@ export class ZilkaStartPoints extends LitElement {
       >`;
     }
     return html`<span class="text-white/60"
-      >${slot === null ? "Map" : "? Random"}</span
+      >${slot === null ? translateText("tsp_zilka.map") : translateText("tsp_zilka.random")}</span
     >`;
   }
 
@@ -375,8 +387,8 @@ export class ZilkaStartPoints extends LitElement {
               h !== null
                 ? `${s.n}: ${this.name(h.clientID)}`
                 : mySide
-                  ? `Start point ${s.n} (free, click to take it)`
-                  : `Start point ${s.n} (other team's side)`
+                  ? translateText("tsp_zilka.point_free", { n: s.n })
+                  : translateText("tsp_zilka.point_other", { n: s.n })
             }
             ?disabled=${(h !== null && !isMine) || (!mySide && h === null)}
             @click=${() => this.send({ slot: s.n })}
@@ -409,35 +421,28 @@ export class ZilkaStartPoints extends LitElement {
         <div class="text-sm font-bold uppercase tracking-wider text-amber-300">
           ${
             !this.withPoints
-              ? "Commanders"
+              ? translateText("tsp_modes.commanders")
               : this.withCommanders
-                ? "Commanders & start points"
-                : "Start points"
+                ? translateText("tsp_zilka.commanders_points")
+                : translateText("tsp_zilka.points")
           }
         </div>
         <div class="text-[11px] text-white/50">
-          Created by Zilka
+          ${translateText("tsp_zilka.created")}
         </div>
       </div>
       <div class="mb-2 text-xs text-white/70">
         ${
           !this.withPoints
-            ? html`Pick your <b>commander</b>. Spawns are random in this game.`
+            ? translateText("tsp_zilka.pick_only")
             : html`${
-                  this.withCommanders
-                    ? html`Set your row: your <b>commander</b> and your
-                        <b>start point</b>`
-                    : html`Set your <b>start point</b>`
-                }
-                (or click a number on the map). In team games each team has its
-                own numbers on its side of the map. <b>?</b> = random.
-                <b>Map</b> = you pick your spot in the spawn phase as usual.`
+                this.withCommanders
+                  ? translateText("tsp_zilka.set_row")
+                  : translateText("tsp_zilka.set_point")
+              }
+              ${translateText("tsp_zilka.points_help")}`
         }
-        ${
-          this.withCommanders
-            ? "You can still change the commander in the spawn phase."
-            : nothing
-        }
+        ${this.withCommanders ? translateText("tsp_zilka.can_change") : nothing}
       </div>
       ${this.withCommanders ? this.renderCommanderInfo() : nothing}
       <div class="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
@@ -447,14 +452,16 @@ export class ZilkaStartPoints extends LitElement {
               <tr
                 class="text-left text-[10px] uppercase tracking-widest text-white/50"
               >
-                <th class="px-2">Player</th>
+                <th class="px-2">${translateText("tsp_zilka.player")}</th>
                 ${
                   this.withCommanders
-                    ? html`<th class="px-2">Commander</th>`
+                    ? html`<th class="px-2">
+                        ${translateText("tsp_zilka.commander")}
+                      </th>`
                     : nothing
                 }
-                ${this.withPoints ? html`<th class="px-2">Start</th>` : nothing}
-                ${this.teams ? html`<th class="px-2">Team</th>` : nothing}
+                ${this.withPoints ? html`<th class="px-2">${translateText("tsp_zilka.start")}</th>` : nothing}
+                ${this.teams ? html`<th class="px-2">${translateText("tsp_zilka.team")}</th>` : nothing}
               </tr>
             </thead>
             <tbody>
@@ -473,7 +480,7 @@ export class ZilkaStartPoints extends LitElement {
                     }${this.name(c.clientID)}${
                       mine
                         ? html` <span class="text-[10px] text-amber-300"
-                            >(you)</span
+                            >${translateText("tsp_zilka.you")}</span
                           >`
                         : nothing
                     }

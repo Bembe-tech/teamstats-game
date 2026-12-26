@@ -3,6 +3,7 @@
 // tab" or a page without JavaScript still gets the plain page.
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { translateText } from "../Utils";
 
 interface LegalPage {
   href: string;
@@ -79,7 +80,9 @@ export class TspLegalWindow extends LitElement {
       >
         <header>
           <h2 id="tsp-legal-title">${page.title}</h2>
-          <button type="button" autofocus @click=${this.close}>Close</button>
+          <button type="button" autofocus @click=${this.close}>
+            ${translateText("tsp_common.close")}
+          </button>
         </header>
         ${
           this.body !== null
@@ -91,11 +94,11 @@ export class TspLegalWindow extends LitElement {
             : html`<p>
                 ${
                   this.failed
-                    ? html`This page did not load.
+                    ? html`${translateText("tsp_home.page_failed")}
                         <a href=${page.href} target="_blank"
-                          >Open it in a new tab</a
+                          >${translateText("tsp_home.open_new_tab")}</a
                         >`
-                    : "Loading…"
+                    : translateText("tsp_common.loading")
                 }
               </p>`
         }

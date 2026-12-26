@@ -2,10 +2,8 @@
 // Who reigns and whether the throne is powered, reign progress of the top
 // sides, what the reign costs right now, and the player's own garrison with
 // send / withdraw buttons. Rules: core/game/Throne.ts.
-import { LitElement, html, nothing } from "lit";
-import { customElement } from "lit/decorators.js";
-import { EventBus } from "@openfront/shared/EventBus";
 import { GameMode, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
 import {
   ThroneStatus,
   throneGoldPerSecond,
@@ -13,9 +11,12 @@ import {
   thronePlace,
   throneZoneTiles,
 } from "@openfront/engine-lib/game/Throne";
+import { EventBus } from "@openfront/shared/EventBus";
+import { LitElement, html, nothing } from "lit";
+import { customElement } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { SendThroneIntentEvent } from "../../Transport";
-import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
+import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 
 interface SideRow {
@@ -133,16 +134,16 @@ export class ThronePanel extends LitElement implements Controller {
     let statusText: string;
     let statusClass: string;
     if (holder === null) {
-      statusText = "Empty";
+      statusText = translateText("tsp_throne.empty");
       statusClass = "text-gray-300";
     } else if (holder.status === ThroneStatus.Powered) {
-      statusText = "⚡ Powered";
+      statusText = translateText("tsp_throne.powered");
       statusClass = "text-green-400";
     } else if (holder.status === ThroneStatus.LowArmy) {
-      statusText = "⚠ Low army";
+      statusText = translateText("tsp_throne.low_army");
       statusClass = "text-amber-400";
     } else {
-      statusText = "💰 No gold";
+      statusText = translateText("tsp_throne.no_gold");
       statusClass = "text-red-400";
     }
 
@@ -159,18 +160,22 @@ export class ThronePanel extends LitElement implements Controller {
           }}
         >
           <span class="text-base">🏰</span>
-          ${holder === null
-            ? html`<span class="font-semibold">King of the Hill 2</span>`
-            : html`<span
-                  class="inline-block w-3 h-3 rounded-full"
-                  style="background:${holder.color}"
-                ></span
-                ><span class="font-semibold truncate max-w-[140px]"
-                  >${holder.name}</span
-                >
-                <span class="text-gray-300 whitespace-nowrap"
-                  >${mmss(holder.reign)} / ${mmss(need)}</span
-                >`}
+          ${
+            holder === null
+              ? html`<span class="font-semibold"
+                  >${translateText("game_settings.king_of_the_hill_2")}</span
+                >`
+              : html`<span
+                    class="inline-block w-3 h-3 rounded-full"
+                    style="background:${holder.color}"
+                  ></span
+                  ><span class="font-semibold truncate max-w-[140px]"
+                    >${holder.name}</span
+                  >
+                  <span class="text-gray-300 whitespace-nowrap"
+                    >${mmss(holder.reign)} / ${mmss(need)}</span
+                  >`
+          }
           <span class="${statusClass} ml-auto whitespace-nowrap"
             >${statusText}</span
           >
@@ -216,31 +221,35 @@ export class ThronePanel extends LitElement implements Controller {
               >
             </div>`,
         )}
-        ${holder !== null && holder.status === ThroneStatus.LowArmy
-          ? html`<div class="text-amber-400">
-              Unpowered: the garrison is below ${share}% of the army of the
-              stationing players. The clock is stopped.
-            </div>`
-          : nothing}
-        ${holder !== null && holder.status === ThroneStatus.NoGold
-          ? html`<div class="text-red-400">
-              Unpowered: not enough gold to pay this second. The clock is
-              stopped.
-            </div>`
-          : nothing}
-        ${holder !== null
-          ? html`<div class="text-gray-300">
-              Reign cost now:
-              <b class="text-yellow-300"
-                >${renderNumber(throneGoldPerSecond(holder.reign))} gold/s</b
-              >, garrison
-              −${(throneHolderDrain(holder.reign) / 100).toFixed(1)}%/s · grows
-              every second of reign
-            </div>`
-          : nothing}
-        ${me !== null && me.isAlive()
-          ? this.renderMine(me, top, share)
-          : nothing}
+        ${
+          holder !== null && holder.status === ThroneStatus.LowArmy
+            ? html`<div class="text-amber-400">
+                ${translateText("tsp_throne.low_army_long", { share })}
+              </div>`
+            : nothing
+        }
+        ${
+          holder !== null && holder.status === ThroneStatus.NoGold
+            ? html`<div class="text-red-400">
+                ${translateText("tsp_throne.no_gold_long")}
+              </div>`
+            : nothing
+        }
+        ${
+          holder !== null
+            ? html`<div class="text-gray-300">
+                ${translateText("tsp_throne.cost", {
+                  gold: renderNumber(throneGoldPerSecond(holder.reign)),
+                  drain: (throneHolderDrain(holder.reign) / 100).toFixed(1),
+                })}
+              </div>`
+            : nothing
+        }
+        ${
+          me !== null && me.isAlive()
+            ? this.renderMine(me, top, share)
+            : nothing
+        }
       </div>
     `;
   }
@@ -254,9 +263,11 @@ export class ThronePanel extends LitElement implements Controller {
     const pending = this.game.ticks() - this.sentAt < 5;
     const btn = (label: string, ok: boolean, fn: () => void, title = "") =>
       html`<button
-        class="rounded px-2 py-0.5 ${ok && !pending
-          ? "bg-amber-700 hover:bg-amber-600"
-          : "bg-gray-700 opacity-60 cursor-not-allowed"}"
+        class="rounded px-2 py-0.5 ${
+          ok && !pending
+            ? "bg-amber-700 hover:bg-amber-600"
+            : "bg-gray-700 opacity-60 cursor-not-allowed"
+        }"
         ?disabled=${!ok || pending}
         title=${title}
         @click=${fn}
@@ -266,9 +277,9 @@ export class ThronePanel extends LitElement implements Controller {
     return html`<div class="border-t border-gray-700 pt-1 mt-1">
       <div class="flex items-center gap-2 flex-wrap">
         <span
-          >Your garrison: <b>${renderTroops(g)}</b>
+          >${translateText("tsp_throne.garrison")} <b>${renderTroops(g)}</b>
           <span class="${pct >= share ? "text-green-400" : "text-amber-400"}"
-            >(${pct.toFixed(0)}% of army, need ${share}%)</span
+            >${translateText("tsp_throne.of_army", { pct: pct.toFixed(0), share })}</span
           ></span
         >
         <span class="ml-auto flex gap-1">
@@ -276,29 +287,33 @@ export class ThronePanel extends LitElement implements Controller {
             "+10%",
             inZone,
             () => this.send("send", 10),
-            "Send 10% of your troops to the throne",
+            translateText("tsp_throne.send_10"),
           )}
           ${btn(
             "+25%",
             inZone,
             () => this.send("send", 25),
-            "Send 25% of your troops to the throne",
+            translateText("tsp_throne.send_25"),
           )}
           ${btn(
-            "Withdraw",
+            translateText("tsp_throne.withdraw"),
             inZone && g > 0,
             () => this.send("withdraw", 0),
-            "Bring the whole garrison home",
+            translateText("tsp_throne.withdraw_title"),
           )}
         </span>
       </div>
-      ${inZone
-        ? nothing
-        : html`<div class="text-amber-300">
-            ${g > 0
-              ? "Cut off! Your garrison loses 10% a second: retake a tile in the throne zone."
-              : "Take a tile in the throne zone (the ring at the map center) to station troops."}
-          </div>`}
+      ${
+        inZone
+          ? nothing
+          : html`<div class="text-amber-300">
+              ${
+                g > 0
+                  ? translateText("tsp_throne.cut_off")
+                  : translateText("tsp_throne.take_tile")
+              }
+            </div>`
+      }
     </div>`;
   }
 }

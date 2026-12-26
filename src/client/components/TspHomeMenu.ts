@@ -9,29 +9,31 @@ import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { backStack, type BackLayer } from "../BackStack";
 import { HIDDEN_MODES } from "../HiddenModes";
+import { OWN_LANGUAGES, type OwnLanguage } from "../LanguageChoice";
 import "../ReturnToGame";
 import { clanWaiting } from "../TspClans";
 import "../TspLastGames";
 import "../TspPublicLobbies";
-import { translateText } from "../Utils";
+import { getCurrentLanguage, translateText } from "../Utils";
 import "./TspGraphics";
 import "./TspHomeLook";
 
 type Panel = "create" | "lobbies" | "clans" | "look" | "games" | "graphics";
 
-const MODES = [
-  "Fog of War",
-  "Commanders",
-  "Buffs",
-  "King of the Hill",
-  ...(HIDDEN_MODES.kingOfTheHill2 ? [] : ["King of the Hill 2"]),
-  ...(HIDDEN_MODES.timeWarp ? [] : ["4D Time Warp"]),
-  ...(HIDDEN_MODES.selectSilo ? [] : ["Select Silo mode"]),
-  "Airports and Planes",
-  "Self Economy",
-  "Troops and Workers",
-  "Boss Mode",
-  "Manual teams",
+// Asked at every render: the language arrives after the first one.
+const modes = () => [
+  translateText("tsp_modes.fog"),
+  translateText("tsp_modes.commanders"),
+  translateText("tsp_modes.buffs"),
+  translateText("tsp_modes.koth"),
+  ...(HIDDEN_MODES.kingOfTheHill2 ? [] : [translateText("tsp_modes.koth2")]),
+  ...(HIDDEN_MODES.timeWarp ? [] : [translateText("tsp_modes.time_warp")]),
+  ...(HIDDEN_MODES.selectSilo ? [] : [translateText("tsp_modes.silo")]),
+  translateText("tsp_modes.airports"),
+  translateText("tsp_modes.self_economy"),
+  translateText("tsp_modes.troops_workers"),
+  translateText("tsp_modes.boss"),
+  translateText("tsp_modes.manual_teams"),
 ];
 
 const PAGE = "body.page-open:not(.in-game)";
@@ -55,6 +57,12 @@ ${HOME} .ts-stream-note{display:block;color:#f6cf6b;font-weight:600}
 .tsm-brand{display:none;margin:0;font:800 clamp(30px,3.5vw,60px)/1 "Orbitron","Rajdhani",sans-serif;letter-spacing:-.01em}
 .tsm-brand span{color:#57e6ff}
 .tsm-sub{margin:0 0 clamp(8px,2.5dvh,20px);font-size:16px;color:#b9c4d6}
+.tsm-top{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:20px}
+.tsm-lang{display:flex;gap:4px}
+.tsm-lang button{padding:6px 8px;border:0;border-bottom:2px solid transparent;background:none;color:#a3afc2;font:700 15px/1 "Inter",sans-serif;cursor:pointer}
+.tsm-lang button:hover{color:#fff}
+.tsm-lang button[aria-pressed="true"]{color:#fff;border-color:#57e6ff}
+.tsm-lang button:focus-visible{outline:2px solid #57e6ff;outline-offset:2px}
 .tsm-menu{display:flex;flex-direction:column;align-items:flex-start}
 .tsm-item{position:relative;padding:clamp(3px,1.15dvh,12px) 0;border:0;background:none;text-align:left;cursor:pointer;
   font:700 clamp(22px,4.5dvh,44px)/1.05 "Rajdhani","Inter",sans-serif;color:#a3afc2}
@@ -82,6 +90,9 @@ ${HOME} .ts-stream-note{display:block;color:#f6cf6b;font-weight:600}
 .tsm-panel .tsl-grid{grid-template-columns:1fr}
 
 @media (max-width:1023px){
+  .tsm-top{column-gap:12px;align-items:center;margin-bottom:clamp(6px,2dvh,16px)}
+  .tsm-top .tsm-sub{margin:0;font-size:15px}
+  .tsm-lang{gap:0}
   .tsm-item{padding:.75dvh 0;font-size:clamp(20px,4.1dvh,44px)}.tsm-item.main{font-size:clamp(30px,6dvh,64px)}
   ${HOME} page-footer footer{padding:2px 0 max(6px,env(safe-area-inset-bottom))}
   ${HOME} page-footer footer *{font-size:10px;line-height:1.35}
@@ -210,8 +221,8 @@ export class TspHomeMenu extends LitElement {
         count > 0
           ? html`<span
               class="tsm-count"
-              title="Applications to your clan"
-              aria-label="${count} waiting"
+              title=${translateText("tsp_home.applications")}
+              aria-label=${translateText("tsp_home.waiting", { n: count })}
               >${count}</span
             >`
           : nothing
@@ -223,6 +234,31 @@ export class TspHomeMenu extends LitElement {
     return html`<button type="button" class="tsm-item" @click=${onClick}>
       ${label}
     </button>`;
+  }
+
+  /** EN | PL. The page reloads, so every text on it is asked again. */
+  private languages() {
+    const now = getCurrentLanguage();
+    const names: Record<OwnLanguage, string> = { en: "English", pl: "Polski" };
+    return html`<div class="tsm-lang" role="group" aria-label="Language">
+      ${OWN_LANGUAGES.map(
+        (l) =>
+          html`<button
+            type="button"
+            lang=${l}
+            title=${names[l]}
+            aria-label=${names[l]}
+            aria-pressed=${l === now ? "true" : "false"}
+            @click=${() => {
+              if (l === now) return;
+              localStorage.setItem("lang", l);
+              window.location.reload();
+            }}
+          >
+            ${l.toUpperCase()}
+          </button>`,
+      )}
+    </div>`;
   }
 
   private panelContent() {
@@ -238,13 +274,13 @@ export class TspHomeMenu extends LitElement {
       case "graphics":
         return html`<tsp-graphics></tsp-graphics>`;
       case "create":
-        return html`<h2>Lobby modes</h2>
-          <p>Mix them with any map when you create a lobby.</p>
+        return html`<h2>${translateText("tsp_home.modes")}</h2>
+          <p>${translateText("tsp_home.modes_desc")}</p>
           <ul class="tsm-modes">
-            ${MODES.map((m) => html`<li>${m}</li>`)}
+            ${modes().map((m) => html`<li>${m}</li>`)}
           </ul>
           <button type="button" class="tsm-go" @click=${this.onCreate}>
-            ${this.canHost ? translateText("main.create") : "Log in to host"}
+            ${this.canHost ? translateText("main.create") : translateText("tsp_home.log_in_host")}
           </button>`;
     }
   }
@@ -259,26 +295,32 @@ export class TspHomeMenu extends LitElement {
       <div class="tsm">
         <div class="tsm-left">
           <h1 class="tsm-brand">TEAMSTATS<span>.PRO</span></h1>
-          <p class="tsm-sub">Play together with your viewers</p>
-          <nav class="tsm-menu" aria-label="Main menu">
+          <div class="tsm-top">
+            <p class="tsm-sub">${translateText("tsp_home.slogan")}</p>
+            ${this.languages()}
+          </div>
+          <nav
+            class="tsm-menu"
+            aria-label=${translateText("tsp_home.main_menu")}
+          >
             <button type="button" class="tsm-item main" @click=${this.onCreate}>
-              ${this.canHost ? translateText("main.create") : "Host a lobby"}
+              ${this.canHost ? translateText("main.create") : translateText("tsp_home.host")}
               <small
                 >${
                   this.canHost
-                    ? "Pick the map and the rules, then send the link."
-                    : "Log in to create your own lobby and invite players."
+                    ? translateText("tsp_home.create_desc")
+                    : translateText("tsp_home.log_in_desc")
                 }</small
               >
             </button>
             ${this.actionItem(translateText("main.join"), this.onJoin)}
-            ${this.panelItem("lobbies", "Public lobbies")}
-            ${this.panelItem("clans", "Clans", "", this.waiting)}
-            ${this.panelItem("look", "Skins and effects")}
-            ${this.panelItem("games", "Last games")}
-            ${this.panelItem("graphics", "Graphics", "phone")}
-            ${this.actionItem("Test limit", this.onTestLimit)}
-            ${this.actionItem("Settings", () =>
+            ${this.panelItem("lobbies", translateText("tsp_home.public_lobbies"))}
+            ${this.panelItem("clans", translateText("tsp_home.clans"), "", this.waiting)}
+            ${this.panelItem("look", translateText("tsp_look.skin_effects"))}
+            ${this.panelItem("games", translateText("tsp_home.last_games"))}
+            ${this.panelItem("graphics", translateText("tsp_home.graphics"), "phone")}
+            ${this.actionItem(translateText("tsp_home.test_limit"), this.onTestLimit)}
+            ${this.actionItem(translateText("tsp_home.settings"), () =>
               window.showPage?.("page-settings"),
             )}
           </nav>
@@ -294,7 +336,7 @@ export class TspHomeMenu extends LitElement {
                     class="tsm-back"
                     @click=${() => this.show("create")}
                   >
-                    ‹ Back
+                    ${translateText("tsp_home.back")}
                   </button>`
                 : nothing
             }
@@ -308,7 +350,9 @@ export class TspHomeMenu extends LitElement {
               this.show(this.panel === "graphics" ? "create" : "graphics")}
           >
             <tsp-graphics view="bar"></tsp-graphics>
-            <i>${this.panel === "graphics" ? "Close" : "Change"}</i>
+            <i
+              >${this.panel === "graphics" ? translateText("tsp_common.close") : translateText("tsp_common.change")}</i
+            >
           </button>
         </div>
       </div>`;

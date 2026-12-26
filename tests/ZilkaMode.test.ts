@@ -363,9 +363,43 @@ describe("Commanders & Buffs (Zilka)", () => {
     expect(stateOf()!.contested).toBe(true);
     expect(a.zilka()!.stateOn).toBe(false);
     // b leaves: a can take it
-    b.relinquish(edge);
+    game.map().forEachTile((t) => {
+      const near =
+        Math.abs(game.x(t) - st.x) <= st.radius &&
+        Math.abs(game.y(t) - st.y) <= st.radius;
+      if (near && game.owner(t) === b) b.relinquish(t);
+    });
     executeTicks(game, (ZILKA.stateCaptureHoldSec + 3) * 10);
     expect(a.zilka()!.stateOn).toBe(true);
+  });
+
+  test("The State appears on the second player's land, close to the leader but not contested", async () => {
+    const { game, a, b } = await makeGame(true);
+    // a leads, b is second; they meet along a line
+    const land: number[] = [];
+    game.map().forEachTile((t) => {
+      if (game.isLand(t)) land.push(t);
+    });
+    const xs = land.map((t) => game.x(t)).sort((p, q) => p - q);
+    const split = xs[Math.floor(xs.length * 0.6)];
+    for (const t of land) (game.x(t) < split ? a : b).conquer(t);
+    expect(a.numTilesOwned()).toBeGreaterThan(b.numTilesOwned());
+    executeTicks(game, (ZILKA.stateFirstSec - ZILKA.stateWarnSec) * 10 + 20);
+    const st = a.zilkaSites()!.find((s) => s.kind === "state")!;
+    expect(st).toBeDefined();
+    expect(game.owner(st.tile)).toBe(b);
+    const toLeader = land
+      .filter((t) => game.owner(t) === a)
+      .map((t) => Math.hypot(game.x(t) - st.x, game.y(t) - st.y));
+    const nearest = Math.min(...toLeader);
+    expect(nearest).toBeGreaterThan(st.radius);
+    expect(nearest).toBeLessThan(st.radius * 2);
+    // Nobody pushes: the second player takes it
+    executeTicks(
+      game,
+      (ZILKA.stateWarnSec + ZILKA.stateCaptureHoldSec + 5) * 10,
+    );
+    expect(b.zilka()!.stateOn).toBe(true);
   });
 
   test("The State: allies who share it contest each other, team mates do not", async () => {

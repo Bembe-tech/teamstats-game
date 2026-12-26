@@ -3,13 +3,9 @@
 // while staying in the lobby. Saved like on the home page (username-input + TspPattern), then
 // sent to the game server as a "tsp_identity" intent through Main (event "tsp-lobby-identity"),
 // so the socket stays open: a re-join would close it, and the host leaving closes the lobby.
+import { ClientInfo } from "@openfront/shared/WireSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { ClientInfo } from "@openfront/shared/WireSchemas";
-import {
-  MAX_CLAN_TAG_LENGTH,
-  MAX_USERNAME_LENGTH,
-} from "../validations/username";
 import {
   drawPattern,
   setTspPatternChoice,
@@ -17,6 +13,11 @@ import {
   tspGallerySkins,
   tspPatternChoice,
 } from "../TspPattern";
+import { translateText } from "../Utils";
+import {
+  MAX_CLAN_TAG_LENGTH,
+  MAX_USERNAME_LENGTH,
+} from "../validations/username";
 import { tspSelectedEffects } from "./TspEffectsPicker";
 
 interface UsernameInputLike extends HTMLElement {
@@ -92,7 +93,7 @@ export class TspLobbyProfile extends LitElement {
     e.preventDefault();
     const input = this.usernameInput();
     if (input === null) {
-      this.note = { text: "Cannot read your profile here.", ok: false };
+      this.note = { text: translateText("tsp_look.no_profile"), ok: false };
       return;
     }
     const name = this.name.replace(/[[\]]/g, "").trim();
@@ -106,11 +107,11 @@ export class TspLobbyProfile extends LitElement {
       };
     };
     if (!input.setUsername(name)) {
-      refused("This nickname is not allowed.");
+      refused(translateText("tsp_look.nick_refused"));
       return;
     }
     if (!input.setClanTag(tag)) {
-      refused("The clan tag must be 2-5 letters or digits.");
+      refused(translateText("tsp_look.tag_refused"));
       return;
     }
     setTspPatternChoice(this.pattern);
@@ -128,7 +129,7 @@ export class TspLobbyProfile extends LitElement {
     this.tag = detail.clanTag ?? "";
     if (detail.ok === false) {
       this.note = {
-        text: "This nickname cannot be used in a game (3-27 letters, digits or simple symbols).",
+        text: translateText("tsp_look.nick_unusable"),
         ok: false,
       };
       return;
@@ -136,8 +137,8 @@ export class TspLobbyProfile extends LitElement {
     this.note = {
       text:
         detail.ok === true
-          ? "Saved. You stay in the lobby; everyone sees the new name in a moment and the skin and effects are used when the game starts."
-          : "Saved for your next game (you are not in a lobby right now).",
+          ? translateText("tsp_look.saved_lobby")
+          : translateText("tsp_look.saved_next"),
       ok: true,
     };
     this.saving = true;
@@ -148,32 +149,36 @@ export class TspLobbyProfile extends LitElement {
     const on = (s?.pattern ?? null) === this.pattern;
     return html`<button
       type="button"
-      class="flex flex-col gap-1 p-1.5 rounded-lg border text-left transition-colors ${on
-        ? "border-sky-400 bg-sky-400/15"
-        : "border-white/10 bg-black/30 hover:border-white/30"}"
-      title=${s ? `${s.name} by ${s.owner}` : "No skin"}
+      class="flex flex-col gap-1 p-1.5 rounded-lg border text-left transition-colors ${
+        on
+          ? "border-sky-400 bg-sky-400/15"
+          : "border-white/10 bg-black/30 hover:border-white/30"
+      }"
+      title=${s ? `${s.name} by ${s.owner}` : translateText("tsp_look.no_skin")}
       @click=${() => {
         this.pattern = s?.pattern ?? null;
         this.note = null;
       }}
     >
-      ${s
-        ? html`<canvas
-            width="96"
-            height="60"
-            class="block w-full h-auto rounded-md bg-[#0b1018]"
-            style="image-rendering:pixelated"
-            data-code=${s.code}
-            data-p=${s.primary}
-            data-s=${s.secondary}
-          ></canvas>`
-        : html`<div
-            class="w-full aspect-[8/5] rounded-md bg-[#0b1018] flex items-center justify-center text-white/40 text-xs"
-          >
-            none
-          </div>`}
+      ${
+        s
+          ? html`<canvas
+              width="96"
+              height="60"
+              class="block w-full h-auto rounded-md bg-[#0b1018]"
+              style="image-rendering:pixelated"
+              data-code=${s.code}
+              data-p=${s.primary}
+              data-s=${s.secondary}
+            ></canvas>`
+          : html`<div
+              class="w-full aspect-[8/5] rounded-md bg-[#0b1018] flex items-center justify-center text-white/40 text-xs"
+            >
+              ${translateText("tsp_look.none")}
+            </div>`
+      }
       <span class="text-[11px] text-white/80 truncate"
-        >${s ? s.name : "No skin"}</span
+        >${s ? s.name : translateText("tsp_look.no_skin")}</span
       >
     </button>`;
   }
@@ -199,27 +204,26 @@ export class TspLobbyProfile extends LitElement {
       "text-[10px] font-bold uppercase tracking-widest text-white/50";
     return html`<section class="ts-modes-tab">
       <div class="ts-modes-intro">
-        <h3 class="ts-h">Your Profile and settings</h3>
-        <p>
-          Change your nickname, clan tag, in-game skin and effects. You stay in
-          the lobby: nobody is kicked and the lobby stays open.
-        </p>
+        <h3 class="ts-h">${translateText("tsp_lobby.profile_tab")}</h3>
+        <p>${translateText("tsp_look.lobby_intro")}</p>
       </div>
-      ${me
-        ? html`<div class="mb-4 text-sm text-white/60">
-            In this lobby now as
-            <b class="text-white"
-              >${me.clanTag ? `[${me.clanTag}] ` : ""}${me.username}</b
-            >
-          </div>`
-        : nothing}
+      ${
+        me
+          ? html`<div class="mb-4 text-sm text-white/60">
+              ${translateText("tsp_look.now_as")}
+              <b class="text-white"
+                >${me.clanTag ? `[${me.clanTag}] ` : ""}${me.username}</b
+              >
+            </div>`
+          : nothing
+      }
       <form
         class="flex flex-col gap-4 p-4 rounded-xl border border-white/10 bg-white/5"
         @submit=${this.save}
       >
         <div class="flex flex-wrap gap-4">
           <label class="flex flex-col gap-1 flex-1 min-w-[200px]">
-            <span class=${label}>Nickname</span>
+            <span class=${label}>${translateText("tsp_lobby.nickname")}</span>
             <input
               class=${field}
               maxlength=${MAX_USERNAME_LENGTH}
@@ -231,11 +235,11 @@ export class TspLobbyProfile extends LitElement {
             />
           </label>
           <label class="flex flex-col gap-1 w-[120px]">
-            <span class=${label}>Clan tag</span>
+            <span class=${label}>${translateText("tsp_look.clan_tag")}</span>
             <input
               class="${field} uppercase"
               maxlength=${MAX_CLAN_TAG_LENGTH}
-              placeholder="none"
+              placeholder=${translateText("tsp_look.none")}
               .value=${this.tag}
               @input=${(e: Event) => {
                 this.tag = (e.target as HTMLInputElement).value.toUpperCase();
@@ -246,13 +250,13 @@ export class TspLobbyProfile extends LitElement {
         </div>
         <div class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-3">
-            <span class=${label}>In-game skin</span>
+            <span class=${label}>${translateText("tsp_look.game_skin")}</span>
             <span class="text-xs text-white/70"
-              >${picked ? picked.name : "No skin"}</span
+              >${picked ? picked.name : translateText("tsp_look.no_skin")}</span
             >
             <input
               class="${field} ml-auto w-[220px] py-1.5"
-              placeholder="Search skins or authors"
+              placeholder=${translateText("tsp_look.search_authors")}
               .value=${this.query}
               @input=${(e: Event) =>
                 (this.query = (e.target as HTMLInputElement).value)}
@@ -265,17 +269,20 @@ export class TspLobbyProfile extends LitElement {
             ${q ? nothing : this.skinTile(null)}
             ${shown.map((s) => this.skinTile(s))}
           </div>
-          ${this.skins === null
-            ? html`<div class="text-xs text-white/50">Loading skins…</div>`
-            : found.length > shown.length
-              ? html`<div class="text-xs text-white/40">
-                  Showing ${shown.length} of ${found.length}. Search to find
-                  more.
+          ${
+            this.skins === null
+              ? html`<div class="text-xs text-white/50">
+                  ${translateText("tsp_look.loading_skins")}
                 </div>`
-              : nothing}
+              : found.length > shown.length
+                ? html`<div class="text-xs text-white/40">
+                    ${translateText("tsp_look.showing", { shown: shown.length, all: found.length })}
+                  </div>`
+                : nothing
+          }
         </div>
         <div class="flex flex-col gap-2">
-          <span class=${label}>Effects</span>
+          <span class=${label}>${translateText("tsp_look.effects")}</span>
           <tsp-effects-picker
             @tsp-effects-change=${() => (this.note = null)}
           ></tsp-effects-picker>
@@ -286,16 +293,18 @@ export class TspLobbyProfile extends LitElement {
             class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold uppercase tracking-wider disabled:opacity-60"
             ?disabled=${this.saving}
           >
-            ${this.saving ? "Saved" : "Save"}
+            ${this.saving ? translateText("tsp_common.saved") : translateText("tsp_common.save")}
           </button>
-          ${this.note
-            ? html`<span
-                class="text-xs ${this.note.ok
-                  ? "text-emerald-300"
-                  : "text-red-300"}"
-                >${this.note.text}</span
-              >`
-            : nothing}
+          ${
+            this.note
+              ? html`<span
+                  class="text-xs ${
+                    this.note.ok ? "text-emerald-300" : "text-red-300"
+                  }"
+                  >${this.note.text}</span
+                >`
+              : nothing
+          }
         </div>
       </form>
     </section>`;

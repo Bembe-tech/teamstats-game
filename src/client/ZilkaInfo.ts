@@ -80,42 +80,54 @@ const STYLES: Record<number, CommanderStyle> = {
     color: "#b91c1c",
     dark: "#450a0a",
     text: "#fee2e2",
-    name: "Warlord",
+    get name() {
+      return translateText("tsp_zilka.warlord");
+    },
   },
   [Commander.Banker]: {
     icon: "💰",
     color: "#d4a017",
     dark: "#5c4300",
     text: "#fff7d6",
-    name: "Banker",
+    get name() {
+      return translateText("tsp_zilka.banker");
+    },
   },
   [Commander.Scientist]: {
     icon: "🧪",
     color: "#39ff14",
     dark: "#0b3d02",
     text: "#eaffe0",
-    name: "Scientist",
+    get name() {
+      return translateText("tsp_zilka.scientist");
+    },
   },
   [Commander.Tank]: {
     icon: "🛡️",
     color: "#1d4ed8",
     dark: "#0b1a4a",
     text: "#dbeafe",
-    name: "Tank",
+    get name() {
+      return translateText("tsp_zilka.tank");
+    },
   },
   [Commander.Pirate]: {
     icon: "🏴‍☠️",
     color: "#f5f5f5",
     dark: "#0a0a0a",
     text: "#ffffff",
-    name: "Pirate",
+    get name() {
+      return translateText("tsp_zilka.pirate");
+    },
   },
   [Commander.Saboteur]: {
     icon: "🥷",
     color: "#a855f7",
     dark: "#2e1065",
     text: "#f3e8ff",
-    name: "Saboteur",
+    get name() {
+      return translateText("tsp_zilka.saboteur");
+    },
   },
 };
 
@@ -309,10 +321,12 @@ export function commanderInfo(c: number): CommanderInfo | null {
 
 export const SITE_INFO: Record<
   ZilkaSite["kind"],
-  { name: string; readonly buff: string }
+  { readonly name: string; readonly buff: string }
 > = {
   refinery: {
-    name: "Oil Refinery",
+    get name() {
+      return translateText("tsp_zilka.refinery");
+    },
     get buff() {
       return translateText("zilka.refinery_buff", {
         times: ZILKA.refineryGoldMult,
@@ -321,7 +335,9 @@ export const SITE_INFO: Record<
     },
   },
   barracks: {
-    name: "Mercenary Barracks",
+    get name() {
+      return translateText("tsp_zilka.barracks");
+    },
     get buff() {
       return translateText("zilka.barracks_buff", {
         percent: ZILKA.barracksRegenBp / 100,
@@ -330,7 +346,9 @@ export const SITE_INFO: Record<
     },
   },
   state: {
-    name: "THE STATE",
+    get name() {
+      return translateText("tsp_zilka.state");
+    },
     get buff() {
       return translateText("zilka.state_buff", {
         gold: k(ZILKA.stateGold),
@@ -370,8 +388,14 @@ export function siteHelp(site: ZilkaSite, now: number): string {
   if (site.kind === "state") {
     lines.push(
       site.active
-        ? `Hold its tile for ${site.need} s to capture it. Gone in ${secs(site.expireTick - now)}.`
-        : `Appears in ${secs(site.activeTick - now)}. Then hold its tile for ${site.need} s to capture it.`,
+        ? translateText("tsp_zilka.state_help", {
+            need: site.need,
+            time: secs(site.expireTick - now),
+          })
+        : translateText("tsp_zilka.state_help_soon", {
+            time: secs(site.activeTick - now),
+            need: site.need,
+          }),
       translateText("zilka.state_contested", { tiles: site.radius }),
     );
     return lines.join("\n");
@@ -379,14 +403,25 @@ export function siteHelp(site: ZilkaSite, now: number): string {
   if (!site.active) {
     lines.push(
       site.activeTick > 0
-        ? `Not active yet: becomes active in ${secs(site.activeTick - now)}.`
-        : `Not active yet: becomes active ${ZILKA.firstSiteSec / 60} min after the spawn phase.`,
+        ? translateText("tsp_zilka.active_in", {
+            time: secs(site.activeTick - now),
+          })
+        : translateText("tsp_zilka.active_after_spawn", {
+            min: ZILKA.firstSiteSec / 60,
+          }),
     );
   } else {
-    lines.push(`Active, moves away in ${secs(site.expireTick - now)}.`);
+    lines.push(
+      translateText("tsp_zilka.moves_in", {
+        time: secs(site.expireTick - now),
+      }),
+    );
   }
   lines.push(
-    `Hold its tile for ${site.need} s to capture it. If an enemy also owns land within ${site.radius} tiles, it is contested and nobody gets the buff.`,
+    translateText("tsp_zilka.site_help", {
+      need: site.need,
+      tiles: site.radius,
+    }),
   );
   return lines.join("\n");
 }

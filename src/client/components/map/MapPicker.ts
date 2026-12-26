@@ -9,6 +9,11 @@ import {
   MapInfo,
   maps,
 } from "@openfront/engine-api/game/GameTypes";
+import {
+  TspMapInfo,
+  tspMapName,
+  tspMapValue,
+} from "@openfront/engine-api/game/TspMaps";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import {
   html,
@@ -18,11 +23,6 @@ import {
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
-import {
-  TspMapInfo,
-  tspMapName,
-  tspMapValue,
-} from "@openfront/engine-api/game/TspMaps";
 import { loadTspMaps, TspMapList } from "../../TspMapsClient";
 import { translateText } from "../../Utils";
 import "./AtlasMap";
@@ -194,24 +194,28 @@ export class MapPicker extends LitElement {
     return html`<div
       class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/50 mb-3 pl-2"
     >
-      ${gallery
-        ? html`<a
-            href=${gallery}
-            target="_blank"
-            rel="noopener"
-            class="underline hover:text-white"
-            >Map Gallery on teamstats.pro</a
-          >`
-        : null}
-      ${creator
-        ? html`<a
-            href=${creator}
-            target="_blank"
-            rel="noopener"
-            class="underline hover:text-white"
-            >Make your own map (Map Creator)</a
-          >`
-        : null}
+      ${
+        gallery
+          ? html`<a
+              href=${gallery}
+              target="_blank"
+              rel="noopener"
+              class="underline hover:text-white"
+              >${translateText("tsp_lobby.map_gallery")}</a
+            >`
+          : null
+      }
+      ${
+        creator
+          ? html`<a
+              href=${creator}
+              target="_blank"
+              rel="noopener"
+              class="underline hover:text-white"
+              >${translateText("tsp_lobby.map_creator")}</a
+            >`
+          : null
+      }
     </div>`;
   }
 
@@ -224,43 +228,49 @@ export class MapPicker extends LitElement {
         type="button"
         aria-expanded=${expanded}
         @click=${() => (this.tspExpanded = !this.tspExpanded)}
-        class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border transition-all duration-200 active:scale-[0.99] ${expanded
-          ? "bg-malibu-blue/20 border-malibu-blue/50"
-          : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"}"
+        class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border transition-all duration-200 active:scale-[0.99] ${
+          expanded
+            ? "bg-malibu-blue/20 border-malibu-blue/50"
+            : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"
+        }"
       >
         <span
           class="flex items-center gap-3 text-sm font-bold text-white uppercase tracking-wider"
         >
           <svg
-            class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${expanded
-              ? "rotate-90"
-              : ""}"
+            class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+              expanded ? "rotate-90" : ""
+            }"
             viewBox="0 0 12 12"
             fill="currentColor"
             aria-hidden="true"
           >
             <path d="M4 2l5 4-5 4z" />
           </svg>
-          TeamStats maps
+          ${translateText("tsp_lobby.tsp_maps")}
         </span>
         <span class="text-xs font-bold text-white/40"
           >${this.tspLoading ? "…" : list.length}</span
         >
       </button>
-      ${expanded
-        ? html`<div class="mt-4">
-            ${this.renderTspLinks()}
-            ${this.tspLoading
-              ? html`<p class="text-sm text-white/50 pl-2">
-                  ${translateText("common.loading")}
-                </p>`
-              : list.length === 0
-                ? html`<p class="text-sm text-white/50 pl-2">
-                    No public maps in the teamstats.pro Map Gallery yet.
-                  </p>`
-                : this.renderTspGrid(list)}
-          </div>`
-        : null}
+      ${
+        expanded
+          ? html`<div class="mt-4">
+              ${this.renderTspLinks()}
+              ${
+                this.tspLoading
+                  ? html`<p class="text-sm text-white/50 pl-2">
+                      ${translateText("common.loading")}
+                    </p>`
+                  : list.length === 0
+                    ? html`<p class="text-sm text-white/50 pl-2">
+                        ${translateText("tsp_lobby.no_maps")}
+                      </p>`
+                    : this.renderTspGrid(list)
+              }
+            </div>`
+          : null
+      }
     </div>`;
   }
 
@@ -493,12 +503,14 @@ export class MapPicker extends LitElement {
         `${translateText("map_component.search_results")} (${results.length + tspResults.length})`,
       )}
       ${this.renderMapGrid(results)}
-      ${tspResults.length > 0
-        ? html`<div class="mt-6">
-            ${this.renderSectionHeading("TeamStats maps")}
-            ${this.renderTspGrid(tspResults)}
-          </div>`
-        : null}
+      ${
+        tspResults.length > 0
+          ? html`<div class="mt-6">
+              ${this.renderSectionHeading(translateText("tsp_lobby.tsp_maps"))}
+              ${this.renderTspGrid(tspResults)}
+            </div>`
+          : null
+      }
     </div>`;
   }
 
@@ -526,11 +538,13 @@ export class MapPicker extends LitElement {
       .filter((m): m is MapInfo => m !== undefined);
     return html`<div class="w-full">
       ${this.renderSectionHeading(this.onlyMapsTitle)}
-      ${this.onlyMapsHint
-        ? html`<p class="text-xs text-white/60 mb-3 pl-2">
-            ${this.onlyMapsHint}
-          </p>`
-        : null}
+      ${
+        this.onlyMapsHint
+          ? html`<p class="text-xs text-white/60 mb-3 pl-2">
+              ${this.onlyMapsHint}
+            </p>`
+          : null
+      }
       ${this.renderMapGrid(list)}
     </div>`;
   }
@@ -540,9 +554,11 @@ export class MapPicker extends LitElement {
     const only = this.onlyMaps;
     return html`
       <div class="space-y-8">
-        ${only !== null
-          ? this.renderOnlyMaps(only)
-          : this.renderPicker(isSearching)}
+        ${
+          only !== null
+            ? this.renderOnlyMaps(only)
+            : this.renderPicker(isSearching)
+        }
         ${only !== null && only.length <= 1 ? null : this.renderRandomButton()}
       </div>
     `;
@@ -551,33 +567,37 @@ export class MapPicker extends LitElement {
   private renderPicker(isSearching: boolean) {
     return html`
       <div class="w-full flex items-center gap-2">
-        ${isSearching
-          ? null
-          : html`<div
-                role="tablist"
-                aria-label="${translateText("map.map")}"
-                class="flex-1 grid ${this.customTab === undefined
-                  ? "grid-cols-4"
-                  : "grid-cols-5"} gap-1 sm:gap-2 rounded-xl border border-white/10 bg-black/20 p-1"
-              >
-                ${this.renderTabButton(
-                  "featured",
-                  translateText("map.featured"),
-                )}
-                ${this.renderTabButton("all", translateText("map.all"))}
-                ${this.renderTabButton("atlas", translateText("map.atlas"))}
-                ${this.renderTabButton(
-                  "favorites",
-                  translateText("map.favorites"),
-                )}
-                ${this.customTab === undefined
-                  ? null
-                  : this.renderTabButton(
-                      "custom",
-                      translateText("custom_maps.tab"),
-                    )}
-              </div>
-              ${this.activeTab === "all" ? this.renderExpandToggle() : null}`}
+        ${
+          isSearching
+            ? null
+            : html`<div
+                  role="tablist"
+                  aria-label="${translateText("map.map")}"
+                  class="flex-1 grid ${
+                    this.customTab === undefined ? "grid-cols-4" : "grid-cols-5"
+                  } gap-1 sm:gap-2 rounded-xl border border-white/10 bg-black/20 p-1"
+                >
+                  ${this.renderTabButton(
+                    "featured",
+                    translateText("map.featured"),
+                  )}
+                  ${this.renderTabButton("all", translateText("map.all"))}
+                  ${this.renderTabButton("atlas", translateText("map.atlas"))}
+                  ${this.renderTabButton(
+                    "favorites",
+                    translateText("map.favorites"),
+                  )}
+                  ${
+                    this.customTab === undefined
+                      ? null
+                      : this.renderTabButton(
+                          "custom",
+                          translateText("custom_maps.tab"),
+                        )
+                  }
+                </div>
+                ${this.activeTab === "all" ? this.renderExpandToggle() : null}`
+        }
       </div>
       ${isSearching ? this.renderSearchResults() : this.renderActiveTab()}
     `;
@@ -586,18 +606,19 @@ export class MapPicker extends LitElement {
   private renderRandomButton() {
     return html`
       <div
-        class="w-full ${this.randomMapDivider
-          ? "pt-4 border-t border-white/5"
-          : ""}"
+        class="w-full ${
+          this.randomMapDivider ? "pt-4 border-t border-white/5" : ""
+        }"
       >
         ${this.renderSectionHeading(translateText("map_categories.special"))}
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           <button
             type="button"
-            class="w-full h-full p-3 flex flex-col items-center justify-between rounded-xl border cursor-pointer transition-all duration-200 active:scale-95 gap-3 group ${this
-              .useRandomMap
-              ? "bg-malibu-blue/20 border-malibu-blue/50 shadow-[var(--shadow-malibu-blue-strong)]"
-              : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20 hover:-translate-y-1"}"
+            class="w-full h-full p-3 flex flex-col items-center justify-between rounded-xl border cursor-pointer transition-all duration-200 active:scale-95 gap-3 group ${
+              this.useRandomMap
+                ? "bg-malibu-blue/20 border-malibu-blue/50 shadow-[var(--shadow-malibu-blue-strong)]"
+                : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20 hover:-translate-y-1"
+            }"
             @click=${this.handleSelectRandomMap}
           >
             <div
@@ -608,9 +629,9 @@ export class MapPicker extends LitElement {
                 alt=${translateText("map.random")}
                 draggable="false"
                 @dragstart=${this.preventImageDrag}
-                class="w-full h-full object-cover ${this.useRandomMap
-                  ? "opacity-100"
-                  : "opacity-80"} group-hover:opacity-100 transition-opacity duration-200"
+                class="w-full h-full object-cover ${
+                  this.useRandomMap ? "opacity-100" : "opacity-80"
+                } group-hover:opacity-100 transition-opacity duration-200"
               />
             </div>
             <div

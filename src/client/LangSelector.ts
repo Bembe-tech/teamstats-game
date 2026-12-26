@@ -5,6 +5,7 @@ import { desktopSteamLocale } from "./DesktopShell";
 // The type-only use below is erased at runtime; keep this to register the modal.
 // oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
 import "./LanguageModal";
+import { OWN_LANGUAGES, pickLanguage } from "./LanguageChoice";
 import { LanguageModal } from "./LanguageModal";
 import { formatDebugTranslation } from "./Utils";
 
@@ -17,11 +18,6 @@ type LanguageMetadata = {
   en: string;
   svg: string;
 };
-
-// TeamStats.Pro (Bembe 2026-11-16): English only for now, the other translations are not complete for our
-// own screens. The translation files stay; set this to false to bring the language picker back
-// (and remove the "lang-selector" rule in index.html's TeamStats.Pro style block).
-export const ENGLISH_ONLY = true;
 
 @customElement("lang-selector")
 export class LangSelector extends LitElement {
@@ -135,9 +131,7 @@ export class LangSelector extends LitElement {
     const requestVersion = ++this.langRequestVersion;
     const browserLocale = this.defaultLocale();
     const savedLang = localStorage.getItem("lang");
-    const userLang = ENGLISH_ONLY
-      ? "en"
-      : this.getClosestSupportedLang(savedLang ?? browserLocale);
+    const userLang = pickLanguage(savedLang, browserLocale);
 
     // Populate the bundled English fallback synchronously so components
     // rendering before a non-English locale finishes fetching never flash raw keys.
@@ -177,7 +171,7 @@ export class LangSelector extends LitElement {
 
     try {
       const response = await fetch(
-        assetUrl(`lang/${encodeURIComponent(lang)}.json`),
+        assetUrl(`lang/teamstats/${encodeURIComponent(lang)}.json`),
       );
       if (!response.ok) {
         throw new Error(`Failed to fetch language ${lang}: ${response.status}`);
@@ -253,7 +247,7 @@ export class LangSelector extends LitElement {
   }
 
   private async changeLanguage(lang: string) {
-    if (ENGLISH_ONLY && lang !== "en") return;
+    if (!OWN_LANGUAGES.some((l) => l === lang)) return;
     const requestVersion = ++this.langRequestVersion;
     localStorage.setItem("lang", lang);
     const translations = await this.loadLanguage(lang);
@@ -325,6 +319,7 @@ export class LangSelector extends LitElement {
       "clan-map-view",
     ];
 
+    document.documentElement.lang = this.currentLang;
     document.title = this.translateText("main.title") ?? document.title;
 
     document.querySelectorAll("[data-i18n]").forEach((element) => {
@@ -359,12 +354,14 @@ export class LangSelector extends LitElement {
     applyAttributeTranslation("data-i18n-aria-label", "aria-label");
     applyAttributeTranslation("data-i18n-placeholder", "placeholder");
 
-    components.forEach((tag) => {
-      document.querySelectorAll(tag).forEach((el) => {
-        if (typeof (el as any).requestUpdate === "function") {
-          (el as any).requestUpdate();
-        }
-      });
+    const known = new Set(components);
+    document.querySelectorAll("*").forEach((el) => {
+      const tag = el.localName;
+      // TeamStats.Pro: our own components need no entry in the list above.
+      if (!known.has(tag) && !/^(tsp|zilka)-/.test(tag)) return;
+      if (typeof (el as any).requestUpdate === "function") {
+        (el as any).requestUpdate();
+      }
     });
   }
 

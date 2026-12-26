@@ -14,15 +14,22 @@
 // A small button (bottom left, only while you have a submarine) turns
 // "sink trade" on and off for all your submarines. Purely visual apart from
 // that button's intent.
-import { findEffectForSlot, type Effect } from "@openfront/shared/CosmeticSchemas";
-import { EventBus } from "@openfront/shared/EventBus";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { SUBMARINE, submarineRevealed } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import {
+  SUBMARINE,
+  submarineRevealed,
+} from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import {
+  findEffectForSlot,
+  type Effect,
+} from "@openfront/shared/CosmeticSchemas";
+import { EventBus } from "@openfront/shared/EventBus";
 import { iconColor } from "./components/TspEffectCanvas";
 import { getCachedCosmetics } from "./Cosmetics";
 import { UnitSelectionEvent } from "./InputHandler";
 import { SUBMARINE_SPRITE } from "./SubmarineSprite";
 import { SendSubmarineModeIntentEvent } from "./Transport";
+import { translateText } from "./Utils";
 import type { GameView, PlayerView, UnitView } from "./view";
 
 const SUB_W = SUBMARINE_SPRITE[0].length;
@@ -305,11 +312,9 @@ export class SubmarineOverlay {
   private renderButton(): void {
     if (!this.button) return;
     this.button.textContent = this.sinkTrade
-      ? "🎯 Submarines: sink trade ON"
-      : "🌊 Submarines: sink trade OFF";
-    this.button.title =
-      "ON: your submarines also torpedo enemy trade ships (they sink, nobody gets them). " +
-      "Troop boats and detected enemy submarines are always attacked.";
+      ? translateText("tsp_common.subs_on")
+      : translateText("tsp_common.subs_off");
+    this.button.title = translateText("tsp_common.subs_title");
     this.button.style.borderColor = this.sinkTrade
       ? "#ffd23f"
       : "rgba(255,255,255,.25)";

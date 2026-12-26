@@ -4,14 +4,16 @@ import {
   RankedType,
 } from "@openfront/engine-api/game/GameTypes";
 import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+import { BOSS_MODE } from "@openfront/engine-lib/game/BossMode";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { BOSS_MODE } from "@openfront/engine-lib/game/BossMode";
 import { Controller } from "../../Controller";
+import { UserSettings } from "../../UserSettings";
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
 
 const COLLUSION_WARNING_CLOSED_KEY = "hasClosedCollusionWarning";
+const SOUND_HINT_CLOSED_KEY = "hasClosedSoundHint";
 
 @customElement("heads-up-message")
 export class HeadsUpMessage extends LitElement implements Controller {
@@ -23,6 +25,15 @@ export class HeadsUpMessage extends LitElement implements Controller {
   @state()
   private hasClosedCollusionWarning =
     localStorage.getItem(COLLUSION_WARNING_CLOSED_KEY) !== null;
+
+  private userSettings = new UserSettings();
+
+  // TeamStats.Pro: new players start with the volume at 0, so say it once
+  @state()
+  private isSoundHint = false;
+
+  // How long after the spawn phase the hint stays when nobody answers it.
+  private static readonly SOUND_HINT_SECONDS = 30;
 
   @state()
   private isPaused = false;
@@ -172,6 +183,15 @@ export class HeadsUpMessage extends LitElement implements Controller {
       elapsed >= overtimeStart &&
       elapsed < overtimeStart + HeadsUpMessage.OVERTIME_NOTICE_SECONDS;
 
+    this.isSoundHint =
+      (this.game.inSpawnPhase() ||
+        (ticksSinceSpawnEnd >= 0 &&
+          ticksSinceSpawnEnd < HeadsUpMessage.SOUND_HINT_SECONDS * 10)) &&
+      !this.game.config().isReplay() &&
+      this.game.config().gameConfig().tutorial !== true &&
+      this.userSettings.soundOffByDefault() &&
+      localStorage.getItem(SOUND_HINT_CLOSED_KEY) === null;
+
     // The onboarding tutorial's own card says where to spawn.
     this.isVisible =
       (this.game.inSpawnPhase() &&
@@ -261,7 +281,46 @@ export class HeadsUpMessage extends LitElement implements Controller {
     this.requestUpdate();
   };
 
+  private closeSoundHint(turnOn: boolean): void {
+    localStorage.setItem(SOUND_HINT_CLOSED_KEY, "true");
+    if (turnOn) this.userSettings.turnSoundOn();
+    this.isSoundHint = false;
+  }
+
+  private renderSoundHint() {
+    const button = "px-3 py-1 rounded text-sm";
+    return html`<div
+      data-sound-hint
+      class="hud-panel rounded-md lg:rounded-lg text-white text-sm lg:text-base
+        px-3 lg:px-4 py-2 flex flex-wrap items-center justify-center gap-2
+        text-center pointer-events-auto"
+      @contextmenu=${(e: MouseEvent) => e.preventDefault()}
+    >
+      <span>${translateText("heads_up_message.sound_off")}</span>
+      <button
+        class="${button} bg-malibu-blue text-white font-semibold"
+        @click=${() => this.closeSoundHint(true)}
+      >
+        ${translateText("heads_up_message.sound_turn_on")}
+      </button>
+      <button
+        class="${button} bg-white/10 hover:bg-white/20"
+        @click=${() => this.closeSoundHint(false)}
+      >
+        ${translateText("heads_up_message.sound_keep_off")}
+      </button>
+    </div>`;
+  }
+
   render() {
+    const collusionWarning =
+      this.game?.inSpawnPhase() &&
+      !this.game.config().isReplay() &&
+      !this.game.config().isIntentionalSpectator() &&
+      this.game.config().gameConfig().rankedType !== RankedType.OneVOne &&
+      this.game.config().gameConfig().gameMode === GameMode.FFA &&
+      this.game.config().gameConfig().gameType === GameType.Public &&
+      !this.hasClosedCollusionWarning;
     return html`
       <div style="pointer-events: none;">
         ${
@@ -328,9 +387,11 @@ export class HeadsUpMessage extends LitElement implements Controller {
                   class="fixed top-[15%] left-1/2 -translate-x-1/2 z-[799]
                             inline-flex items-center justify-center min-h-8 lg:min-h-10
                             w-fit max-w-[90vw]
-                            ${this.bossSpawnMessage()?.picking
-                  ? "bg-red-700/80 ring-2 ring-red-400 animate-pulse"
-                  : ""} hud-panel rounded-md lg:rounded-lg
+                            ${
+                    this.bossSpawnMessage()?.picking
+                      ? "bg-red-700/80 ring-2 ring-red-400 animate-pulse"
+                      : ""
+                  } hud-panel rounded-md lg:rounded-lg
                             text-white text-md lg:text-xl px-3 lg:px-4 py-1
                             text-center break-words"
                   style="word-wrap: break-word; hyphens: auto;"
@@ -342,33 +403,38 @@ export class HeadsUpMessage extends LitElement implements Controller {
             : null
         }
         ${
-          this.game?.inSpawnPhase() &&
-          !this.game.config().isReplay() &&
-          !this.game.config().isIntentionalSpectator() &&
-          this.game.config().gameConfig().rankedType !== RankedType.OneVOne &&
-          this.game.config().gameConfig().gameMode === GameMode.FFA &&
-          this.game.config().gameConfig().gameType === GameType.Public &&
-          !this.hasClosedCollusionWarning
-            ? html`
-                <div
-                  class="fixed top-[25%] left-1/2 -translate-x-1/2 z-[799]
-                            inline-flex flex-col items-center justify-center min-h-8 lg:min-h-10
+          this.isSoundHint || collusionWarning
+            ? html` <div
+                class="fixed top-[25%] left-1/2 -translate-x-1/2 z-[799] w-max
+            max-w-[90vw] flex flex-col items-center gap-2"
+              >
+                ${this.isSoundHint ? this.renderSoundHint() : null}
+                ${
+                  collusionWarning
+                    ? html`
+                        <div
+                          class="inline-flex flex-col items-center justify-center min-h-8 lg:min-h-10
                             w-fit max-w-[90vw]
                             bg-amber-500/70 rounded-md lg:rounded-lg
                             backdrop-blur-xs text-white text-md lg:text-xl px-3 lg:px-4 py-3
                             text-center break-words"
-                  style="word-wrap: break-word; hyphens: auto; pointer-events: auto;"
-                  @contextmenu=${(e: MouseEvent) => e.preventDefault()}
-                >
-                  <div>${translateText("heads_up_message.ffa_collusion")}</div>
-                  <button
-                    class="mt-2 px-3 py-1 rounded bg-black/20 hover:bg-black/30 text-sm"
-                    @click=${this.onCloseCollusionWarning}
-                  >
-                    ${translateText("heads_up_message.dont_show_again")}
-                  </button>
-                </div>
-              `
+                          style="word-wrap: break-word; hyphens: auto; pointer-events: auto;"
+                          @contextmenu=${(e: MouseEvent) => e.preventDefault()}
+                        >
+                          <div>
+                            ${translateText("heads_up_message.ffa_collusion")}
+                          </div>
+                          <button
+                            class="mt-2 px-3 py-1 rounded bg-black/20 hover:bg-black/30 text-sm"
+                            @click=${this.onCloseCollusionWarning}
+                          >
+                            ${translateText("heads_up_message.dont_show_again")}
+                          </button>
+                        </div>
+                      `
+                    : null
+                }
+              </div>`
             : null
         }
       </div>

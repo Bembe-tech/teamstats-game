@@ -598,11 +598,13 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         ${
           FogOfWar.current.showsTroopsOf(player.smallID())
             ? html`<div class="text-sm text-red-400">
-                Attacking you · ${renderTroops(player.troops())} troops
+                ${translateText("tsp_common.attacking_you", { troops: renderTroops(player.troops()) })}
               </div>`
             : ""
         }
-        <div class="text-xs text-white/60">Stats hidden by Fog of War</div>
+        <div class="text-xs text-white/60">
+          ${translateText("tsp_common.hidden_by_fog")}
+        </div>
       </div>`;
     }
     const myPlayer = this.game.myPlayer();

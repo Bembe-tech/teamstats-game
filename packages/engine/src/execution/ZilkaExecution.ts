@@ -131,9 +131,7 @@ export function nationSabotageTarget(mg: Game, p: Player): Player | null {
     }
   }
   if (best !== null) return best;
-  const near = p
-    .nearby()
-    .filter((n): n is Player => n.isPlayer() && enemy(n));
+  const near = p.nearby().filter((n): n is Player => n.isPlayer() && enemy(n));
   const pool = near.length > 0 ? near : mg.players().filter(enemy);
   for (const o of pool) {
     if (best === null || o.troops() > best.troops()) best = o;
@@ -165,8 +163,7 @@ export function useUltimate(
       // them go slowly), so a full army would waste the ultimate
       if (
         !mg.config().improvedTeams() &&
-        mg.config().maxTroops(p) - p.troops() <
-          COMMANDERS.warlord.ultTroops / 2
+        mg.config().maxTroops(p) - p.troops() < COMMANDERS.warlord.ultTroops / 2
       ) {
         if (p.type() === PlayerType.Human) {
           mg.displayMessage(
@@ -833,7 +830,11 @@ export class ZilkaExecution implements Execution {
     return free ?? any;
   }
 
-  /** On the border of the two largest players. */
+  /**
+   * On the second largest player's land, close to the largest but far enough
+   * that nobody else's land is in its zone: on the shared border the leader
+   * mostly got it (Bembe 12-26).
+   */
   private pickStateTile(): TileRef | null {
     const mg = this.mg;
     const ranked = mg
@@ -849,11 +850,11 @@ export class ZilkaExecution implements Execution {
     const map = mg.map();
     const border: TileRef[] = [];
     if (second !== null) {
-      const sid = second.smallID();
-      for (const t of first.borderTiles()) {
+      const fid = first.smallID();
+      for (const t of second.borderTiles()) {
         if (!map.isLand(t)) continue;
         for (const n of map.neighbors(t)) {
-          if (map.ownerID(n) === sid) {
+          if (map.ownerID(n) === fid) {
             border.push(t);
             break;
           }
@@ -861,14 +862,15 @@ export class ZilkaExecution implements Execution {
       }
       if (border.length > 0) {
         border.sort((a, b) => a - b);
-        return border[Math.floor(border.length / 2)];
+        const middle = border[Math.floor(border.length / 2)];
+        return this.quietTileNear(middle, second) ?? middle;
       }
-      // Not neighbours: the first's border tile closest to the second
-      const target = second.spawnTile() ?? null;
+      // Not neighbours: the second's border tile closest to the first
+      const target = first.spawnTile() ?? null;
       let best: TileRef | null = null;
       let bestD = Infinity;
       if (target !== null) {
-        for (const t of first.borderTiles()) {
+        for (const t of second.borderTiles()) {
           if (!map.isLand(t)) continue;
           const d = mg.manhattanDist(t, target);
           if (d < bestD) {
@@ -879,8 +881,54 @@ export class ZilkaExecution implements Execution {
       }
       if (best !== null) return best;
     }
-    for (const t of first.borderTiles()) if (map.isLand(t)) return t;
+    for (const t of (second ?? first).borderTiles()) {
+      if (map.isLand(t)) return t;
+    }
     return null;
+  }
+
+  /**
+   * The owner's land tile closest to `from` whose site zone holds no other
+   * player's land, null when there is none nearby (a small country).
+   */
+  private quietTileNear(from: TileRef, owner: Player): TileRef | null {
+    const map = this.mg.map();
+    const reach = ZILKA.siteRadius * 4;
+    const cx = map.x(from);
+    const cy = map.y(from);
+    const near: { t: TileRef; d: number }[] = [];
+    for (let y = Math.max(0, cy - reach); y <= cy + reach; y++) {
+      if (y >= map.height()) break;
+      for (let x = Math.max(0, cx - reach); x <= cx + reach; x++) {
+        if (x >= map.width()) break;
+        const t = map.ref(x, y);
+        if (map.ownerID(t) !== owner.smallID() || !map.isLand(t)) continue;
+        near.push({ t, d: (x - cx) * (x - cx) + (y - cy) * (y - cy) });
+      }
+    }
+    near.sort((a, b) => a.d - b.d || a.t - b.t);
+    for (const { t } of near) {
+      if (this.isQuiet(t, owner)) return t;
+    }
+    return null;
+  }
+
+  /** No land of another player (tribes aside) within the site radius. */
+  private isQuiet(tile: TileRef, owner: Player): boolean {
+    const map = this.mg.map();
+    const r = ZILKA.siteRadius;
+    const cx = map.x(tile);
+    const cy = map.y(tile);
+    for (let y = Math.max(0, cy - r); y <= cy + r; y++) {
+      if (y >= map.height()) break;
+      for (let x = Math.max(0, cx - r); x <= cx + r; x++) {
+        if (x >= map.width()) break;
+        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
+        const o = map.ownerID(map.ref(x, y));
+        if (o !== owner.smallID() && this.side(o) !== null) return false;
+      }
+    }
+    return true;
   }
 
   // -------------------------------------------------------------- players

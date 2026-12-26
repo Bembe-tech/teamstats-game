@@ -5,11 +5,16 @@ import { tspSnapshotUnsupported } from "./TspSnapshot";
 // the crown icon. Every second the crown holder gets a second of crown time.
 // The time limit is optional (kingOfTheHillMinutes; the lobby recommends 30).
 // With a limit: when the time is up the player (or, in team games, the team)
-// with the most crown time wins, and WinCheckExecution's land win is off.
+// with the most crown time wins, and WinCheckExecution's land win is off. When
+// only one side is left before that, it wins at once (Bembe 12-26).
 // Without a limit the game is won the normal way; crown time is just shown.
+import {
+  GameMode,
+  PlayerType,
+  Team,
+} from "@openfront/engine-api/game/GameTypes";
 import { Execution, Game, Player } from "../game/Game";
 import { isPirate } from "../game/ImprovedTeams";
-import { GameMode, PlayerType, Team } from "@openfront/engine-api/game/GameTypes";
 
 export class KingOfTheHillExecution implements Execution {
   snapshot(): ExecRecord {
@@ -18,6 +23,8 @@ export class KingOfTheHillExecution implements Execution {
 
   private active = true;
   private mg: Game | null = null;
+  /** Two sides were alive at some point: a player alone on the map plays on. */
+  private hadRivals = false;
 
   init(mg: Game, ticks: number) {
     this.mg = mg;
@@ -33,9 +40,18 @@ export class KingOfTheHillExecution implements Execution {
 
     // No time limit: crown time only counts, WinCheckExecution ends the game.
     const limit = mg.config().kingOfTheHillMinutes();
-    if (limit === null || mg.elapsedGameSeconds() < limit * 60) {
+    if (limit === null) return;
+
+    const sides = sidesLeft(mg);
+    if (sides.size > 1) this.hadRivals = true;
+    if (this.hadRivals && sides.size === 1) {
+      const [last] = sides;
+      mg.setWinner(last, mg.stats().stats());
+      this.active = false;
       return;
     }
+
+    if (mg.elapsedGameSeconds() < limit * 60) return;
 
     if (mg.config().gameConfig().gameMode === GameMode.FFA) {
       let best: Player | null = null;
@@ -71,6 +87,20 @@ export class KingOfTheHillExecution implements Execution {
   activeDuringSpawnPhase(): boolean {
     return false;
   }
+}
+
+/** Players (or teams) still on the map; tribes and Improved Teams pirates don't count. */
+function sidesLeft(mg: Game): Set<Player | Team> {
+  const ffa = mg.config().gameConfig().gameMode === GameMode.FFA;
+  const sides = new Set<Player | Team>();
+  for (const p of mg.players()) {
+    if (p.type() === PlayerType.Bot || !p.isAlive() || isPirate(mg, p)) {
+      continue;
+    }
+    const side = ffa ? p : p.team();
+    if (side !== null) sides.add(side);
+  }
+  return sides;
 }
 
 /** Alive player (not a tribe or an Improved Teams pirate) with the most land; ties go to the lower smallID. */

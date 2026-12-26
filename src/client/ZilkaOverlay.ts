@@ -266,7 +266,9 @@ export class ZilkaOverlay {
       // Countdown (and the name when zoomed in)
       const timer = waiting
         ? site.activeTick > 0
-          ? `in ${clock(site.activeTick - now)}`
+          ? translateText("tsp_zilka.in", {
+              time: clock(site.activeTick - now),
+            })
           : ""
         : site.expireTick > 0
           ? clock(site.expireTick - now)
