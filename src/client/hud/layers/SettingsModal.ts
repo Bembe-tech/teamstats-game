@@ -29,6 +29,7 @@ import {
   VISIBILITY_BADGE_CLASS,
 } from "../../utilities/LobbySettingsSummary";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
+import { SOURCE_URL } from "../../SourceUrl";
 import { exitGame, getMapName, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
@@ -642,7 +643,7 @@ export class SettingsModal extends LitElement implements Controller {
     `;
   }
 
-  private renderBottomActions() {
+  private renderDebugRow() {
     return html`
       <div class="mt-2 border-t border-white/10 pt-2">
         <div class="px-2 py-1 ${HUD_LABEL}">
@@ -666,6 +667,12 @@ export class SettingsModal extends LitElement implements Controller {
           ></of-icon>
         </button>
       </div>
+    `;
+  }
+
+  private renderBottomActions() {
+    return html`
+      ${import.meta.env.DEV ? this.renderDebugRow() : null}
 
       <div class="mt-2 border-t border-white/10 pt-2">
         <button class=${EXIT_ROW} @click="${this.onExitButtonClick}">
@@ -680,6 +687,16 @@ export class SettingsModal extends LitElement implements Controller {
           </div>
         </button>
       </div>
+      <p class="mt-2 border-t border-white/10 px-2 pt-2 text-xs text-white/55">
+        ${translateText("main.copyright")} ·
+        <a
+          href=${SOURCE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline hover:text-white"
+          >${translateText("game_starting_modal.source_code")}</a
+        >
+      </p>
     `;
   }
 

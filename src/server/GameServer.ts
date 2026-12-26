@@ -1581,15 +1581,13 @@ export class GameServer {
 
   /** This lobby's settings without what belongs to its own players. */
   public settingsForNextLobby(): GameConfig {
-    const {
-      teamPins: _teams,
-      zilkaSpawnSlots: _slots,
-      zilkaCommanders: _commanders,
-      nameReveals: _reveals,
-      allowedPublicIds: _allowed,
-      customMap: _customMap,
-      ...config
-    } = structuredClone(this.gameConfig);
+    const config = structuredClone(this.gameConfig);
+    delete config.teamPins;
+    delete config.zilkaSpawnSlots;
+    delete config.zilkaCommanders;
+    delete config.nameReveals;
+    delete config.allowedPublicIds;
+    delete config.customMap;
     // A scenario or a custom map was sent to this lobby only: the next one has
     // the map from before it
     return {
@@ -2226,6 +2224,28 @@ export class GameServer {
         c.ws.send(msg);
       }
     });
+  }
+
+  /**
+   * The server stops (an update): tells the players why their match ends and
+   * saves it as it stands, without a winner unless they already agreed on one.
+   */
+  public shutDown(): void {
+    if (this.ended) return;
+    this.ended = true;
+    if (this.endTurnIntervalID) {
+      clearInterval(this.endTurnIntervalID);
+      this.endTurnIntervalID = undefined;
+    }
+    this.stopLobbyInfoBroadcast();
+    this.clients.closeAll(CloseReason.ServerUpdated, CloseCode.ServerUpdated);
+    if (
+      this.stage === "started" &&
+      this.clients.all().size > 0 &&
+      this.winnerVote.winner() === null
+    ) {
+      this.archiveGame(null, false);
+    }
   }
 
   async end() {

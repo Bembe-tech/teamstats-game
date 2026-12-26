@@ -12,6 +12,8 @@ export const CloseCode = {
   LobbyFull: 4006,
   WrongWorker: 4007,
   GameStarted: 4008,
+  // TeamStats.Pro: the game server stops for an update
+  ServerUpdated: 4009,
   RankedLimitReached: 4100,
   InvalidClan: 4101,
   ClanVerificationFailed: 4102,
@@ -54,6 +56,7 @@ export const CloseReason = {
   NoHeartbeat: "close_reason.no_heartbeat",
   GameEnded: "close_reason.game_ended",
   GameStarted: "close_reason.game_started",
+  ServerUpdated: "close_reason.server_updated",
   RankedLimitReached: "close_reason.ranked_limit_reached",
   InvalidClan: "close_reason.invalid_clan",
   ClanVerificationFailed: "close_reason.clan_verification_failed",

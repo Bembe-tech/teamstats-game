@@ -376,6 +376,25 @@ export class LobbyTeamView extends LitElement {
     </div>`;
   }
 
+  /** Boss Mode with a watching host: the server makes another player the boss. */
+  private renderOtherBoss() {
+    if (!this.bossMode) return null;
+    const host = this.clients.find(
+      (c) => c.clientID === this.lobbyCreatorClientID,
+    );
+    const boss = this.teamPreview.find((t) => t.team === ColoredTeams.Red)
+      ?.players[0];
+    if (host?.spectator !== true || boss === undefined) return null;
+    return html`<p
+      class="mb-3 px-3 py-2 rounded-lg border border-amber-400/40 bg-amber-400/10 text-sm text-amber-200"
+      role="status"
+    >
+      ${translateText("host_modal.other_boss", {
+        name: this.getClientDisplayName(boss),
+      })}
+    </p>`;
+  }
+
   private renderTeamMode() {
     const active = this.teamPreview.filter(
       (t) => t.players.length > 0 || t.team === ColoredTeams.Nations,
@@ -385,7 +404,7 @@ export class LobbyTeamView extends LitElement {
     );
     const teamsHidden = this.anonymizeNames && this.teamPreview.length === 0;
     const listSlot = this.anyVisibleLevelBadge(this.activePlayers);
-    return html` <div
+    return html`${this.renderOtherBoss()}<div
       class="flex flex-col md:flex-row gap-3 md:gap-4 items-stretch"
     >
       <div

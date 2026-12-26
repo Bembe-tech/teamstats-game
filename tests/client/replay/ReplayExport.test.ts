@@ -109,23 +109,23 @@ async function buildSampleReplay(frames = 25, keyframeInterval = 10) {
 describe("ReplayExport utilities", () => {
   test("exportFilename generates sanitized filenames per format", () => {
     expect(exportFilename("abCD_12", "png", 420)).toBe(
-      "openfront-abCD_12-t420.png",
+      "teamstats-abCD_12-t420.png",
     );
-    expect(exportFilename("abCD_12", "mp4")).toBe("openfront-abCD_12-full.mp4");
+    expect(exportFilename("abCD_12", "mp4")).toBe("teamstats-abCD_12-full.mp4");
     expect(exportFilename("abCD_12", "mp4", 0, "webm")).toBe(
-      "openfront-abCD_12-full.webm",
+      "teamstats-abCD_12-full.webm",
     );
     expect(exportFilename("abCD_12", "webm")).toBe(
-      "openfront-abCD_12-timelapse.webm",
+      "teamstats-abCD_12-timelapse.webm",
     );
     expect(exportFilename("abCD_12", "json")).toBe(
-      "openfront-abCD_12-replay.json",
+      "teamstats-abCD_12-replay.json",
     );
     expect(exportFilename("abCD_12", "csv")).toBe(
-      "openfront-abCD_12-stats.csv",
+      "teamstats-abCD_12-stats.csv",
     );
     expect(exportFilename("../bad/id!", "json")).toBe(
-      "openfront-badid-replay.json",
+      "teamstats-badid-replay.json",
     );
   });
 

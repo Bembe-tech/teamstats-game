@@ -54,9 +54,32 @@ export function whenModalLoaded(tag: string, open: () => void): void {
   );
 }
 
+// TeamStats.Pro: windows that nothing opens here (no store, Steam, ranked or
+// OpenFront accounts). They still load if something ever asks for one.
+const UNUSED = new Set([
+  "account-settings-modal",
+  "change-username-modal",
+  "clan-modal",
+  "inventory-modal",
+  "jj-pack-modal",
+  "leaderboard-modal",
+  "matchmaking-modal",
+  "player-profile-modal",
+  "ranked-modal",
+  "rewards-modal",
+  "scenario-browser-modal",
+  "scenario-editor-modal",
+  "steam-handoff-modal",
+  "steam-link-modal",
+  "store-modal",
+  "subscription-modal",
+  "token-login",
+]);
+
 export function prefetchModals(): void {
   // A failed prefetch is left to the open that needs the chunk.
   whenPageIdle(() => {
-    for (const load of Object.values(modules)) void load().catch(() => {});
+    for (const [tag, load] of Object.entries(modules))
+      if (!UNUSED.has(tag)) void load().catch(() => {});
   });
 }

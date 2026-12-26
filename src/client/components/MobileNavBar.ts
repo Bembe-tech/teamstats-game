@@ -1,6 +1,7 @@
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, LitElement, TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
+import { closeMobileSidebar } from "../Navigation";
 import { NavNotificationsController } from "./NavNotificationsController";
 
 const MOBILE_ITEM =
@@ -62,6 +63,21 @@ export class MobileNavBar extends LitElement {
     </span>`;
   }
 
+  /** A panel of the home page (TspHomeMenu). */
+  private panelItem(panel: string, label: string): TemplateResult {
+    return html`<button
+      class="${MOBILE_ITEM}"
+      @click=${() => {
+        closeMobileSidebar();
+        window.dispatchEvent(
+          new CustomEvent("tsp-home-panel", { detail: panel }),
+        );
+      }}
+    >
+      ${label}
+    </button>`;
+  }
+
   render() {
     window.currentPageId ??= "page-play";
     const currentPage = window.currentPageId;
@@ -102,22 +118,16 @@ export class MobileNavBar extends LitElement {
           data-page="page-play"
           data-i18n="main.play"
         ></button>
+        ${this.panelItem("lobbies", "Public lobbies")}
+        ${this.panelItem("clans", "Clans")}
+        ${this.panelItem("look", "Skins and effects")}
+        ${this.panelItem("games", "Last games")}
         <button
           class="${MOBILE_ITEM} ${
-            currentPage === "page-inventory" ? "active" : ""
+            currentPage === "page-settings" ? "active" : ""
           }"
-          data-page="page-inventory"
-          data-i18n="main.inventory"
-        ></button>
-        <button
-          class="${MOBILE_ITEM}"
-          data-page="page-leaderboard"
-          data-i18n="main.leaderboard"
-        ></button>
-        <button
-          class="no-game-portal ${MOBILE_ITEM}"
-          data-page="page-clan"
-          data-i18n="main.clans"
+          data-page="page-settings"
+          data-i18n="main.settings"
         ></button>
         <div
           class="flex flex-col w-full mt-auto [.in-game_&]:hidden items-end justify-end pt-4 border-t border-white/10"

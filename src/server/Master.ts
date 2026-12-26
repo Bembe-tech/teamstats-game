@@ -239,9 +239,24 @@ export async function startMaster() {
   // exponential backoff (1s doubling, capped) to avoid fork-looping many
   // times a second. Normal crashes restart straight away, and the backoff
   // resets once a worker has stayed up past STARTUP_CRASH_MS.
+  // TeamStats.Pro: an update stops the server: the workers save their matches
+  // first (Worker.ts), and nothing is started again.
+  let stopping = false;
+  const stopWhenEmpty = () => {
+    if (forkedWorkers.size === 0) process.exit(0);
+  };
+  process.on("SIGTERM", () => {
+    if (stopping) return;
+    stopping = true;
+    for (const worker of forkedWorkers.keys()) worker.process.kill("SIGTERM");
+    stopWhenEmpty();
+    setTimeout(() => process.exit(0), 9000);
+  });
+
   cluster.on("exit", (worker, code, signal) => {
     const info = forkedWorkers.get(worker);
     forkedWorkers.delete(worker);
+    if (stopping) return stopWhenEmpty();
     if (info === undefined) {
       log.error(`worker crashed could not find id`);
       return;

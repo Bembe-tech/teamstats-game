@@ -37,6 +37,7 @@ import {
 } from "@openfront/shared/WireSchemas";
 import { html, render as litRender } from "lit";
 import { ClientEnv } from "../client/ClientEnv";
+import { dropSeat, holdSeat } from "./ReturnToGame";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";
 import { rememberAdmitted } from "./AdmittedLobbies";
 import { clearSavedLooks } from "./components/card/SavedLooks";
@@ -584,6 +585,7 @@ export function joinLobby(
       } else if (message.error.startsWith("kick_reason.")) {
         // Kicked by the host or an admin, or the same player in another tab:
         // a plain message, not a connection error
+        dropSeat();
         void showInGameAlert(translateText(message.error)).then(() => {
           document.dispatchEvent(
             new CustomEvent("leave-lobby", {
@@ -1288,6 +1290,8 @@ async function createClientGame(
 export class ClientGameRunner {
   private myPlayer: PlayerView | null = null;
   private isActive = false;
+  // TeamStats.Pro: lets another tab take this player's country (ReturnToGame)
+  private releaseSeat: (() => void) | null = null;
   private hasStarted = false;
   private isStopped = false;
 
@@ -1384,6 +1388,15 @@ export class ClientGameRunner {
     console.log("starting client game");
 
     this.isActive = true;
+    if (!this.transport.isLocal && this.lobby.spectator !== true) {
+      this.releaseSeat = holdSeat(this.lobby.gameID, () => {
+        const me = this.gameView.myPlayer();
+        return (
+          this.gameView.gameOver() ||
+          (me !== null && !me.isAlive() && !this.gameView.inSpawnPhase())
+        );
+      });
+    }
     this.lastMessageTime = Date.now();
     this.metrics?.start();
     this.health.reset(performance.now());
@@ -1679,6 +1692,8 @@ export class ClientGameRunner {
     if (!this.isActive) return;
 
     this.isActive = false;
+    this.releaseSeat?.();
+    this.releaseSeat = null;
     this.metrics?.stop();
     this.transport.leaveGame();
     if (this.connectionCheckInterval) {

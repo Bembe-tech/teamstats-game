@@ -1,43 +1,53 @@
 # TeamStats.Pro game
 
 A modified build of [OpenFront](https://github.com/openfrontio/OpenFrontIO)
-(AGPL-3.0) for private lobbies: a host with the secret link creates a lobby and
+(AGPL-3.0), live at <https://play.teamstats.pro>: a host creates a lobby and
 invites players with a link or code. Not affiliated with or endorsed by
 OpenFront. © OpenFront and Contributors.
 
 ## What is different from OpenFront
 
-- No OpenFront accounts, store, ads, ranked queue, public lobbies or game archive
+- No OpenFront accounts, store, ads, ranked queue or game archive
   (`ServerEnv.openFrontApi()` is false; the client never calls their API).
-- Host panel only with the key: `/?key=<ACCESS_KEY>` sets a cookie; without it
-  `/` shows an invite page (paste link or code). Join links `/game/<id>` are open.
-- Lobby modes: Fog of War, King of the Hill (length in minutes), Self Economy
-  (no trade with other players, own ports trade with each other, trains 35k a
-  stop), manual teams (host drags players), guests change their nickname,
-  scheduled start ("Start in"), host may start alone.
+- Players may log in with Discord through teamstats.pro (`/login` in
+  `teamstats/front.cjs`, a signed ticket from the site). Logged-in players keep
+  their settings and skin on the account; guests can play and host too
+  (`GUEST_HOSTS=off` turns guest hosts off).
+- Lobby modes: Fog of War, Commanders & Buffs, King of the Hill, Airports and
+  Planes, Self Economy, Troops and Workers, Boss Mode, Improved Teams, Humans vs
+  Strong Nations, Test Limit, manual teams, scheduled start.
+  `src/client/utilities/ModeRules.ts` says which exclude each other.
+- Public lobbies, clans (kept by the site, `src/client/TspClans.ts`), a skin
+  gallery, map gallery and free effects.
+- Finished games are kept on disk for "Last games" and replays
+  (`GAME_RECORDS_DIR`, on Railway the volume at `/data`). A replay plays only on
+  the build it was recorded on.
 - TeamStats.Pro look: `teamstats/theme.css` (inlined into `index.html` by
-  `teamstats/inline-theme.cjs`), own logo/icon in `teamstats/brand/`
+  `teamstats/inline-theme.cjs`), own logo and icons in `teamstats/brand/`
   (OpenFront's `proprietary/` assets are never used).
-- One player per browser tab (persistent ID in sessionStorage).
+- One player per browser tab (persistent ID in sessionStorage);
+  `src/client/ReturnToGame.ts` gives a closed tab's country back.
 
 ## Run locally
+
+Needs Node 24.
 
 ```sh
 npm ci --ignore-scripts
 sh teamstats/rebuild-local.sh # client build into static/
-ACCESS_KEY=secret PORT=8095 sh teamstats/start.sh
+PLAY_SITE=http://localhost:3010 PORT=8095 sh teamstats/start.sh
 ```
 
-Open `http://localhost:8095/?key=secret`. `teamstats/front.cjs` is the single
-public port (it does what OpenFront's nginx.conf does: `/wN/...` to worker N,
-everything else to the master on 3000).
+Open `http://localhost:8095/`. Always set `PLAY_SITE` to a local copy of the
+site: without it, results and statistics go to the real teamstats.pro.
+`teamstats/front.cjs` is the single public port (it does what OpenFront's
+nginx.conf does: `/wN/...` to worker N, everything else to the master on 3000).
 
-## Deploy (not done yet, waits for Bembe)
+## Deploy
 
-1. Public GitHub repo (AGPL: the source of the running version must be public);
-   delete `proprietary/` before the first push.
-2. Railway service from the repo, Dockerfile in the repo root,
-   variables `ACCESS_KEY` and `DOMAIN`, a domain (e.g. play.teamstats.pro).
-3. Add a "Source code" link to the repo in the footer and on the invite page.
+A push to `main` deploys to Railway (Dockerfile in the repo root). An update
+ends the running matches: the players are told, and the matches are saved without
+a winner (`railway.json` gives the old server 12 seconds for that). The admin
+panel of teamstats.pro lists the running matches: look there first.
 
-Idle memory about 250–400 MB; the game itself runs in the players' browsers.
+The repo stays public (AGPL: players can get the source of the running version).

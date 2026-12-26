@@ -93,6 +93,16 @@ async function api<T>(path: string, body?: object): Promise<T> {
   return d;
 }
 
+/** Applications that wait for this player's answer (0 = none, or not theirs to answer). */
+export async function clanWaiting(): Promise<number> {
+  try {
+    if (!(await tspMe()).loggedIn) return 0;
+    return (await api<ClanMe>("/api/tsp/clan/me")).waiting || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** One line of the clan log. */
 export function logLine(e: { what: string; by: string; who: string }): string {
   if (e.what === "created") return `${e.who} created the clan`;
@@ -370,7 +380,7 @@ export class TspClans extends LitElement {
                     <span>${c.elo ?? "none"}</span>
                     <span>${c.players || c.here}</span>
                     <span
-                      >${c.open ? "Open" : c.led ? "Apply" : "5+ games"}</span
+                      >${c.open ? "Open" : "Apply"}</span
                     >
                   </button>`,
               )}
@@ -408,7 +418,13 @@ export class TspClans extends LitElement {
         ${day(this.me.cooldownUntil)}.
       </p>`;
     if (c.applied)
-      return html`<p>Your application is waiting for an answer.</p>
+      return html`<p>
+          ${
+            c.led
+              ? "Your application is waiting for an answer."
+              : `Your application is saved. Nobody leads [${c.tag}] here yet: the Leader sees it after joining.`
+          }
+        </p>
         <div class="tsc-acts">
           ${this.btn(
             "Withdraw application",
@@ -424,42 +440,53 @@ export class TspClans extends LitElement {
         )}
       </div>`;
     if (c.join === "apply")
-      return html`<form
-        class="tsc-form"
-        @submit=${(e: SubmitEvent) => {
-          e.preventDefault();
-          const f = new FormData(e.target as HTMLFormElement);
-          void this.act(
-            "join",
-            { tag: c.tag, text: f.get("text") },
-            "Application sent",
-          );
-        }}
-      >
-        <label
-          >Message to the leaders (optional)
-          <textarea name="text" rows="3" maxlength="300"></textarea>
-        </label>
-        <div>
-          <button class="tsc-btn go" ?disabled=${this.busy}>Apply</button>
-        </div>
-      </form>`;
+      return html`${
+          c.led
+            ? nothing
+            : html`<p>
+                Nobody leads [${c.tag}] here yet. You can apply now: the Leader
+                sees it after joining. ${this.joinAtOnce(c)}
+              </p>`
+        }
+        <form
+          class="tsc-form"
+          @submit=${(e: SubmitEvent) => {
+            e.preventDefault();
+            const f = new FormData(e.target as HTMLFormElement);
+            void this.act(
+              "join",
+              { tag: c.tag, text: f.get("text") },
+              "Application sent",
+            );
+          }}
+        >
+          <label
+            >Message to the leaders (optional)
+            <textarea name="text" rows="3" maxlength="300"></textarea>
+          </label>
+          <div>
+            <button class="tsc-btn go" ?disabled=${this.busy}>Apply</button>
+          </div>
+        </form>`;
     return html`<p>
       Nobody leads [${c.tag}] here yet, so nobody can accept applications.
-      ${
-        this.me?.linked
-          ? "Players with at least 5 games under this tag this season can join at once."
-          : html`Do you play for ${c.tag}?
-              <a
-                href=${(this.user.site ?? "") + "/account.html"}
-                target="_blank"
-                rel="noopener"
-                style="color:#57e6ff"
-                >Link your player on teamstats.pro</a
-              >
-              and you can join at once.`
-      }
+      ${this.joinAtOnce(c)}
     </p>`;
+  }
+
+  /** How a player of the clan gets in without an answer. */
+  private joinAtOnce(c: ClanView) {
+    return this.me?.linked
+      ? "Players with at least 5 games under this tag this season can join at once."
+      : html`Do you play for ${c.tag}?
+          <a
+            href=${(this.user?.site ?? "") + "/account.html"}
+            target="_blank"
+            rel="noopener"
+            style="color:#57e6ff"
+            >Link your player on teamstats.pro</a
+          >
+          and you can join at once.`;
   }
 
   private person(p: Person, line: string, acts: unknown) {

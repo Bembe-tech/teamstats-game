@@ -280,9 +280,14 @@ export class EngineConfig extends Config {
     citiesVisited: number,
     player: PlayerLike,
   ): Gold {
+    // TeamStats.Pro Commanders & Buffs: the Banker earns more from trade
+    const banker =
+      this.zv(player)?.commander === Commander.Banker
+        ? COMMANDERS.banker.tradeTrainGoldPercent / 100
+        : 1;
     // TeamStats.Pro Self Economy: every stop pays a flat 35k
     if (this.selfEconomy(player)) {
-      return toInt(35_000 * this.goldMultiplierFor(player));
+      return toInt(35_000 * this.goldMultiplierFor(player) * banker);
     }
     // No penalty for the first 10 cities.
     citiesVisited = Math.max(0, citiesVisited - 9);
@@ -301,11 +306,6 @@ export class EngineConfig extends Config {
     }
     const distPenalty = citiesVisited * 5_000;
     const gold = Math.max(5000, baseGold - distPenalty);
-    // TeamStats.Pro Commanders & Buffs: the Banker earns more from trade
-    const banker =
-      this.zv(player)?.commander === Commander.Banker
-        ? COMMANDERS.banker.tradeTrainGoldPercent / 100
-        : 1;
     return toInt(gold * this.goldMultiplierFor(player) * banker);
   }
 

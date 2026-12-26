@@ -256,12 +256,20 @@ export class NationExecution implements Execution {
       }
 
       // Select a tile near the position defined in the map manifest
-      const rl = this.randomSpawnLand();
-
-      if (rl === null) {
-        console.warn(`cannot spawn ${this.nation.playerInfo.name}`);
-        return;
+      let rl = this.randomSpawnLand();
+      if (rl === null && !this.player.hasSpawned()) {
+        // The map's spot lies in water, rock or on taken land: look further
+        // out, then take any free land, so that every nation gets to play.
+        rl = this.randomSpawnLand(60) ?? this.randomSpawnLand(150);
+        if (rl === null) {
+          this.mg.addExecution(
+            new SpawnExecution(this.gameID, this.nation.playerInfo),
+          );
+          this.spawnExecAdded = true;
+          return;
+        }
       }
+      if (rl === null) return;
 
       this.mg.addExecution(
         new SpawnExecution(this.gameID, this.nation.playerInfo, rl),
@@ -444,10 +452,9 @@ export class NationExecution implements Execution {
     this.behaviorsInitialized = true;
   }
 
-  private randomSpawnLand(): TileRef | null {
+  private randomSpawnLand(delta = 25): TileRef | null {
     if (this.nation.spawnCell === undefined) throw new Error("not initialized");
 
-    const delta = 25;
     let tries = 0;
     while (tries < 50) {
       tries++;

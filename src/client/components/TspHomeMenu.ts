@@ -9,7 +9,8 @@ import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { backStack, type BackLayer } from "../BackStack";
 import { HIDDEN_MODES } from "../HiddenModes";
-import "../TspClans";
+import "../ReturnToGame";
+import { clanWaiting } from "../TspClans";
 import "../TspLastGames";
 import "../TspPublicLobbies";
 import { translateText } from "../Utils";
@@ -63,6 +64,7 @@ ${HOME} .ts-stream-note{display:block;color:#f6cf6b;font-weight:600}
 .tsm-item.main::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:13px;background:#57e6ff}
 .tsm-item.main:hover{color:#57e6ff}
 .tsm-item small{display:block;margin-top:4px;font:400 clamp(13px,1.9dvh,17px)/1.35 "Inter",sans-serif;letter-spacing:0;color:#cfd8e6}
+.tsm-count{display:inline-block;margin-left:10px;min-width:1.5em;padding:3px 7px;border-radius:99px;background:#f6cf6b;color:#2a1d00;font:700 14px/1.2 "Inter",sans-serif;text-align:center;vertical-align:middle}
 .tsm-panel{display:none;flex-direction:column;min-height:0;background:#0b101c}
 .tsm-scroll{overflow-y:auto;min-height:0;overscroll-behavior:contain}
 .tsm-panel h2{margin:0 0 6px;font:700 26px/1.1 "Rajdhani",sans-serif;letter-spacing:0}
@@ -151,6 +153,9 @@ export class TspHomeMenu extends LitElement {
   @property({ attribute: false }) onJoin: () => void = () => {};
   @property({ attribute: false }) onTestLimit: () => void = () => {};
   @state() private panel: Panel = "create";
+  /** Applications to the player's clan that wait for their answer. */
+  @state() private waiting = 0;
+  private waitingTimer: ReturnType<typeof setInterval> | undefined;
 
   createRenderRoot() {
     return this;
@@ -168,19 +173,49 @@ export class TspHomeMenu extends LitElement {
     else backStack.open(this.backLayer);
   }
 
+  private readonly onPanel = (e: Event) => {
+    const panel = (e as CustomEvent<Panel>).detail;
+    window.showPage?.("page-play");
+    this.show(panel);
+  };
+  private readonly askWaiting = () => {
+    if (document.visibilityState === "visible" && this.offsetParent !== null)
+      void clanWaiting().then((n) => (this.waiting = n));
+  };
+
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("tsp-home-panel", this.onPanel);
+    window.addEventListener("tsp-clan-changed", this.askWaiting);
+    void clanWaiting().then((n) => (this.waiting = n));
+    this.waitingTimer = setInterval(this.askWaiting, 60_000);
+  }
+
   disconnectedCallback() {
+    window.removeEventListener("tsp-home-panel", this.onPanel);
+    window.removeEventListener("tsp-clan-changed", this.askWaiting);
+    clearInterval(this.waitingTimer);
     backStack.remove(this.backLayer);
     super.disconnectedCallback();
   }
 
-  private panelItem(panel: Panel, label: string, cls = "") {
+  private panelItem(panel: Panel, label: string, cls = "", count = 0) {
     return html`<button
       type="button"
       class="tsm-item ${cls}"
       aria-pressed=${this.panel === panel ? "true" : "false"}
       @click=${() => this.show(this.panel === panel ? "create" : panel)}
     >
-      ${label}
+      ${label}${
+        count > 0
+          ? html`<span
+              class="tsm-count"
+              title="Applications to your clan"
+              aria-label="${count} waiting"
+              >${count}</span
+            >`
+          : nothing
+      }
     </button>`;
   }
 
@@ -220,6 +255,7 @@ export class TspHomeMenu extends LitElement {
         ${STYLE}
       </style>
       <tsp-clan-calls></tsp-clan-calls>
+      <tsp-return-to-game></tsp-return-to-game>
       <div class="tsm">
         <div class="tsm-left">
           <h1 class="tsm-brand">TEAMSTATS<span>.PRO</span></h1>
@@ -237,7 +273,7 @@ export class TspHomeMenu extends LitElement {
             </button>
             ${this.actionItem(translateText("main.join"), this.onJoin)}
             ${this.panelItem("lobbies", "Public lobbies")}
-            ${this.panelItem("clans", "Clans")}
+            ${this.panelItem("clans", "Clans", "", this.waiting)}
             ${this.panelItem("look", "Skins and effects")}
             ${this.panelItem("games", "Last games")}
             ${this.panelItem("graphics", "Graphics", "phone")}

@@ -1,5 +1,6 @@
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { SOURCE_URL } from "./SourceUrl";
 import { translateText } from "./Utils";
 
 @customElement("game-starting-modal")
@@ -47,6 +48,13 @@ export class GameStartingModal extends LitElement {
           >${translateText("game_starting_modal.credits")}</a
         >
         <p class="text-base text-white/40 mb-4">
+          <a
+            href=${SOURCE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="underline text-white/70 hover:text-white"
+            >${translateText("game_starting_modal.source_code")}</a
+          ><br />
           ${translateText("game_starting_modal.code_license")}
         </p>
         <p

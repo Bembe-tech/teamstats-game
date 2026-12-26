@@ -75,6 +75,7 @@ import {
 import "./components/CopyButton";
 import { ensureServerList, redirectToGameVersion } from "./ServerList";
 import "./components/LobbyPlayerView";
+import { loginHref, tspMe } from "./TspProfile";
 import "./TspPublicLobbies";
 import "./components/LobbyStoreRow";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
@@ -138,6 +139,8 @@ export class JoinLobbyModal extends BaseModal {
   @state() private showStoreRow = false;
   // TeamStats.Pro: "Your Profile and settings" (nick, tag, skin) opened in the lobby.
   @state() private profileOpen = false;
+  // Where a guest logs in; "" = logged in already (or no login here).
+  @state() private login = "";
   // The lobby the store row's arm was decided for, once per lobby shown.
   private storeArmDecidedFor = "";
   // A portal sign-in is replacing the account: its arm is unknown until its
@@ -999,6 +1002,17 @@ export class JoinLobbyModal extends BaseModal {
             .myClientID=${this.currentClientID}
           ></tsp-lobby-profile>`
         : nothing}
+      ${this.login
+        ? html`<p class="mt-2 text-xs text-white/60">
+            <a
+              href=${loginHref(this.login)}
+              class="text-sky-300 font-bold underline"
+              >Log in with Discord</a
+            >
+            to play with your saved skin and settings. You come back to this
+            lobby.
+          </p>`
+        : nothing}
     </div>`;
   }
 
@@ -1148,6 +1162,7 @@ export class JoinLobbyModal extends BaseModal {
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener("session-reauth", this.onSessionReauth);
+    void tspMe().then((me) => (this.login = me.loggedIn ? "" : (me.login ?? "")));
     document.addEventListener(EXPERIMENTS_CHANGED, this.onExperimentsChanged);
   }
 

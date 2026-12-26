@@ -11,6 +11,7 @@
 import {
   Cell,
   Difficulty,
+  GameType,
   PlayerType,
 } from "@openfront/engine-api/game/GameTypes";
 import type { GameStartInfo } from "@openfront/engine-api/Schemas";
@@ -295,7 +296,10 @@ export class ReplayViewer extends LitElement {
     this.record = record;
     this.gameLength = record.info.num_turns;
     this.unverified = !hasRecordedHashes(record);
-    this.unverifiedNotice = this.unverified;
+    // Solo games never have checks (no server saw them): nothing to warn about.
+    this.unverifiedNotice =
+      this.unverified &&
+      record.info.config.gameType !== GameType.Singleplayer;
     this.progress = { phase: "simulating", percent: 0 };
     this.processing = processInBrowser(record, {
       onProgress: (percent) => {

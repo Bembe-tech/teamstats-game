@@ -79,6 +79,22 @@ async function sitePublicKey(force) {
   return siteKey.key;
 }
 
+// Whether teamstats.pro answers, asked at most every 20 s: nobody is sent there while it is down.
+let siteSeen = { at: 0, up: null };
+function siteUp() {
+  if (siteSeen.up && Date.now() - siteSeen.at < 20000) return siteSeen.up;
+  siteSeen = {
+    at: Date.now(),
+    up: fetch(`${PLAY_SITE}/api/play/pubkey`, {
+      headers: { "User-Agent": GAME_UA },
+      signal: AbortSignal.timeout(2500),
+    })
+      .then((r) => r.ok)
+      .catch(() => false),
+  };
+  return siteSeen.up;
+}
+
 function route(url) {
   const m = /^\/w(\d+)(\/.*)?$/.exec(url.split("?")[0]);
   // only this game's own workers: /w99999/ is no port at all, and /w80/ would reach other programs here
@@ -785,11 +801,30 @@ function recordSummary(rec) {
     players: players.map((p) => (p.tag ? `[${p.tag}] ${p.name}` : p.name)),
   };
 }
+// Records kept before 2026-12-26 may still name who reported whom.
+function withoutReports(gz) {
+  const text = zlib.gunzipSync(gz).toString();
+  if (!text.includes('"reports":')) return gz;
+  const rec = JSON.parse(text);
+  delete rec.info.reports;
+  return zlib.gzipSync(JSON.stringify(rec));
+}
 async function storeRecord(rec) {
   const id = String(rec?.info?.gameID || "");
   if (!RECORDS_DIR || !/^[A-Za-z0-9]{4,16}$/.test(id)) return false;
   // persistent ids are private (OpenFront's API scrubs them too)
   for (const p of rec.info.players || []) if (p) p.persistentID = null;
+  // who reported whom is for the admin only: next to the records, never in one (anyone can read those)
+  if (rec.info.reports?.length)
+    await fs.promises
+      .appendFile(
+        path.join(RECORDS_DIR, "reports.jsonl"),
+        rec.info.reports
+          .map((r) => JSON.stringify({ gameID: id, at: Date.now(), ...r }) + "\n")
+          .join(""),
+      )
+      .catch((e) => console.error("Cannot keep player reports:", e.message));
+  delete rec.info.reports;
   const gz = zlib.gzipSync(Buffer.from(JSON.stringify(rec)));
   await fs.promises.writeFile(recordFile(id), gz);
   recordIndex = recordIndex.filter((g) => g.gameID !== id);
@@ -867,6 +902,16 @@ const sendJson = (res, code, v) => {
 // Only an invite link of this game or the home page, so a login never bounces the player elsewhere.
 const safeNext = (n) =>
   /^\/game\/[A-Za-z0-9]{4,16}$/.test(String(n || "")) ? n : "/";
+
+// The login goes through teamstats.pro: while it is down, guests can still play.
+const noLoginPage = (
+  next,
+) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeamStats.Pro</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Inter,system-ui,sans-serif;color:#edf2f7;background:#05060a}
+div{width:min(88vw,420px)}h1{margin:0 0 8px;font-size:24px}p{margin:0 0 20px;color:#b9c4d6}
+a{display:inline-block;padding:12px 18px;border-radius:6px;background:#57e6ff;color:#05222a;font-weight:700;text-decoration:none}
+</style></head><body><div><h1>Login does not work right now</h1><p>teamstats.pro does not answer. Try again in a few minutes, or play without logging in.</p><a href="${next}">Play as a guest</a></div></body></html>`;
 
 // Shown to guests on host-only addresses (/streamer-mode, /host without tickets): paste the invite link or code.
 const INVITE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1101,6 +1146,14 @@ location.replace(${scriptJson(safeTo)});
   // Log in with teamstats.pro: the site's /play logs in with Discord and comes back with a ticket.
   if (u.pathname === "/login" && ticketsOn) {
     const next = safeNext(u.searchParams.get("next"));
+    if (!(await siteUp())) {
+      res.writeHead(503, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Retry-After": "30",
+      });
+      return res.end(noLoginPage(next));
+    }
     res.writeHead(302, {
       "Set-Cookie": "tsp_auto=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
       // login=1: the site's /play sends guests without it straight back to the game (no login wall)
@@ -1400,6 +1453,7 @@ location.replace(${scriptJson(safeTo)});
     } catch {
       return sendJson(res, 404, { error: "not found" });
     }
+    gz = withoutReports(gz);
     const gzipOk = /gzip/.test(String(req.headers["accept-encoding"] || ""));
     const body = gzipOk ? gz : zlib.gunzipSync(gz);
     res.writeHead(200, {
@@ -1478,7 +1532,8 @@ location.replace(${scriptJson(safeTo)});
     !siteUser(req) &&
     // tsp_in: the site's sign (no login in it) that this browser is logged in there; tsp_session: before 2026-12-22
     (cookies(req).tsp_in || cookies(req).tsp_session) &&
-    !cookies(req).tsp_auto
+    !cookies(req).tsp_auto &&
+    (await siteUp())
   ) {
     const next = u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
     res.writeHead(302, {

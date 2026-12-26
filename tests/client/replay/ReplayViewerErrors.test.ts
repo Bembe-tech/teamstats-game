@@ -52,7 +52,11 @@ vi.mock("../../../src/client/replay/ReplayEntry", () => ({
 }));
 
 const RECORD = {
-  info: { gameID: "dqKzit4cWu", num_turns: 15691 },
+  info: {
+    gameID: "dqKzit4cWu",
+    num_turns: 15691,
+    config: { gameType: "Private" },
+  },
 } as unknown as GameRecord;
 /** What the worker sends: the game's base, then appends. */
 const BASE = {} as ReplayBase;
@@ -277,6 +281,19 @@ test("a record with no hashes plays with a notice, and isn't kept", async () => 
   // Next time it's checked (and the notice shown) again.
   await new Promise((r) => setTimeout(r, 0));
   expect(replayStore.put).not.toHaveBeenCalled();
+});
+
+test("a solo game, which never has hashes, plays without the notice", async () => {
+  vi.mocked(hasRecordedHashes).mockReturnValueOnce(false);
+  const { config } = RECORD.info;
+  const type = config.gameType;
+  config.gameType = "Singleplayer" as typeof type;
+  const { v, handlers } = await processing();
+  config.gameType = type;
+  handlers.onAppend(FIRST);
+  handlers.onDone();
+  await v.applying;
+  expect(v.unverifiedNotice).toBe(false);
 });
 
 test("a desync before any frames is an error, and the client-side replay is offered", async () => {

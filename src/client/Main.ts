@@ -137,6 +137,7 @@ import {
 } from "./PresenceGroup";
 import { fetchMyGameXp, fetchProgressionConfig } from "./ProgressionApi";
 import { startProvisionalProgress } from "./ProvisionalProgress";
+import { takeSeat } from "./ReturnToGame";
 import { consumeRequeueUrl } from "./RequeueUrl";
 import type { RewardsModal } from "./RewardsModal";
 import {
@@ -1807,6 +1808,9 @@ class Client {
     );
     const lobbyId =
       pathMatch && GAME_ID_REGEX.test(pathMatch[1]) ? pathMatch[1] : null;
+    // TeamStats.Pro: the link of the match whose tab this browser closed: back
+    // to the same country, not in as a spectator.
+    if (lobbyId) await takeSeat(lobbyId);
     // TeamStats.Pro: the host reloaded the page (also at /streamer-mode, which
     // hides the code): their own window again, if the lobby still waits.
     if (await this.returnToHostedLobby(lobbyId)) return;

@@ -132,10 +132,13 @@ export class Roster {
   }
 
   // Closes every socket still open.
-  closeAll(reasonKey: CloseReason): void {
+  closeAll(
+    reasonKey: CloseReason,
+    code: CloseCode = CloseCode.Normal,
+  ): void {
     this.sockets.forEach((ws) => {
       if (ws.readyState === WebSocket.OPEN) {
-        ws.close(CloseCode.Normal, reasonKey);
+        ws.close(code, reasonKey);
       }
     });
   }

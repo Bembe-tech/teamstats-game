@@ -823,11 +823,19 @@ export class Transport {
     // The reason is a close_reason.* key the server chose. Anything else (a
     // proxy closing on its own, an empty reason) gets the generic text
     // rather than a bare key.
-    const reasonKey = isCloseReason(reason) ? reason : CloseReason.Unknown;
+    // A match we were in that the server no longer knows: it restarted.
+    const reasonKey =
+      reason === CloseReason.GameNotFound && this.hasBeenAdmitted
+        ? CloseReason.ServerUpdated
+        : isCloseReason(reason)
+          ? reason
+          : CloseReason.Unknown;
     this.showTerminalDialog(
-      translateText("error_modal.connection_refused", {
-        reason: translateText(reasonKey),
-      }),
+      reasonKey === CloseReason.ServerUpdated
+        ? translateText(reasonKey)
+        : translateText("error_modal.connection_refused", {
+            reason: translateText(reasonKey),
+          }),
     );
   }
 

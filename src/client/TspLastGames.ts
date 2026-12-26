@@ -95,7 +95,7 @@ export class TspLastGames extends LitElement {
           >Last games</span
         >
         <span style="font-size:12px;color:#8f9bab"
-          >${this.games.length ? "Watch any finished game again" : ""}</span
+          >${this.games.length ? "Replays work until the next game update" : ""}</span
         >
       </div>
       ${list.length === 0

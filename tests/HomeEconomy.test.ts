@@ -3,6 +3,11 @@
 import { PortExecution } from "@openfront/engine/execution/PortExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
 import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import {
+  COMMANDERS,
+  Commander,
+  emptyZilkaView,
+} from "@openfront/engine-lib/game/ZilkaMode";
 import { setup } from "./util/Setup";
 
 let game: Game;
@@ -47,6 +52,19 @@ describe("Self Economy", () => {
     expect(ports).toContain(ownPort);
     expect(ports).not.toContain(port);
     expect(ports.every((p) => p.owner() === player)).toBe(true);
+  });
+
+  test("a Banker's train stops pay the Banker's bonus on top", () => {
+    const config = game.config();
+    vi.spyOn(player, "zilka").mockReturnValue({
+      ...emptyZilkaView(),
+      commander: Commander.Banker,
+    });
+    vi.spyOn(config, "zilkaMode").mockReturnValue(true);
+    expect(config.trainGold("self", 0, player)).toBe(
+      BigInt((35_000 * COMMANDERS.banker.tradeTrainGoldPercent) / 100),
+    );
+    expect(config.trainGold("self", 0, other)).toBe(35_000n);
   });
 
   test("every train stop pays 35k", () => {

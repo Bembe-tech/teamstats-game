@@ -39,6 +39,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
+import { archivesDone } from "./Archive";
 import { registerAdminBotRoutes } from "./AdminBotRoutes";
 import { censorPlayer } from "./Censor";
 import { Client } from "./Client";
@@ -1328,6 +1329,29 @@ export async function startWorker() {
   app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
     log.error(`Error in ${req.method} ${req.path}:`, err);
     res.status(500).json({ error: "An unexpected error occurred" });
+  });
+
+  // TeamStats.Pro: an update stops this process. Railway gives it a few seconds
+  // (railway.json drainingSeconds): the players are told and the running
+  // matches are saved for "Last games".
+  let stopping = false;
+  process.on("SIGTERM", () => {
+    if (stopping) return;
+    stopping = true;
+    const games = gm.allGames();
+    log.info(`stopping, ending ${games.length} games`);
+    for (const g of games) {
+      try {
+        g.shutDown();
+      } catch (e) {
+        log.error(`cannot end game ${g.id}: ${e}`);
+      }
+    }
+    const enough = new Promise((resolve) => setTimeout(resolve, 7000));
+    void Promise.race([archivesDone(), enough]).then(() =>
+      // the close frames still have to leave
+      setTimeout(() => process.exit(0), 300),
+    );
   });
 
   // Process-level error handlers

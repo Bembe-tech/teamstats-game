@@ -22,4 +22,5 @@ export TSP_FRONT_PORT="${PORT:-8080}"
     sleep 2
   done
 ) &
-exec npx tsx src/server/Server.ts
+# node itself (no npx around it), so that the SIGTERM of an update reaches the server
+exec node --import tsx src/server/Server.ts

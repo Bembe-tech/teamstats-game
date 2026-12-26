@@ -7,7 +7,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { NationExecution } from "@openfront/engine/execution/NationExecution";
 import { GameImpl } from "@openfront/engine/game/GameImpl";
-import { createGame, L } from "./core/pathfinding/_fixtures";
+import { createGame, L, W } from "./core/pathfinding/_fixtures";
 
 describe("Nation spawns with team spawn areas", () => {
   // 100x100 land: the nation's team spawns in the west half, the other team in the east half
@@ -44,5 +44,26 @@ describe("Nation spawns with team spawn areas", () => {
     expect(
       tiles.every((t) => game.euclideanDistSquared(t, spot) <= 30 ** 2),
     ).toBe(true);
+  });
+});
+
+describe("Nation whose map spot is no land", () => {
+  it("still spawns, on land further away", () => {
+    // land only in the last 10 columns, the spot 85 tiles away from it
+    const size = 100;
+    const game = createGame({
+      width: size,
+      height: size,
+      grid: Array.from({ length: size * size }, (_, i) =>
+        i % size >= 90 ? L : W,
+      ),
+    });
+    const info = new PlayerInfo("nation", PlayerType.Nation, null, "nation");
+    const nation = (game as GameImpl).addPlayer(info);
+    game.addExecution(
+      new NationExecution("game", new Nation(new Cell(5, 50), info)),
+    );
+    for (let i = 0; i < 10 && !nation.hasSpawned(); i++) game.executeNextTick();
+    expect(nation.hasSpawned()).toBe(true);
   });
 });

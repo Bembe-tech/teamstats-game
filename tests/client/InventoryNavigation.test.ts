@@ -32,20 +32,18 @@ async function mount<T extends LitElement>(element: T): Promise<T> {
 afterEach(() => document.body.replaceChildren());
 
 describe("Inventory navigation", () => {
-  it("renders Inventory in desktop and mobile navigation", async () => {
-    const desktop = await mount(new DesktopNavBar());
+  it("offers the home page's panels in the phone menu", async () => {
     const mobile = await mount(new MobileNavBar());
-    expect(
-      desktop.querySelector(
-        '[data-page="page-inventory"][data-i18n="main.inventory"]',
-      ),
-    ).toBeTruthy();
-    expect(mobile.querySelector('[data-page="page-inventory"]')).toBeTruthy();
-    expect(
-      mobile.querySelector(
-        '[data-page="page-inventory"] [data-i18n="main.inventory"], [data-page="page-inventory"][data-i18n="main.inventory"]',
-      ),
-    ).toBeTruthy();
+    const opened: string[] = [];
+    window.addEventListener("tsp-home-panel", (e) =>
+      opened.push((e as CustomEvent<string>).detail),
+    );
+    for (const b of mobile.querySelectorAll("button:not([data-page])"))
+      (b as HTMLElement).click();
+    expect(opened).toEqual(["lobbies", "clans", "look", "games"]);
+    expect(mobile.querySelector('[data-page="page-settings"]')).toBeTruthy();
+    // pages this game doesn't have
+    expect(mobile.querySelector('[data-page="page-inventory"]')).toBeNull();
   });
 
   it("removes cosmetic and flag selectors from the play page", async () => {

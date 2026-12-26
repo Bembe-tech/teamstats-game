@@ -39,6 +39,16 @@ export function tspMe(): Promise<TspMe> {
   return mePromise;
 }
 
+/** The login address that comes back to the lobby or match this page is in. */
+export function loginHref(login: string): string {
+  const id = /^\/(?:w\d+\/)?game\/([A-Za-z0-9]{4,16})/.exec(
+    window.location.pathname,
+  )?.[1];
+  return id === undefined || login.includes("?")
+    ? login
+    : `${login}?next=${encodeURIComponent("/game/" + id)}`;
+}
+
 const PREFIX = "settings.";
 const SKIP = new Set(["settings.audio.resetVersion"]);
 const SYNC_USER_KEY = "tsp.sync.user"; // account this browser's settings belong to
@@ -408,7 +418,7 @@ export class TspProfileButton extends LitElement {
         </div>
         ${r.login
           ? html`<a
-              href=${r.login}
+              href=${loginHref(r.login)}
               style=${S.btn + ";display:block;text-align:center"}
               >Log in to rate</a
             >`
@@ -894,7 +904,7 @@ export class TspProfileButton extends LitElement {
                 settings on your account in every browser and get your games on
                 your profile. You can always play without logging in.
               </p>
-              <a style=${S.main} href=${me?.login ?? "/login"}
+              <a style=${S.main} href=${loginHref(me?.login ?? "/login")}
                 >Log in with Discord</a
               >`
           : html`

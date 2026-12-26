@@ -33,7 +33,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Up to 25% jitter, so servers that failed together don't retry together.
 const withJitter = (ms: number) => ms + Math.floor(Math.random() * ms * 0.25);
 
-export async function archive(gameRecord: GameRecord) {
+// Uploads under way, for a server that is about to stop (Worker.ts shutdown).
+const running = new Set<Promise<void>>();
+export const archivesDone = () => Promise.allSettled([...running]);
+
+export function archive(gameRecord: GameRecord): Promise<void> {
+  const upload = send(gameRecord).finally(() => running.delete(upload));
+  running.add(upload);
+  return upload;
+}
+
+async function send(gameRecord: GameRecord): Promise<void> {
   if (!ServerEnv.openFrontApi()) {
     // StreamLobby: no OpenFront archive. TeamStats.Pro keeps a short summary on the players' site
     // profiles, and the whole record (turns too) on the game's own disk for "Last games" and replays
