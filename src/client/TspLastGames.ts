@@ -2,8 +2,10 @@
 // finished game on disk (/api/tsp/last-games, /api/tsp/game/<id>); "Watch replay" opens /game/<id>,
 // which replays the archived game in this client (JoinLobbyModal.checkArchivedGame). A replay plays
 // only on the build it was recorded on, so older games after an update show no button.
+import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { loadTspMaps } from "./TspMapsClient";
 
 interface LastGame {
   gameID: string;
@@ -21,6 +23,7 @@ interface LastGame {
 }
 
 const nice = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2");
+const mapLabel = (map: string) => (isTspMap(map) ? tspMapName(map) : nice(map));
 const PAGE = 10;
 
 function ago(t: number): string {
@@ -61,6 +64,7 @@ export class TspLastGames extends LitElement {
     try {
       const r = await fetch("/api/tsp/last-games?limit=50");
       if (!r.ok) return;
+      await loadTspMaps(); // the names of the gallery maps
       const d = (await r.json()) as { games?: LastGame[] };
       this.games = d.games ?? [];
     } catch {
@@ -107,7 +111,7 @@ export class TspLastGames extends LitElement {
                   <div
                     style="font-weight:800;font-size:14px;color:#edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
                   >
-                    ${nice(g.map) || "Game"}
+                    ${mapLabel(g.map) || "Game"}
                     <span style="color:#8f9bab;font-weight:600"
                       >·
                       ${nice(g.mode)}${g.teams && /team/i.test(g.mode)

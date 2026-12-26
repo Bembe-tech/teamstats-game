@@ -48,6 +48,8 @@ function ask(
 }
 
 let echo: http.Server;
+let gameServer: "up" | "busy" | "gone" = "up";
+let endless: http.ServerResponse | undefined;
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "front-"));
   // the front finds static/ next to its own folder
@@ -61,9 +63,19 @@ beforeAll(async () => {
     path.join(dir, "static/_assets/maps/map.abc.bin.br"),
     zlib.brotliCompressSync("land"),
   );
-  echo = http.createServer((req, res) =>
-    res.end(JSON.stringify({ url: req.url, headers: req.headers })),
-  );
+  echo = http.createServer((req, res) => {
+    if (req.url === "/api/endless") {
+      endless = res;
+      return void res.write("start");
+    }
+    const lobby = /^\/api\/game\/(\w+)(\/exists)?$/.exec(req.url ?? "");
+    if (lobby !== null) {
+      if (gameServer === "busy") return void res.writeHead(429).end();
+      const exists = gameServer === "up";
+      return void res.end(JSON.stringify({ exists, open: exists }));
+    }
+    res.end(JSON.stringify({ url: req.url, headers: req.headers }));
+  });
   const echoPort = await freePort();
   await new Promise<void>((r) => echo.listen(echoPort, "127.0.0.1", r));
   const port = await freePort();
@@ -156,5 +168,33 @@ describe("front.cjs", () => {
     const plain = await ask(url);
     expect(plain.headers["content-encoding"]).toBeUndefined();
     expect(JSON.parse(plain.body.toString()).url).toBe(url);
+  });
+
+  it("keeps a public lobby while the game server is too busy to answer", async () => {
+    const cookie = String((await ask("/?key=secret")).headers["set-cookie"]);
+    const made = await fetch(base + "/api/tsp/public", {
+      method: "POST",
+      headers: { cookie: cookie.split(";")[0] },
+      body: JSON.stringify({ gameID: "LOBBY123", public: true }),
+    });
+    expect(made.status).toBe(200);
+    const listed = async () => {
+      await new Promise((r) => setTimeout(r, 4100)); // the front's own cache
+      const { body } = await ask("/api/tsp/public-lobbies");
+      return JSON.parse(body.toString()).lobbies.length;
+    };
+    expect(await listed()).toBe(1);
+    gameServer = "busy";
+    expect(await listed()).toBe(1);
+    gameServer = "gone";
+    expect(await listed()).toBe(0);
+  }, 20_000);
+
+  it("ends a broken off download on the game's side too", async () => {
+    const r = http.get(base + "/w0/api/endless", (res) =>
+      res.once("data", () => r.destroy()),
+    );
+    r.on("error", () => {});
+    await expect.poll(() => endless?.destroyed, { timeout: 3000 }).toBe(true);
   });
 });

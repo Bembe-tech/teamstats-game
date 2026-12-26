@@ -10,8 +10,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { maps } from "@openfront/engine-api/game/Maps.gen";
 import { ClientID, GameConfig } from "@openfront/engine-api/Schemas";
-import { nationCountForGame } from "@openfront/engine-lib/game/NationCount";
-import { IMPROVED_TEAMS } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { seatNationCount } from "@openfront/engine-lib/game/NationCount";
 import {
   assignTeams,
   getMaxTeamSize,
@@ -36,16 +35,8 @@ export function nationCountForConfig(
   numHumans: number,
   customMapNations = 0,
 ): number {
-  // Improved Teams: the map's nations are pirates outside the teams; only the
-  // smart team bots take seats (NationCreation.ts, GameImpl.populateTeams).
-  const botsPerTeam = gameConfig.improvedTeamsBotsPerTeam;
-  if (gameConfig.improvedTeams === true && typeof botsPerTeam === "number") {
-    return (
-      2 * Math.max(0, Math.min(IMPROVED_TEAMS.maxBotsPerTeam, botsPerTeam))
-    );
-  }
   const mapInfo = maps.find((m) => m.type === gameConfig.gameMap);
-  return nationCountForGame(
+  return seatNationCount(
     gameConfig,
     mapInfo?.defaultNationCount ?? customMapNations,
     numHumans,

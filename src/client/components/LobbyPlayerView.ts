@@ -56,6 +56,9 @@ function sameBadge(
   );
 }
 
+// GameConfig.teamPins
+const MAX_TEAM_PINS = 200;
+
 export interface TeamPreviewData {
   team: Team;
   players: ClientInfo[];
@@ -74,10 +77,12 @@ export class LobbyTeamView extends LitElement {
   @property({ type: Function }) onKickPlayer?: (clientID: string) => void;
   @property({ type: Function }) onToggleNameReveal?: (clientID: string) => void;
   // TeamStats.Pro: host moves a player to a team (index into getTeamList())
+  // Gets every player's team, so moving one leaves the others where they are.
   @property({ type: Function }) onMovePlayer?: (
-    clientID: string,
-    teamIndex: number,
+    teams: { clientID: string; team: number }[],
   ) => void;
+  // TeamStats.Pro Boss Mode: the host alone against everyone else
+  @property({ type: Boolean }) bossMode: boolean = false;
   @state() private movingClientID: string | null = null;
   @property({ type: Array }) nameReveals: string[] = [];
   @property({ type: Boolean }) anonymizeNames: boolean = false;
@@ -166,6 +171,7 @@ export class LobbyTeamView extends LitElement {
       changedProperties.has("clients") ||
       changedProperties.has("teamCount") ||
       changedProperties.has("nationCount") ||
+      changedProperties.has("bossMode") ||
       changedProperties.has("isPublicGame") ||
       changedProperties.has("myFriends") ||
       changedProperties.has("currentClientID") ||
@@ -465,7 +471,9 @@ export class LobbyTeamView extends LitElement {
 
   private canMove(): boolean {
     return (
-      this.onMovePlayer !== undefined && this.teamCount !== HumansVsNations
+      this.onMovePlayer !== undefined &&
+      this.teamCount !== HumansVsNations &&
+      !this.bossMode
     );
   }
 
@@ -474,7 +482,15 @@ export class LobbyTeamView extends LitElement {
     const index = this.getTeamList().indexOf(team);
     if (index < 0) return;
     this.movingClientID = null;
-    this.onMovePlayer?.(clientID, index);
+    const others = this.teamPreview.flatMap((t, i) =>
+      t.players
+        .filter((p) => p.clientID !== clientID)
+        .map((p) => ({ clientID: p.clientID, team: i })),
+    );
+    // The moved player first: the server takes 200 at most
+    this.onMovePlayer?.(
+      [{ clientID, team: index }, ...others].slice(0, MAX_TEAM_PINS),
+    );
   }
 
   private renderTeamCard(preview: TeamPreviewData, isEmpty: boolean = false) {
@@ -486,7 +502,11 @@ export class LobbyTeamView extends LitElement {
     const maxTeamSize =
       preview.team === ColoredTeams.Nations
         ? this.effectiveNationCount
-        : this.teamMaxSize;
+        : this.bossMode
+          ? preview.team === ColoredTeams.Red
+            ? 1
+            : Math.max(1, this.activePlayers.length - 1)
+          : this.teamMaxSize;
 
     const clanTag = this._teamClanTags.get(preview.team) ?? null;
     const teamLabel = getTranslatedPlayerTeamLabel(preview.team, clanTag);

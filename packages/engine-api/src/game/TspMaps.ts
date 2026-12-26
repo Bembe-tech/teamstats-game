@@ -55,9 +55,15 @@ export function tspMapFileUrl(map: string, file: string): string {
 
 // Names and details of the maps the front listed, for labels anywhere in the client.
 const known = new Map<string, TspMapInfo>();
+// The same by gallery id: the list has a map's newest version only, an older
+// game was played on an earlier one.
+const knownIds = new Map<string, TspMapInfo>();
 
 export function rememberTspMaps(items: TspMapInfo[]): void {
-  for (const it of items) known.set(tspMapValue(it.id, it.v), it);
+  for (const it of items) {
+    known.set(tspMapValue(it.id, it.v), it);
+    knownIds.set(it.id, it);
+  }
 }
 
 export function tspMapInfo(map: string): TspMapInfo | undefined {
@@ -65,5 +71,10 @@ export function tspMapInfo(map: string): TspMapInfo | undefined {
 }
 
 export function tspMapName(map: string): string {
-  return known.get(map)?.name ?? "TeamStats map";
+  const id = parseTspMap(map)?.id;
+  return (
+    known.get(map)?.name ??
+    (id === undefined ? undefined : knownIds.get(id)?.name) ??
+    "TeamStats map"
+  );
 }

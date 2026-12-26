@@ -1,3 +1,4 @@
+import { GameMode } from "@openfront/engine-api/game/GameTypes";
 import { CloseCode } from "@openfront/shared/CloseCodes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HOST_RETURN_MS } from "../../src/server/GameServer";
@@ -62,5 +63,45 @@ describe("a host whose connection drops before the start", () => {
     await mockWsOf(h).trigger("close", 1001);
     game.joinClient(makeClient({ clientID: cid("late"), persistentID: "l" }));
     expect(game.joinClient(host("again"))).toBe("joined");
+  });
+});
+
+describe("the lobby's settings and teams", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("a player who reloads keeps the team the host gave them", () => {
+    const game = makeGame({
+      config: { gameMode: GameMode.Team, playerTeams: 3 },
+      creatorPersistentID: "host-pid",
+    });
+    game.joinClient(host("pinHost"));
+    const player = (id: string) =>
+      makeClient({ clientID: cid(id), persistentID: "pin-pid" });
+    game.joinClient(player("pinA"));
+    game.updateGameConfig({ teamPins: [{ clientID: cid("pinA"), team: 2 }] });
+    const team = (id: string) =>
+      game.gameInfo().clients?.find((c) => c.clientID === cid(id))?.teamIndex;
+    expect(team("pinA")).toBe(2);
+    game.joinClient(player("pinB"));
+    expect(team("pinB")).toBe(2);
+  });
+
+  it("the next lobby starts with the last one's settings, without its players", () => {
+    const game = makeGame({
+      config: {
+        gameMode: GameMode.Team,
+        playerTeams: 3,
+        fogOfWar: true,
+        bots: 33,
+        teamPins: [{ clientID: cid("x"), team: 1 }],
+      },
+    });
+    const next = game.settingsForNextLobby();
+    expect(next).toMatchObject({ playerTeams: 3, fogOfWar: true, bots: 33 });
+    expect(next.teamPins).toBeUndefined();
   });
 });

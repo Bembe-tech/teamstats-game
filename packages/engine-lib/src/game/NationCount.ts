@@ -5,6 +5,7 @@ import {
   HumansVsNations,
 } from "@openfront/engine-api/game/GameTypes";
 import { GameConfig } from "@openfront/engine-api/Schemas";
+import { IMPROVED_TEAMS } from "./ImprovedTeamsRules";
 import { TEST_LIMIT } from "./TestLimitMode";
 
 // Which nations a game gets: the rules createNationsForGame (engine
@@ -89,6 +90,25 @@ export function nationCountForGame(
     case "random":
       return pick.count;
   }
+}
+
+/**
+ * Nations that take a seat in the lobby's teams. Improved Teams: the map's
+ * nations are pirates outside the teams, only the smart team bots take seats
+ * (NationCreation.ts, GameImpl.populateTeams).
+ */
+export function seatNationCount(
+  config: GameConfig,
+  manifestNationCount: number,
+  numHumans: number,
+): number {
+  const botsPerTeam = config.improvedTeamsBotsPerTeam;
+  if (config.improvedTeams === true && typeof botsPerTeam === "number") {
+    return (
+      2 * Math.max(0, Math.min(IMPROVED_TEAMS.maxBotsPerTeam, botsPerTeam))
+    );
+  }
+  return nationCountForGame(config, manifestNationCount, numHumans);
 }
 
 function compactMapNationCount(manifestNationCount: number): number {

@@ -60,8 +60,20 @@ export class ZilkaBar extends LitElement implements Controller {
     this.eventBus.on(CloseViewEvent, () => this.setAiming(false));
   }
 
+  // Touch: a tap opens a description, a tap anywhere else closes it
+  private readonly onTouchElsewhere = (e: PointerEvent) => {
+    if (this.shown === null || e.pointerType === "mouse") return;
+    if (!this.contains(e.target as Node)) this.show(null);
+  };
+
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("pointerdown", this.onTouchElsewhere);
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("pointerdown", this.onTouchElsewhere);
     if (this.uiState) this.setAiming(false);
   }
 

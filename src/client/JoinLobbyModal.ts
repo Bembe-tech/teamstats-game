@@ -11,6 +11,7 @@ import {
   GAME_ID_REGEX,
   GameConfig,
 } from "@openfront/engine-api/Schemas";
+import { seatNationCount } from "@openfront/engine-lib/game/NationCount";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { EventBus } from "@openfront/shared/EventBus";
 import { boostWouldMoveLobby } from "@openfront/shared/LobbyBoost";
@@ -39,6 +40,7 @@ import {
 } from "../client/Utils";
 import { boostLobby, getApiBase, getUserMe } from "./Api";
 import { isTspMap, tspMapFileUrl } from "@openfront/engine-api/game/TspMaps";
+import { backStack, type BackLayer } from "./BackStack";
 import { BaseModal } from "./components/BaseModal";
 import "./components/ConfirmDialog";
 import "./components/InsufficientCurrencyDialog";
@@ -57,6 +59,7 @@ import { gamePortal } from "./GamePortal";
 import { SendSpectateEvent } from "./LobbyEvents";
 import { PublicLobbySocket } from "./LobbySocket";
 import { JoinLobbyEvent } from "./Main";
+import { UserSettings } from "./UserSettings";
 import { openReplayViewer } from "./replay/ReplayEntry";
 import {
   followClientID,
@@ -72,9 +75,9 @@ import {
 import "./components/CopyButton";
 import { ensureServerList, redirectToGameVersion } from "./ServerList";
 import "./components/LobbyPlayerView";
+import "./TspPublicLobbies";
 import "./components/LobbyStoreRow";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
-import { nationsConfigToSlider } from "./utilities/GameConfigHelpers";
 import {
   disabledUnitsBox,
   hostCheatsBox,
@@ -150,6 +153,21 @@ export class JoinLobbyModal extends BaseModal {
   );
 
   private leaveLobbyOnClose = true;
+
+  // Back leaves the lobby like the arrow of this window, after the same question
+  private readonly backLayer: BackLayer = {
+    close: async () => {
+      if (this.currentLobbyId && !(await this.confirmBeforeClose())) return false;
+      this.leaveLobbyOnClose = true;
+      this.close();
+    },
+    url: () =>
+      this.currentLobbyId === ""
+        ? "/"
+        : new UserSettings().lobbyIdVisibility()
+          ? ClientEnv.gamePath(this.currentLobbyId)
+          : "/streamer-mode",
+  };
   private countdownTimerId: number | null = null;
   private handledJoinTimeout = false;
   private pendingPlayAttempt: boolean = false;
@@ -459,8 +477,7 @@ export class JoinLobbyModal extends BaseModal {
                   ${
                     (this.gameConfig?.zilkaMode === true ||
                       this.gameConfig?.commanders === true ||
-                      this.gameConfig?.buffSites === true) &&
-                    this.gameConfig.randomSpawn !== true
+                      this.gameConfig?.buffSites === true)
                       ? html`<zilka-start-points
                           class="block"
                           .gameMap=${this.gameConfig.gameMap}
@@ -471,6 +488,7 @@ export class JoinLobbyModal extends BaseModal {
                             this.gameConfig.zilkaMode === true ||
                             this.gameConfig.commanders === true
                           }
+                          .withPoints=${this.gameConfig.randomSpawn !== true}
                           .clients=${this.players}
                           .myClientID=${this.currentClientID}
                           .lobbyCreatorClientID=${hostClientID}
@@ -503,12 +521,17 @@ export class JoinLobbyModal extends BaseModal {
                             }
                             .nationCount=${
                               this.scenario === null
-                                ? nationsConfigToSlider(
-                                    this.gameConfig?.nations ?? "default",
-                                    this.nationCount,
-                                  )
+                                ? this.gameConfig === null
+                                  ? this.nationCount
+                                  : seatNationCount(
+                                      this.gameConfig,
+                                      this.nationCount,
+                                      this.players.filter((p) => !p.spectator)
+                                        .length,
+                                    )
                                 : 0
                             }
+                            .bossMode=${this.gameConfig?.bossMode === true}
                           ></lobby-player-view>
                         `
                       : ""
@@ -657,9 +680,8 @@ export class JoinLobbyModal extends BaseModal {
         ></div>
       </div>`;
     } else if (this.hostedLobbies.length === 0) {
-      content = html`<p class="text-sm text-white/50">
-        ${translateText("private_lobby.no_open_lobbies")}
-      </p>`;
+      // TeamStats.Pro: "Public game" lobbies are kept by our own front
+      content = html`<tsp-public-lobbies bare></tsp-public-lobbies>`;
     } else {
       content = html`<div class="flex flex-col gap-2">
         ${this.hostedLobbies.map((lobby) => this.renderHostedLobbyRow(lobby))}
@@ -829,6 +851,7 @@ export class JoinLobbyModal extends BaseModal {
   }
 
   protected onOpen(args?: Record<string, unknown>): void {
+    if (!gamePortal.isOnGamePortal()) backStack.open(this.backLayer);
     // Re-armed here (not in onClose's reset) so that once
     // disarmLeaveOnClose() runs, no close cascade can re-arm it and
     // disconnect the player mid game-start.
@@ -1065,6 +1088,7 @@ export class JoinLobbyModal extends BaseModal {
   }
 
   protected onClose(): void {
+    backStack.remove(this.backLayer);
     this.hostedLobbySocket.stop();
     this.hostedLobbies = [];
     this.hostedLobbiesLoaded = false;

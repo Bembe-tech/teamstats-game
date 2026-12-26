@@ -15,6 +15,7 @@
  * hands the URL to the hash and leaves the path the same way.
  */
 
+import { backStack } from "./BackStack";
 import { EDIT_CARD_HASH } from "./components/card/CardLinks";
 import { loadModal } from "./LazyModals";
 import { pagePin } from "./PagePin";
@@ -320,6 +321,8 @@ class ModalRouter {
   syncOpened(name: string, args?: Record<string, unknown>): void {
     if (this.routingFromUrl) return; // we're driving the modal from the URL; don't loop
     if (!this.registry.has(name)) return;
+    // TeamStats.Pro: Back closes it instead of leaving the site
+    backStack.addEntry();
     // Another modal (or this one again) opened in-app: the hash takes over.
     this.leavePath();
     this.setCurrent(name);
@@ -446,6 +449,11 @@ class ModalRouter {
       params.set(key, String(value));
     }
     this.replaceHash("#" + params.toString());
+  }
+
+  /** A modal of the router is open. */
+  hasOpen(): boolean {
+    return this.currentName !== null;
   }
 
   /** True if the current hash is `#modal=...`. */

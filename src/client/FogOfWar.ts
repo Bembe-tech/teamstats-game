@@ -278,12 +278,34 @@ export class FogOfWar {
     return gameView.inSpawnPhase() || me.isAlive();
   }
 
+  /** Keeps railHas right after these rail tiles changed. */
+  private updateRailCells(rails: Uint8Array, changed: readonly number[]) {
+    if (!this.railHasValid) return;
+    for (const ref of changed) {
+      const c = this.cellOf(ref);
+      if (rails[ref] !== 0) {
+        this.railHas[c] = 1;
+        continue;
+      }
+      // A rail is gone: is there another one in its cell?
+      this.railHas[c] = 0;
+      const x0 = (c % this.cw) * CELL;
+      const y0 = ((c / this.cw) | 0) * CELL;
+      for (let y = y0; y < Math.min(y0 + CELL, this.h); y++) {
+        for (let x = x0; x < Math.min(x0 + CELL, this.w); x++) {
+          if (rails[y * this.w + x] !== 0) this.railHas[c] = 1;
+        }
+      }
+    }
+  }
+
   /** Returns the FrameData the local player is allowed to see. */
   filter(gameView: GameView, frame: FrameData): FrameData {
     if (!this.shouldFog(gameView)) {
       if (!this.wasActive) return frame;
       // Fog just lifted (death, end of game): show the real map again.
       this.wasActive = false;
+      this.railHasValid = false;
       this.imageDirty = true;
       return {
         ...frame,
@@ -296,8 +318,14 @@ export class FogOfWar {
 
     this.updateFriendly(gameView);
     this.updateCounts(frame);
-    if (frame.railroadDirty || frame.changedTiles === null) {
-      this.railHasValid = false;
+    // The rail tiles to look at this tick, null = all of them. A full-map
+    // scan on every tick of a rail's building animation made big maps stutter.
+    const changedRails =
+      frame.changedTiles === null ? null : (frame.changedRailTiles ?? null);
+    if (frame.changedTiles === null) this.railHasValid = false;
+    else if (frame.railroadDirty) {
+      if (changedRails === null) this.railHasValid = false;
+      else this.updateRailCells(frame.railroadState, changedRails);
     }
     const wasSpawn = this.spawnPhase;
     this.spawnPhase = gameView.inSpawnPhase();
@@ -406,7 +434,14 @@ export class FogOfWar {
       }
     }
     // Rails built or removed this tick: only where the player can see.
-    if (!full && frame.railroadDirty) {
+    if (!full && frame.railroadDirty && changedRails !== null) {
+      for (const i of changedRails) {
+        if (this.fogRail[i] !== rails[i] && this.vis[this.cellOf(i)] === 1) {
+          this.fogRail[i] = rails[i];
+          this.railChanged = true;
+        }
+      }
+    } else if (!full && frame.railroadDirty) {
       const { w, h, cw, vis, fogRail } = this;
       for (let y = 0; y < h; y++) {
         const rowCell = ((y / CELL) | 0) * cw;

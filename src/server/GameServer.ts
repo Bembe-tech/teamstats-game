@@ -268,6 +268,9 @@ export class GameServer {
   private _startTime: number | null = null;
   private hasReachedMaxPlayerCount: boolean = false;
 
+  // Everyone who has been in the lobby, by the clientID they had then.
+  private readonly lobbyAccounts = new Map<ClientID, string>();
+
   private endTurnIntervalID: ReturnType<typeof setInterval> | undefined;
 
   private lastPingUpdate = 0;
@@ -1024,6 +1027,7 @@ export class GameServer {
       now,
     });
     this.clients.add(client);
+    this.lobbyAccounts.set(client.clientID, client.persistentID);
     if (this.isCreator(client.persistentID)) this.hostGoneSince = null;
     client.lastPing = now;
     const overflowChanged = !this.hasStarted()
@@ -1575,6 +1579,28 @@ export class GameServer {
     this.broadcastNewLobby(gameID);
   }
 
+  /** This lobby's settings without what belongs to its own players. */
+  public settingsForNextLobby(): GameConfig {
+    const {
+      teamPins: _teams,
+      zilkaSpawnSlots: _slots,
+      zilkaCommanders: _commanders,
+      nameReveals: _reveals,
+      allowedPublicIds: _allowed,
+      customMap: _customMap,
+      ...config
+    } = structuredClone(this.gameConfig);
+    // A scenario or a custom map was sent to this lobby only: the next one has
+    // the map from before it
+    return {
+      ...config,
+      ...this.scenario?.previous,
+      ...(this.mapBeforeCustom !== undefined && {
+        gameMap: this.mapBeforeCustom,
+      }),
+    };
+  }
+
   public successorLobby(): GameID | null {
     return this.successorLobbyId;
   }
@@ -2081,9 +2107,11 @@ export class GameServer {
   // client isn't in the assignment.
   private matchmakingTeamIndex(c: Client): number | undefined {
     // TeamStats.Pro: a team the host moved this player to in the lobby
-    const pin = this.gameConfig.teamPins?.find(
-      (p) => p.clientID === c.clientID,
-    );
+    // (a player who reloaded the page has a new clientID: found by account)
+    const pins = this.gameConfig.teamPins;
+    const pin =
+      pins?.find((p) => p.clientID === c.clientID) ??
+      pins?.find((p) => this.lobbyAccounts.get(p.clientID) === c.persistentID);
     if (pin !== undefined) return pin.team;
     const publicId = c.publicId;
     if (this.matchmakingTeams === undefined || publicId === undefined) {

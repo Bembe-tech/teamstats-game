@@ -219,6 +219,14 @@ describe("nations with a commander", () => {
     vi.spyOn(nation, "incomingAttacks").mockReturnValue([
       attackFrom(west, 1000),
     ]);
+    // a full army has no room for them
+    fire();
+    expect(fired()).toBe(false);
+    const room = game.config().maxTroops(nation) * 0.6;
+    vi.spyOn(game.config(), "maxTroops").mockReturnValue(
+      room + COMMANDERS.warlord.ultTroops,
+    );
+    nation.setTroops(room);
     fire();
     expect(fired()).toBe(true);
   });

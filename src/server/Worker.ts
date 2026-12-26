@@ -93,6 +93,9 @@ const log = logger.child({ comp: `w_${workerId}` });
 // The WebSocket server's max payload.
 const MAX_WEBSOCKET_PAYLOAD_BYTES = 1024 * 1024;
 const playlist = new MapPlaylist();
+const isLoopback = (ip: string | undefined) =>
+  ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+
 // TeamStats.Pro: lobbies and running games one worker takes (MAX_GAMES_PER_WORKER).
 const MAX_GAMES_PER_WORKER = Number(process.env.MAX_GAMES_PER_WORKER) || 60;
 
@@ -389,6 +392,11 @@ export async function startWorker() {
     rateLimit({
       windowMs: 1000, // 1 second
       max: 20, // 20 requests per IP per second
+      // TeamStats.Pro: the front's own questions about open lobbies. It names
+      // the player's address on everything it passes on, so these have none.
+      skip: (req) =>
+        req.headers["x-forwarded-for"] === undefined &&
+        isLoopback(req.socket.remoteAddress),
     }),
   );
 
@@ -496,7 +504,12 @@ export async function startWorker() {
       return res.status(500).json({ error: "Could not allocate game id" });
     }
 
-    const game = gm.createGame(id, gc, creatorPersistentID);
+    // "New lobby" after a game keeps that game's settings.
+    const game = gm.createGame(
+      id,
+      gc ?? previousGame?.settingsForNextLobby(),
+      creatorPersistentID,
+    );
     if (game === null) {
       log.warn(`cannot create game, id ${id} already exists`);
       return res.status(409).json({ error: "Game ID already exists" });

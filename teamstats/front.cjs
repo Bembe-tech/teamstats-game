@@ -334,23 +334,29 @@ async function publicLobbyList() {
 async function openLobbyRows(lobbies) {
   const list = [];
   for (const [id, l] of lobbies) {
+    if (Date.now() - l.at > 3 * 3600 * 1000) {
+      lobbies.delete(id);
+      continue;
+    }
     const e = await getJsonLocal(l.port, `/api/game/${id}/exists`);
+    // no answer from a busy game server says nothing about the lobby
+    if (!e) {
+      if (l.row) list.push(l.row);
+      continue;
+    }
     // gone, finished, started or left by its host: off the list
-    if (
-      !e ||
-      !e.exists ||
-      e.open === false ||
-      e.started ||
-      Date.now() - l.at > 3 * 3600 * 1000
-    ) {
+    if (!e.exists || e.open === false || e.started) {
       lobbies.delete(id);
       continue;
     }
     const info = await getJsonLocal(l.port, `/api/game/${id}`);
-    if (!info) continue;
+    if (!info) {
+      if (l.row) list.push(l.row);
+      continue;
+    }
     const cfg = info.gameConfig || {};
     const players = (info.clients || []).filter((c) => !c.spectator).length;
-    list.push({
+    l.row = {
       gameID: id,
       host: l.host,
       avatar: l.avatar,
@@ -361,7 +367,8 @@ async function openLobbyRows(lobbies) {
       players,
       maxPlayers: Number(cfg.maxPlayers) || null,
       since: l.at,
-    });
+    };
+    list.push(l.row);
   }
   return list;
 }
@@ -581,7 +588,9 @@ async function gallerySkins() {
       headers: { "User-Agent": GAME_UA },
       signal: AbortSignal.timeout(6000),
     });
-    const d = r.ok ? await r.json() : { items: [] };
+    // an outage must not empty the list: the last one stays until it is over
+    if (!r.ok) throw new Error(`the site answered ${r.status}`);
+    const d = await r.json();
     const items = (d.items || [])
       .filter(
         (s) =>
@@ -640,7 +649,9 @@ async function tspMapList() {
       headers: { "User-Agent": GAME_UA },
       signal: AbortSignal.timeout(6000),
     });
-    const d = r.ok ? await r.json() : { items: [] };
+    // an outage must not empty the list: the last one stays until it is over
+    if (!r.ok) throw new Error(`the site answered ${r.status}`);
+    const d = await r.json();
     const items = (d.items || [])
       .filter(
         (m) =>
@@ -968,6 +979,10 @@ function proxy(req, res, t, onDone) {
   up.on("error", () => {
     if (!res.headersSent) res.writeHead(502);
     res.end();
+  });
+  // a download the visitor broke off must not stay open on the game's side
+  res.on("close", () => {
+    if (!res.writableFinished) up.destroy();
   });
   req.pipe(up);
 }
@@ -1616,6 +1631,8 @@ server.on("upgrade", async (req, socket, head) => {
   });
   up.on("error", () => socket.destroy());
   socket.on("error", () => up.destroy());
+  up.on("close", () => socket.destroy());
+  socket.on("close", () => up.destroy());
 });
 
 // e.g. the port is still taken: end here, start.sh starts the front again

@@ -479,7 +479,27 @@ describe("Commanders & Buffs (Zilka)", () => {
     );
     expect(useUltimate(game, a, null)).toBe(false);
     executeTicks(game, ZILKA.ultimateCooldownSec * 10 + 10);
+    // A full army: the troops would be gone a tick later, so it is not spent
+    a.addTroops(game.config().maxTroops(a) - a.troops());
+    expect(useUltimate(game, a, null)).toBe(false);
+    expect(a.zilka()!.ultReadyTick).toBeLessThanOrEqual(game.ticks());
+    a.removeTroops(COMMANDERS.warlord.ultTroops);
     expect(useUltimate(game, a, null)).toBe(true);
+  });
+
+  test("Oil Refinery adds the same gold with Troops and Workers", async () => {
+    const { game, a } = await makeGame(true);
+    const rate = () => game.config().goldAdditionRate(a);
+    const extra = () => {
+      patchZilka(a, { refinery: false });
+      const without = rate();
+      patchZilka(a, { refinery: true });
+      return rate() - without;
+    };
+    const normal = extra();
+    expect(normal).toBe(200n);
+    game.config().troopsAndWorkers = () => true;
+    expect(Number(extra() - normal)).toBeCloseTo(0, -1);
   });
 
   test("a donation's cooldown is in the zilka view, for the Cooldown debuff", async () => {

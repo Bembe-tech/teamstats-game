@@ -5,6 +5,7 @@ import { DonateTroopsExecution } from "@openfront/engine/execution/DonateTroopEx
 import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
 import { Game, Player, Unit } from "@openfront/engine/game/Game";
 import { PlayerInfo, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { boatsInUse } from "@openfront/engine/game/TransportShipUtils";
 import { findTroopRoute } from "@openfront/engine/game/TroopRoute";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
@@ -103,6 +104,11 @@ describe("Troop convoys (Improved Teams)", () => {
     const boats = a.units(UnitType.TransportShip);
     expect(boats.length).toBe(1);
     expect(boats[0].troops()).toBeGreaterThan(0);
+    // help for a teammate leaves all the boats for attacks
+    expect(boatsInUse(a)).toBe(0);
+    a.buildUnit(UnitType.TransportShip, boats[0].tile(), { troops: 1 });
+    expect(boatsInUse(a)).toBe(1);
+    a.units(UnitType.TransportShip)[1].delete(false);
     // the troop ship covers several tiles a tick (a trade ship sails 1)
     const t0 = boats[0].tile();
     executeTicks(game, 1);

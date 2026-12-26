@@ -8,6 +8,7 @@ import { tspSnapshotUnsupported } from "./TspSnapshot";
 // with the most crown time wins, and WinCheckExecution's land win is off.
 // Without a limit the game is won the normal way; crown time is just shown.
 import { Execution, Game, Player } from "../game/Game";
+import { isPirate } from "../game/ImprovedTeams";
 import { GameMode, PlayerType, Team } from "@openfront/engine-api/game/GameTypes";
 
 export class KingOfTheHillExecution implements Execution {
@@ -72,11 +73,13 @@ export class KingOfTheHillExecution implements Execution {
   }
 }
 
-/** Alive player (not a tribe) with the most land; ties go to the lower smallID. */
+/** Alive player (not a tribe or an Improved Teams pirate) with the most land; ties go to the lower smallID. */
 export function crownHolder(mg: Game): Player | null {
   let best: Player | null = null;
   for (const p of mg.players()) {
-    if (p.type() === PlayerType.Bot || !p.isAlive()) continue;
+    if (p.type() === PlayerType.Bot || !p.isAlive() || isPirate(mg, p)) {
+      continue;
+    }
     if (
       best === null ||
       p.numTilesOwned() > best.numTilesOwned() ||

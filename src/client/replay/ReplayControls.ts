@@ -189,10 +189,10 @@ export class ReplayControls extends LitElement {
     const lastTick = this.tick + (this.total - 1 - frame);
     return html`
       <div
-        class="absolute left-0 right-0 bottom-0 flex items-center gap-4 px-4 py-2 hud-panel"
+        class="absolute left-0 right-0 bottom-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 hud-panel sm:flex-nowrap"
         @contextmenu=${(e: Event) => e.preventDefault()}
       >
-        <div class="relative flex-1 h-4 flex items-center">
+        <div class="relative h-4 flex basis-full items-center sm:flex-1 sm:basis-0">
           <div
             class="absolute inset-x-0 h-1.5 rounded-full bg-white/10 overflow-hidden pointer-events-none"
           >

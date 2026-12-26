@@ -696,7 +696,7 @@ export class ControlPanel extends LitElement implements Controller {
     const workersPct = 100 - this._troopPercent;
     return html`
       <div
-        class="flex items-center gap-1.5 mt-1 col-span-full ${mobile ? "text-xs" : "text-sm"}"
+        class="flex items-center gap-1.5 mt-1 col-span-full ${mobile ? "flex-wrap justify-between text-xs" : "text-sm"}"
         translate="no"
         title=${translateText("control_panel.troop_ratio_hint")}
       >
@@ -711,7 +711,7 @@ export class ControlPanel extends LitElement implements Controller {
           .value=${String(this._troopPercent)}
           @input=${(e: Event) => this.handleTroopPercentInput(e)}
           @change=${(e: Event) => this.handleTroopPercentChange(e)}
-          class="flex-1 h-1.5 accent-yellow-400 cursor-pointer"
+          class="h-1.5 accent-yellow-400 cursor-pointer ${mobile ? "order-last basis-full" : "flex-1"}"
         />
         <span class="shrink-0 font-bold text-yellow-400 tabular-nums"
           >⚒️ ${translateText("control_panel.workers")} ${workersPct}%

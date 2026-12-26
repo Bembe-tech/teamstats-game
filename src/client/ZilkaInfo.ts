@@ -2,6 +2,7 @@
 // colours and descriptions shown in the lobby and in the game. Its own module
 // so the lobby does not load the game's HUD. All numbers come from the rules
 // (engine-lib game/ZilkaMode.ts), the texts are the "zilka" keys of en.json.
+import { PASSIVE_GOLD_PER_TICK } from "@openfront/engine-lib/configuration/Config";
 import { RADAR } from "@openfront/engine-lib/game/Radar";
 import {
   COMMANDERS,
@@ -315,6 +316,7 @@ export const SITE_INFO: Record<
     get buff() {
       return translateText("zilka.refinery_buff", {
         times: ZILKA.refineryGoldMult,
+        gold: k(PASSIVE_GOLD_PER_TICK * (ZILKA.refineryGoldMult - 1) * 10),
       });
     },
   },

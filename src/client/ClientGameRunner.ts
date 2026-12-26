@@ -581,6 +581,18 @@ export function joinLobby(
             },
           }),
         );
+      } else if (message.error.startsWith("kick_reason.")) {
+        // Kicked by the host or an admin, or the same player in another tab:
+        // a plain message, not a connection error
+        void showInGameAlert(translateText(message.error)).then(() => {
+          document.dispatchEvent(
+            new CustomEvent("leave-lobby", {
+              detail: { lobby: lobbyConfig.gameID, cause: "kicked" },
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        });
       } else if (message.error === "version_mismatch") {
         console.info(
           `version mismatch: bundle ${ClientEnv.gitCommit()}, server ${message.gitCommit}`,

@@ -6,6 +6,7 @@ import {
   isRewardClaimable,
   UserMeResponse,
 } from "@openfront/shared/ApiSchemas";
+import { backStack } from "./BackStack";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { GameEnv } from "@openfront/shared/configuration/Env";
 import { EventBus } from "@openfront/shared/EventBus";
@@ -1355,7 +1356,7 @@ class Client {
       });
     };
 
-    const onPopState = () => {
+    const onPopState = (e: PopStateEvent) => {
       // Steam hardware back button fix (Issue #5514):
       // If we navigate back to root on Steam, push state forward so the back button doesn't exit the app
       // and show the blank 'Starting' screen.
@@ -1398,6 +1399,9 @@ class Client {
         console.info("Player is not active, leave the game immediately");
 
         leaveGame();
+      } else if (backStack.popped(e.state, modalRouter.hasOpen())) {
+        // Back closed a window (BackStack.ts)
+        lastHandledHref = null;
       } else {
         console.info("Game not active, handle hash update");
 

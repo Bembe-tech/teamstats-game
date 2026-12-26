@@ -78,7 +78,15 @@ describe("HostLobbyModal win threshold", () => {
     expect(modal.winThresholdValue).toBe(75.5);
   });
 
-  it.each(["9.9", "100", "99.95", "0", "abc", ""])(
+  it.each(["100", "99.95", "180"])("takes %s down to the maximum", (text) => {
+    const modal = modalWithStubbedPush();
+    const event = typed(text);
+    modal.handleWinThresholdValueChanges(event);
+    expect(modal.winThresholdValue).toBe(99.9);
+    expect((event.target as HTMLInputElement).value).toBe("99.9");
+  });
+
+  it.each(["9.9", "0", "abc", ""])(
     "rejects %s as out of range",
     (text) => {
       const modal = modalWithStubbedPush();

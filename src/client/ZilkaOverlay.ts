@@ -100,8 +100,15 @@ export class ZilkaOverlay {
     this.updateTip();
   };
 
+  // No hover on a phone: a tap on an icon opens its description, the next tap
+  // anywhere else closes it
+  private readonly onTouch = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") this.onMove(e);
+  };
+
   constructor(private readonly game: GameView) {
     window.addEventListener("mousemove", this.onMove, { passive: true });
+    window.addEventListener("pointerdown", this.onTouch, { passive: true });
   }
 
   private sites(): ZilkaSite[] {
@@ -331,6 +338,7 @@ export class ZilkaOverlay {
 
   dispose(): void {
     window.removeEventListener("mousemove", this.onMove);
+    window.removeEventListener("pointerdown", this.onTouch);
     this.overlay?.remove();
     this.overlay = null;
     this.ctx = null;

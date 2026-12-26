@@ -143,6 +143,35 @@ describe("Fog of War", () => {
     expect(out.railroadState[ref(150, 150)]).toBe(0);
   });
 
+  test("a rail being built: looking at its tiles only shows the same as a full scan", () => {
+    const [quick, slow] = [new FogOfWar(W, H), new FogOfWar(W, H)];
+    const tiles = world();
+    const rails = new Uint8Array(W * H);
+    // from my land far into the fog, then a part of it is torn down
+    const line = Array.from({ length: 120 }, (_, i) => ref(5 + i, 5));
+    const steps: [number[], number][] = [];
+    for (let i = 0; i < line.length; i += 7)
+      steps.push([line.slice(i, i + 7), 2]);
+    steps.push([line.slice(40, 60), 0], [[line[41]], 3], [[], 0], [[], 0]);
+    const see = (fog: FogOfWar, tick: number, changed?: number[]) => {
+      const f: any = frame(tick, tiles, [], [], rails, changed?.length !== 0);
+      if (tick > 1) f.changedTiles = [];
+      f.changedRailTiles = changed;
+      const out = fog.filter(view(false), f) as any;
+      return {
+        rails: Array.from(out.railroadState as Uint8Array),
+        hidden: line.map((r) => fog.hidesTile(r)),
+      };
+    };
+    see(quick, 1);
+    see(slow, 1);
+    steps.forEach(([changed, state], i) => {
+      for (const r of changed) rails[r] = state;
+      expect(see(quick, i + 2, changed)).toEqual(see(slow, i + 2));
+    });
+    expect(quick.hidesTile(line[30])).toBe(false);
+  });
+
   test("own radar: level 1 the neighbours' land, 2 also their neighbours', 3 the whole map", () => {
     const radar = (level: number, ownerID = ME, underConstruction = false) => ({
       unitType: "Radar",

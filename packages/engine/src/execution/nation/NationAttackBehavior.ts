@@ -23,7 +23,7 @@ import {
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
-import { targetTransportTile } from "../../game/TransportShipUtils";
+import { boatsInUse, targetTransportTile } from "../../game/TransportShipUtils";
 import { PathFinding } from "../../pathfinding/PathFinder";
 import type {
   SnapshotReader,
@@ -275,7 +275,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     // Check if we've already sent out the maximum number of transport ships
     if (
-      this.player.unitCount(UnitType.TransportShip) >=
+      boatsInUse(this.player) >=
       this.game.config().boatMaxNumber()
     ) {
       return;
@@ -921,7 +921,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       this.game.config().gameConfig().difficulty === Difficulty.Easy ||
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
-      this.player.unitCount(UnitType.TransportShip) >=
+      boatsInUse(this.player) >=
         this.game.config().boatMaxNumber()
     ) {
       return [];
@@ -1189,7 +1189,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     // Check if we've already sent out the maximum number of transport ships
     if (
-      this.player.unitCount(UnitType.TransportShip) >=
+      boatsInUse(this.player) >=
       this.game.config().boatMaxNumber()
     ) {
       return null;
@@ -1724,7 +1724,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // of ours; whether a boat really gets there is left to canReach
   private overseasTargets(borderingEnemies: Player[]): Player[] {
     if (
-      this.player.unitCount(UnitType.TransportShip) >=
+      boatsInUse(this.player) >=
       this.game.config().boatMaxNumber()
     ) {
       return [];

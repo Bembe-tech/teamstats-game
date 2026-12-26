@@ -45,6 +45,8 @@ export interface FrameData {
    */
   readonly changedTiles: readonly number[] | null;
   readonly railroadDirty: boolean;
+  /** The rail tiles that changed with railroadDirty; missing = any of them. */
+  readonly changedRailTiles?: readonly number[];
   readonly revealedRailTiles: number[];
 
   /**

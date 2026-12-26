@@ -132,6 +132,9 @@ export class RailroadCache {
   /** Tile refs revealed by animation this tick (for dust FX). */
   readonly revealedRailTiles: number[] = [];
 
+  /** Tiles whose railroadState was written this tick (repeats possible). */
+  readonly changedRailTiles: number[] = [];
+
   constructor(mapW: number, mapH: number) {
     this.mapW = mapW;
     this.railroadState = new Uint8Array(mapW * mapH);
@@ -142,6 +145,7 @@ export class RailroadCache {
    * Event order matches the upstream game client: Construction → Snap → Destruction.
    */
   apply(gu: GameUpdateViewData): void {
+    this.changedRailTiles.length = 0;
     const constructs = (gu.updates[GameUpdateType.RailroadConstructionEvent] ??
       []) as RailroadConstructionUpdate[];
     for (const evt of constructs) this.addRailroad(evt.id, evt.tiles, false);
@@ -208,6 +212,11 @@ export class RailroadCache {
   // Private
   // -------------------------------------------------------------------------
 
+  private setTile(ref: number, state: number): void {
+    this.railroadState[ref] = state;
+    this.changedRailTiles.push(ref);
+  }
+
   private addRailroad(id: number, tileRefs: number[], complete: boolean): void {
     const tiles = computeRailTiles(tileRefs, this.mapW);
     const anim: RailroadAnim = {
@@ -224,7 +233,7 @@ export class RailroadCache {
     }
 
     if (complete) {
-      for (const rt of tiles) this.railroadState[rt.ref] = rt.type + 1;
+      for (const rt of tiles) this.setTile(rt.ref, rt.type + 1);
       this.railroadDirty = true;
     }
   }
@@ -238,7 +247,7 @@ export class RailroadCache {
       const count = (this.tileRefCount.get(rt.ref) ?? 1) - 1;
       if (count <= 0) {
         this.tileRefCount.delete(rt.ref);
-        this.railroadState[rt.ref] = 0;
+        this.setTile(rt.ref, 0);
       } else {
         this.tileRefCount.set(rt.ref, count);
       }
@@ -255,7 +264,7 @@ export class RailroadCache {
       if (anim.tailIndex - anim.headIndex <= 2 * RAIL_INCREMENT) {
         for (let i = anim.headIndex; i < anim.tailIndex; i++) {
           const t = anim.tiles[i]!;
-          this.railroadState[t.ref] = t.type + 1;
+          this.setTile(t.ref, t.type + 1);
           this.revealedRailTiles.push(t.ref);
         }
         anim.headIndex = anim.tailIndex;
@@ -264,12 +273,12 @@ export class RailroadCache {
       } else {
         for (let i = anim.headIndex; i < anim.headIndex + RAIL_INCREMENT; i++) {
           const t = anim.tiles[i]!;
-          this.railroadState[t.ref] = t.type + 1;
+          this.setTile(t.ref, t.type + 1);
           this.revealedRailTiles.push(t.ref);
         }
         for (let i = anim.tailIndex - RAIL_INCREMENT; i < anim.tailIndex; i++) {
           const t = anim.tiles[i]!;
-          this.railroadState[t.ref] = t.type + 1;
+          this.setTile(t.ref, t.type + 1);
           this.revealedRailTiles.push(t.ref);
         }
         anim.headIndex += RAIL_INCREMENT;

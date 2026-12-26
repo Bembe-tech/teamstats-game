@@ -15,6 +15,7 @@ import {
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { MessageType, PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { boatsInUse } from "../game/TransportShipUtils";
 import { AttackExecution } from "./AttackExecution";
 
 const malusForRetreat = 25;
@@ -48,7 +49,7 @@ export class AirDropExecution implements Execution {
     }
     const target = mg.owner(this.ref);
     if (
-      this.attacker.unitCount(UnitType.TransportShip) >=
+      boatsInUse(this.attacker) >=
       mg.config().boatMaxNumber()
     ) {
       mg.displayMessage(

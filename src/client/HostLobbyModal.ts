@@ -25,6 +25,7 @@ import {
   IMPROVED_TEAMS_MAPS,
   isImprovedTeamsMap,
 } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { seatNationCount } from "@openfront/engine-lib/game/NationCount";
 import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { GameEnv } from "@openfront/shared/configuration/Env";
 import { EventBus } from "@openfront/shared/EventBus";
@@ -46,6 +47,7 @@ import {
 } from "../client/Utils";
 import { createLobby, getUserMe, queueLobby, setLobbyListed } from "./Api";
 import "./components/baseComponents/Modal";
+import { backStack, type BackLayer } from "./BackStack";
 import { BaseModal } from "./components/BaseModal";
 import "./components/ConfirmDialog";
 import { CopyButton } from "./components/CopyButton";
@@ -115,6 +117,10 @@ import {
   sliderToNationsConfig,
   toOptionalNumber,
 } from "./utilities/GameConfigHelpers";
+import {
+  clashingModes,
+  modesWithoutTheirTeams,
+} from "./utilities/ModeRules";
 import { notableLobbySettings } from "./utilities/LobbySettingsSummary";
 import { getMapName } from "./Utils";
 import { buffsDescription } from "./ZilkaInfo";
@@ -293,6 +299,21 @@ export class HostLobbyModal extends BaseModal {
   private userSettings = new UserSettings();
 
   private leaveLobbyOnClose = true;
+
+  // Back leaves the lobby like the arrow of this window, after the same question
+  private readonly backLayer: BackLayer = {
+    close: async () => {
+      if (this.lobbyId && !(await this.confirmBeforeClose())) return false;
+      this.leaveLobbyOnClose = true;
+      this.close();
+    },
+    url: () =>
+      this.lobbyId === ""
+        ? "/"
+        : this.userSettings.lobbyIdVisibility()
+          ? ClientEnv.gamePath(this.lobbyId) + "?lobby"
+          : "/streamer-mode",
+  };
   @state() private clanOverflowBlocked = false;
   @state() private currentClientID: string = "";
   private pendingPlayAttempt = false;
@@ -732,6 +753,8 @@ export class HostLobbyModal extends BaseModal {
     if (!this.lobbyId) return nothing;
     return html`<button
       type="button"
+      role="switch"
+      aria-checked=${this.tspPublic ? "true" : "false"}
       style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 12px;border-radius:12px;border:1px solid ${
         this.tspPublic ? "rgba(87,230,255,.45)" : "rgba(255,255,255,.1)"
       };background:${
@@ -747,7 +770,14 @@ export class HostLobbyModal extends BaseModal {
     >
       <span
         style="font:800 11px Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase"
-        >${this.tspPublic ? "Public game" : "Private game"}</span
+        >Public game<small
+          style="display:block;margin-top:2px;font:500 11px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:#8f9bab"
+          >${
+            this.tspPublic
+              ? "On: listed on the home page, anyone can join"
+              : "Off: only people with your link can join"
+          }</small
+        ></span
       >
       <span
         class="ts-switch ${this.tspPublic ? "on" : ""}"
@@ -881,6 +911,7 @@ export class HostLobbyModal extends BaseModal {
             () => {
               this.improvedTeams = !this.improvedTeams;
               if (this.improvedTeams) {
+                Object.assign(this, clashingModes("improvedTeams"));
                 if (this.gameMode !== GameMode.Team) {
                   this.gameMode = GameMode.Team;
                 }
@@ -954,7 +985,7 @@ export class HostLobbyModal extends BaseModal {
             () => {
               this.strongNations = !this.strongNations;
               if (this.strongNations) {
-                this.bossMode = false;
+                Object.assign(this, clashingModes("strongNations"));
                 this.gameMode = GameMode.Team;
                 this.teamCount = HumansVsNations;
                 this.donateGold = true;
@@ -971,6 +1002,7 @@ export class HostLobbyModal extends BaseModal {
             () => {
               this.testLimit = !this.testLimit;
               if (this.testLimit) {
+                Object.assign(this, clashingModes("testLimit"));
                 this.compactMap = false;
                 void this.switchToTestLimitMap();
                 return;
@@ -986,7 +1018,7 @@ export class HostLobbyModal extends BaseModal {
             () => {
               this.bossMode = !this.bossMode;
               if (this.bossMode) {
-                this.strongNations = false;
+                Object.assign(this, clashingModes("bossMode"));
                 this.gameMode = GameMode.Team;
                 this.teamCount = 2;
                 this.donateGold = true;
@@ -1009,7 +1041,7 @@ export class HostLobbyModal extends BaseModal {
             this.airports,
             "✈️",
             "Airports and Planes",
-            "Ports become airports, built anywhere on your land (also on maps without water). Trade ships become cargo planes flying straight between airports, longer flights pay more. Boats become troop planes: pick any land tile, troops take off from your nearest land and land right there (free and no cooldown, like a boat, max 3 in the air). Warships become fighters that take off from an airport, patrol and shoot planes down. Only fighters can hit planes: SAMs and nukes cannot.",
+            "Ports become airports, built anywhere on your land (also on maps without water). Trade ships become cargo planes flying straight between airports, longer flights pay more. Boats become troop planes: pick any land tile, troops take off from your nearest land and land right there (free and no cooldown, like a boat, max 3 in the air). Warships become fighters that take off from an airport, patrol and shoot planes down. SAMs shoot down enemy troop planes on their way to land, and a nuke destroys every plane in its blast.",
             () => {
               this.airports = !this.airports;
               this.putGameConfig();
@@ -1205,7 +1237,7 @@ export class HostLobbyModal extends BaseModal {
           <span>${translateText("host_modal.players")}</span><b>${players}</b>
         </div>
         <div>
-          <span>Bots / Nations</span><b>${this.bots} / ${this.nations}</b>
+          <span>Bots / Nations</span><b>${this.bots} / ${this.seatNations()}</b>
         </div>
       </div>
       <div class="ts-side-opts">
@@ -1705,6 +1737,7 @@ export class HostLobbyModal extends BaseModal {
                     .picks=${this.zilkaSpawnSlots}
                     .commanders=${this.zilkaCommanders}
                     .withCommanders=${this.commanders}
+                    .withPoints=${!this.randomSpawn}
                     .clients=${this.clients}
                     .myClientID=${this.currentClientID}
                     .lobbyCreatorClientID=${this.lobbyCreatorClientID}
@@ -1725,7 +1758,8 @@ export class HostLobbyModal extends BaseModal {
               .lobbyCreatorClientID=${this.lobbyCreatorClientID}
               .currentClientID=${this.lobbyCreatorClientID}
               .teamCount=${this.teamCount}
-              .nationCount=${this.nations}
+              .nationCount=${this.seatNations()}
+              .bossMode=${this.bossMode}
               .onKickPlayer=${
                 this.publiclyListed
                   ? undefined
@@ -1738,11 +1772,8 @@ export class HostLobbyModal extends BaseModal {
               }
               .nameReveals=${this.nameReveals}
               .anonymizeNames=${this.anonymizeNames}
-              .onMovePlayer=${(clientID: string, team: number) => {
-                this.teamPins = [
-                  ...this.teamPins.filter((p) => p.clientID !== clientID),
-                  { clientID, team },
-                ];
+              .onMovePlayer=${(teams: { clientID: string; team: number }[]) => {
+                this.teamPins = teams;
                 this.putGameConfig();
               }}
             ></lobby-player-view>
@@ -1844,6 +1875,7 @@ export class HostLobbyModal extends BaseModal {
   }
 
   protected onOpen(args?: Record<string, unknown>): void {
+    if (!gamePortal.isOnGamePortal()) backStack.open(this.backLayer);
     this.lobbyPresets = this.userSettings.getLobbyPresets();
     // Re-armed here (not in onClose's reset) so that once
     // closeWithoutLeaving() disarms it, no close cascade — e.g. another
@@ -2008,6 +2040,7 @@ export class HostLobbyModal extends BaseModal {
   }
 
   protected onClose(): void {
+    backStack.remove(this.backLayer);
     console.log("Closing host lobby modal");
     this.closeCount++;
     this.browserPick = null;
@@ -2935,12 +2968,28 @@ export class HostLobbyModal extends BaseModal {
       this.donateGold = false;
       this.donateTroops = false;
     }
+    Object.assign(this, modesWithoutTheirTeams(this.modeTeams()));
     void this.putGameConfig();
   }
 
   private async handleTeamCountSelection(value: TeamCountConfig) {
     this.teamCount = value;
+    Object.assign(this, modesWithoutTheirTeams(this.modeTeams()));
     void this.putGameConfig();
+  }
+
+  private modeTeams() {
+    return { gameMode: this.gameMode, teamCount: this.teamCount };
+  }
+
+  // Nations that take a seat in the teams: what the game will really have,
+  // not the slider (Boss Mode has none, Strong Nations match the humans...).
+  private seatNations(): number {
+    return seatNationCount(
+      this.currentConfig() as unknown as GameConfig,
+      this.defaultNationCount,
+      this.seatedPlayerCount(),
+    );
   }
 
   private handleWhitelistToggle = (checked: boolean) => {
@@ -3205,6 +3254,7 @@ export class HostLobbyModal extends BaseModal {
     this.kingOfTheHill2ArmyShare =
       c.kingOfTheHill2ArmyShare ?? this.kingOfTheHill2ArmyShare;
     this.teamPins = [...(c.teamPins ?? [])];
+    this.pinnedTeamsKey = this.teamsKey();
     const cheats = c.hostCheats;
     this.hostCheatsEnabled = cheats !== undefined && cheats !== null;
     this.hostCheatInfiniteGold = cheats?.infiniteGold === true;
@@ -3246,6 +3296,12 @@ export class HostLobbyModal extends BaseModal {
 
   private async putGameConfig(_stockPick?: number) {
     if (this.restoring !== null) return;
+    // Teams picked by hand mean nothing once the teams themselves changed
+    const teams = this.teamsKey();
+    if (this.pinnedTeamsKey !== teams) {
+      this.pinnedTeamsKey = teams;
+      this.teamPins = [];
+    }
     if (this.lobbyId) {
       rememberHostedLobby({
         id: this.lobbyId,
@@ -3263,6 +3319,11 @@ export class HostLobbyModal extends BaseModal {
         composed: true,
       }),
     );
+  }
+
+  private pinnedTeamsKey = "";
+  private teamsKey(): string {
+    return `${this.gameMode}/${this.teamCount}/${this.bossMode}`;
   }
 
   private toggleNameReveal(clientID: string) {

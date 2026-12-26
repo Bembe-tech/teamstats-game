@@ -646,6 +646,10 @@ host-lobby-modal.page-content:not(.hidden) {
     padding: 18px;
   }
 }
+/* A short window scrolls the panel instead of squeezing the map preview away. */
+.ts-side > * {
+  flex-shrink: 0;
+}
 .ts-side-map {
   position: relative;
   border-radius: 14px;

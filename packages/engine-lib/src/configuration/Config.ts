@@ -31,6 +31,9 @@ import { RADAR } from "../game/Radar";
 import { WORKFORCE } from "../game/WorkforceRules";
 import { assertNever } from "../Util";
 
+/** Gold every player but the tribes gets each tick. */
+export const PASSIVE_GOLD_PER_TICK = 100;
+
 export interface NukeMagnitude {
   inner: number;
   outer: number;
@@ -773,21 +776,18 @@ export class Config {
 
   goldAdditionRate(player: PlayerLike): Gold {
     const multiplier = this.goldMultiplierFor(player);
-    if (this.troopsAndWorkers()) {
-      // TeamStats.Pro Troops and Workers (old OpenFront): workers make the
-      // gold, no flat income
-      const fromWorkers =
-        WORKFORCE.goldFactor * pow(player.workers(), WORKFORCE.goldExponent);
-      return BigInt(Math.floor(fromWorkers * multiplier));
-    }
-    let baseRate: bigint;
-    if (player.type() === PlayerType.Bot) {
-      baseRate = 50n;
-    } else {
-      baseRate = 100n;
-    }
     // TeamStats.Pro Commanders & Buffs: Oil Refinery triples the passive income
     const refinery = this.zv(player)?.refinery ? ZILKA.refineryGoldMult : 1;
-    return BigInt(Math.floor(Number(baseRate) * multiplier * refinery));
+    if (this.troopsAndWorkers()) {
+      // TeamStats.Pro Troops and Workers (old OpenFront): workers make the
+      // gold, no flat income; an Oil Refinery adds what it does elsewhere
+      const fromWorkers =
+        WORKFORCE.goldFactor * pow(player.workers(), WORKFORCE.goldExponent);
+      const extra = PASSIVE_GOLD_PER_TICK * (refinery - 1);
+      return BigInt(Math.floor((fromWorkers + extra) * multiplier));
+    }
+    const baseRate =
+      player.type() === PlayerType.Bot ? 50 : PASSIVE_GOLD_PER_TICK;
+    return BigInt(Math.floor(baseRate * multiplier * refinery));
   }
 }

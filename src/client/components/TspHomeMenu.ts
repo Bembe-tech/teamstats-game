@@ -7,6 +7,7 @@
 // the CSS below only moves them while the home page shows (no inline page open, no game).
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { backStack, type BackLayer } from "../BackStack";
 import { HIDDEN_MODES } from "../HiddenModes";
 import "../TspClans";
 import "../TspLastGames";
@@ -155,8 +156,21 @@ export class TspHomeMenu extends LitElement {
     return this;
   }
 
+  private readonly backLayer: BackLayer = {
+    close: () => this.show("create"),
+    visible: () => this.offsetParent !== null,
+    escape: true,
+  };
+
   private show(panel: Panel) {
     this.panel = panel;
+    if (panel === "create") backStack.remove(this.backLayer);
+    else backStack.open(this.backLayer);
+  }
+
+  disconnectedCallback() {
+    backStack.remove(this.backLayer);
+    super.disconnectedCallback();
   }
 
   private panelItem(panel: Panel, label: string, cls = "") {

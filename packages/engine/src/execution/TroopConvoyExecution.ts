@@ -14,6 +14,7 @@ import { tspSnapshotUnsupported } from "./TspSnapshot";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { TrainType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { IMPROVED_TEAMS } from "../game/ImprovedTeams";
+import { markConvoyShip } from "../game/TransportShipUtils";
 import { TroopRoute } from "../game/TroopRoute";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathStatus } from "../pathfinding/types";
@@ -54,6 +55,7 @@ export class TroopConvoyExecution implements Execution {
         { troops: 0, targetTile: route.to.tile() },
       );
       this.boat.setTroops(this.troops);
+      markConvoyShip(this.boat);
       return;
     }
     const start = route.path[0];

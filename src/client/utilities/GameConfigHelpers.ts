@@ -72,8 +72,13 @@ export function parseBoundedIntegerFromInput(
   input.value = input.value.replace(stripPattern, "");
   const value = parseInt(input.value, radix);
 
-  if (isNaN(value) || value < min || value > max) {
+  if (isNaN(value) || value < min) {
     return undefined;
+  }
+  // Show what is really set, not the number that was refused
+  if (value > max) {
+    input.value = String(max);
+    return max;
   }
 
   return value;
@@ -85,11 +90,30 @@ export function parseBoundedFloatFromInput(
 ): number | undefined {
   const value = parseFloat(input.value);
 
-  if (isNaN(value) || value < min || value > max) {
+  if (isNaN(value) || value < min) {
     return undefined;
+  }
+  if (value > max) {
+    input.value = String(max);
+    return max;
   }
 
   return value;
+}
+
+/**
+ * Before a number field's own change handler: a value under the minimum (or
+ * nothing at all) was never set, so the field goes to the minimum.
+ */
+export function settleNumberInput(
+  input: HTMLInputElement,
+  onInput?: (e: Event) => void,
+): void {
+  if (input.type !== "number" || input.min === "") return;
+  const value = parseFloat(input.value);
+  if (!isNaN(value) && value >= parseFloat(input.min)) return;
+  input.value = input.min;
+  if (onInput) input.dispatchEvent(new Event("input"));
 }
 
 export function getBotsForCompactMap(

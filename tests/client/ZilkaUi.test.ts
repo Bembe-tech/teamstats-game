@@ -255,6 +255,10 @@ describe("buff bar", () => {
     } as never;
     document.body.appendChild(panel);
     await panel.updateComplete;
+    // the commander was chosen in the lobby: only the button is there
+    expect(panel.querySelector("[data-picker]")).toBeNull();
+    panel.querySelector<HTMLElement>("[data-show-picker]")!.click();
+    await panel.updateComplete;
     expect(panel.querySelector("[data-picker]")).not.toBeNull();
     panel.querySelectorAll<HTMLButtonElement>("button")[1].click();
     await panel.updateComplete;

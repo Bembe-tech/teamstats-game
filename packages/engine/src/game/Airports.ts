@@ -29,6 +29,7 @@
 import { Game, Player } from "./Game";
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { boatsInUse } from "./TransportShipUtils";
 
 /** Tiles per tick. A boat and a trade ship do 1. */
 export const CARGO_PLANE_SPEED = 2;
@@ -135,7 +136,7 @@ export function airDropSpawn(
   if (!mg.isValidRef(tile) || !mg.isLand(tile) || mg.isImpassable(tile)) {
     return false;
   }
-  if (player.unitCount(UnitType.TransportShip) >= mg.config().boatMaxNumber()) {
+  if (boatsInUse(player) >= mg.config().boatMaxNumber()) {
     return false;
   }
   const other = mg.owner(tile);

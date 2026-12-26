@@ -1,5 +1,6 @@
 import { LitElement, PropertyValues, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { settleNumberInput } from "../utilities/GameConfigHelpers";
 import { translateText } from "../Utils";
 import { CARD_LABEL_CLASS, INPUT_CLASS, cardClass } from "./InputCardStyles";
 
@@ -91,6 +92,11 @@ export class ToggleInputCard extends LitElement {
     this.emitToggle();
   };
 
+  private handleChange = (e: Event) => {
+    settleNumberInput(e.target as HTMLInputElement, this.onInput);
+    this.onChange?.(e);
+  };
+
   render() {
     return html`
       <div class="${cardClass(this.checked)}">
@@ -161,7 +167,7 @@ export class ToggleInputCard extends LitElement {
             aria-label=${this.inputAriaLabel ?? nothing}
             placeholder=${this.inputPlaceholder ?? nothing}
             @input=${this.onInput}
-            @change=${this.onChange}
+            @change=${this.handleChange}
             @keydown=${this.onKeyDown}
           />
           ${

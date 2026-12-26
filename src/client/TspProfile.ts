@@ -5,8 +5,9 @@
 // /api/tsp/settings, signed on to the site) and brought into any browser where you log in. Not logged in,
 // the settings stay in this browser only (localStorage, as before). On the first login with no settings on
 // the account yet, the panel asks whether to move this browser's settings to the account.
-import { html, LitElement, nothing, render } from "lit";
+import { html, LitElement, nothing, PropertyValues, render } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { backStack, type BackLayer } from "./BackStack";
 import "./components/TspEffectsPicker";
 import { verifiedBadge } from "./components/ui/VerifiedBadge";
 import { mergeSettings, type SettingsMap } from "./TspSettingsMerge";
@@ -307,6 +308,8 @@ export class TspProfileButton extends LitElement {
   disconnectedCallback() {
     this.portal?.remove();
     this.portal = null;
+    backStack.remove(this.profileLayer);
+    backStack.remove(this.skinLayer);
     listeners.delete(this.onSync);
     window.removeEventListener("tsp-open-skins", this.onOpenSkins);
     window.removeEventListener("tsp-open-profile", this.onOpenProfile);
@@ -574,10 +577,7 @@ export class TspProfileButton extends LitElement {
           >
         </span>
       </button>`;
-    const close = () => {
-      this.skinModal = false;
-      this.reloadAfterPick = false;
-    };
+    const close = () => this.closeSkins();
     return html`<div
       style=${S.overlay + ";z-index:10001"}
       @click=${(e: Event) => e.target === e.currentTarget && close()}
@@ -713,11 +713,63 @@ export class TspProfileButton extends LitElement {
             </div>
           </div>
         </div>
+        ${p === null ? nothing : this.phoneSkinBar(p, worn(p))}
       </div>
     </div>`;
   }
 
-  updated() {
+  // On a phone the preview is far below the list: the picked skin and its
+  // button stay at the bottom of the window.
+  private phoneSkinBar(p: TspGallerySkin, worn: boolean) {
+    return html`<div
+      class="sm:hidden"
+      data-skin-bar
+      style="position:sticky;bottom:0;z-index:1;padding:10px 16px max(10px,env(safe-area-inset-bottom));border-top:1px solid #1f2938;background:#0d1320"
+    >
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:64px;flex:none">${this.patternCanvas(p, 96, 60)}</div>
+        <b
+          style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          >${p.name}</b
+        >
+        ${worn
+          ? html`<span style="flex:none;font-weight:700">✓ Worn</span>`
+          : html`<button
+              style=${S.main + ";flex:none"}
+              @click=${() => this.pickPattern(p.pattern)}
+            >
+              Use this skin
+            </button>`}
+      </div>
+    </div>`;
+  }
+
+  private readonly profileLayer: BackLayer = {
+    close: () => this.closeProfile(),
+    escape: true,
+  };
+  private readonly skinLayer: BackLayer = {
+    close: () => this.closeSkins(),
+    escape: true,
+  };
+  private closeProfile() {
+    this.open = false;
+    this.note = "";
+  }
+  private closeSkins() {
+    this.skinModal = false;
+    this.reloadAfterPick = false;
+  }
+
+  updated(changed: PropertyValues) {
+    if (changed.has("open")) {
+      if (this.open) backStack.open(this.profileLayer);
+      else backStack.remove(this.profileLayer);
+    }
+    if (changed.has("skinModal")) {
+      if (this.skinModal) backStack.open(this.skinLayer);
+      else backStack.remove(this.skinLayer);
+    }
     this.portal ??= document.body.appendChild(document.createElement("div"));
     render(
       html`${this.open ? this.panel() : nothing}
@@ -728,14 +780,16 @@ export class TspProfileButton extends LitElement {
     for (const c of this.portal.querySelectorAll<HTMLCanvasElement>(
       "canvas[data-code]",
     )) {
-      if (c.dataset.drawn === c.dataset.code) continue;
+      // the versions of a pattern differ in colours only
+      const key = `${c.dataset.code}|${c.dataset.p}|${c.dataset.s}`;
+      if (c.dataset.drawn === key) continue;
       drawPattern(
         c,
         c.dataset.code ?? "",
         c.dataset.p ?? "#fff",
         c.dataset.s ?? "#000",
       );
-      c.dataset.drawn = c.dataset.code ?? "";
+      c.dataset.drawn = key;
     }
     // first login with browser settings: open the panel once to ask
     if (
@@ -801,10 +855,7 @@ export class TspProfileButton extends LitElement {
 
   private panel() {
     const me = this.me;
-    const close = () => {
-      this.open = false;
-      this.note = "";
-    };
+    const close = () => this.closeProfile();
     return html`<div
       style=${S.overlay}
       @click=${(e: Event) => e.target === e.currentTarget && close()}

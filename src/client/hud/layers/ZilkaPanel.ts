@@ -22,7 +22,8 @@ export class ZilkaPanel extends LitElement implements Controller {
   public game: GameView;
   public eventBus: EventBus;
 
-  private pickerHidden = false;
+  /** null: not decided yet, see renderPicker. */
+  private pickerHidden: boolean | null = null;
   /** The "show" button glows for a moment after the window closed into it. */
   private flashShow = false;
 
@@ -86,6 +87,15 @@ export class ZilkaPanel extends LitElement implements Controller {
   private renderPicker(me: PlayerView | null) {
     const current = me?.zilka()?.commander ?? Commander.None;
     const info = commanderInfo(current);
+    // It starts folded when there is nothing left to pick (chosen in the
+    // lobby) and on small screens, where it would cover the whole map
+    if (this.pickerHidden === null && me?.zilka()) {
+      this.pickerHidden =
+        current !== Commander.None ||
+        window.innerWidth < 1024 ||
+        window.innerHeight < 700;
+      this.flashShow = this.pickerHidden;
+    }
     // Zilka 12-16: the window can be folded away to see the map
     if (this.pickerHidden) {
       return html`<button
@@ -110,7 +120,7 @@ export class ZilkaPanel extends LitElement implements Controller {
     }
     return html`<div
       data-picker
-      class="zilka-picker-in fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[80vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
+      class="zilka-picker-in fixed left-1/2 bottom-24 -translate-x-1/2 z-[950] w-[min(1160px,96vw)] rounded-xl border border-amber-400/60 max-h-[60vh] overflow-y-auto bg-slate-900/90 p-3 text-white shadow-2xl backdrop-blur"
     >
       <div class="mb-2 flex items-baseline justify-between gap-2">
         <div class="text-lg font-bold text-amber-300">Pick your commander</div>

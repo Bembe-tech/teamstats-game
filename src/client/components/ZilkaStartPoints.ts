@@ -61,6 +61,8 @@ export class ZilkaStartPoints extends LitElement {
   @property({ attribute: false }) lobbyCreatorClientID = "";
   /** The Commanders mode is on (with Buffs alone there is nothing to pick). */
   @property({ attribute: false }) withCommanders = true;
+  /** False with Random Spawn: nobody has a start point to pick. */
+  @property({ attribute: false }) withPoints = true;
   /** Team games: show the team column (the server's preview teams). */
   @property({ attribute: false }) teams = false;
   /** Team games with a number of teams: each team gets its own points. */
@@ -80,7 +82,9 @@ export class ZilkaStartPoints extends LitElement {
 
   protected willUpdate(): void {
     const key = `${this.gameMap}:${this.mapSize}:${this.numTeams}`;
-    if (this.gameMap === null || key === this.loadedFor) return;
+    if (!this.withPoints || this.gameMap === null || key === this.loadedFor) {
+      return;
+    }
     this.loadedFor = key;
     this.slots = [];
     loadCachedTerrainMap(this.gameMap as GameMapType, this.mapSize)
@@ -394,14 +398,22 @@ export class ZilkaStartPoints extends LitElement {
   }
 
   render() {
-    if (this.gameMap === null) return nothing;
+    if (this.gameMap === null || (!this.withPoints && !this.withCommanders)) {
+      return nothing;
+    }
     const rows = this.players();
     return html`<div
       class="rounded-xl border border-amber-400/30 bg-slate-900/60 p-3 text-white"
     >
       <div class="mb-1 flex items-baseline justify-between gap-2">
         <div class="text-sm font-bold uppercase tracking-wider text-amber-300">
-          ${this.withCommanders ? "Commanders & start points" : "Start points"}
+          ${
+            !this.withPoints
+              ? "Commanders"
+              : this.withCommanders
+                ? "Commanders & start points"
+                : "Start points"
+          }
         </div>
         <div class="text-[11px] text-white/50">
           Created by Zilka
@@ -409,14 +421,18 @@ export class ZilkaStartPoints extends LitElement {
       </div>
       <div class="mb-2 text-xs text-white/70">
         ${
-          this.withCommanders
-            ? html`Set your row: your <b>commander</b> and your
-                <b>start point</b>`
-            : html`Set your <b>start point</b>`
+          !this.withPoints
+            ? html`Pick your <b>commander</b>. Spawns are random in this game.`
+            : html`${
+                  this.withCommanders
+                    ? html`Set your row: your <b>commander</b> and your
+                        <b>start point</b>`
+                    : html`Set your <b>start point</b>`
+                }
+                (or click a number on the map). In team games each team has its
+                own numbers on its side of the map. <b>?</b> = random.
+                <b>Map</b> = you pick your spot in the spawn phase as usual.`
         }
-        (or click a number on the map). In team games each team has its own numbers
-        on its side of the map. <b>?</b> = random. <b>Map</b> = you pick your
-        spot in the spawn phase as usual.
         ${
           this.withCommanders
             ? "You can still change the commander in the spawn phase."
@@ -437,7 +453,7 @@ export class ZilkaStartPoints extends LitElement {
                     ? html`<th class="px-2">Commander</th>`
                     : nothing
                 }
-                <th class="px-2">Start</th>
+                ${this.withPoints ? html`<th class="px-2">Start</th>` : nothing}
                 ${this.teams ? html`<th class="px-2">Team</th>` : nothing}
               </tr>
             </thead>
@@ -472,9 +488,15 @@ export class ZilkaStartPoints extends LitElement {
                         </td>`
                       : nothing
                   }
-                  <td class="${this.teams ? "" : "rounded-r-md"} px-2 py-1">
-                    ${this.renderSlot(this.slotOf(c.clientID), mine)}
-                  </td>
+                  ${
+                    this.withPoints
+                      ? html`<td
+                          class="${this.teams ? "" : "rounded-r-md"} px-2 py-1"
+                        >
+                          ${this.renderSlot(this.slotOf(c.clientID), mine)}
+                        </td>`
+                      : nothing
+                  }
                   ${
                     this.teams
                       ? html`<td class="rounded-r-md px-2 py-1">
@@ -494,7 +516,7 @@ export class ZilkaStartPoints extends LitElement {
             </tbody>
           </table>
         </div>
-        ${this.renderMap()}
+        ${this.withPoints ? this.renderMap() : nothing}
       </div>
       ${
         this.error

@@ -106,10 +106,6 @@ export function ultimateUnlocked(p: Player, c: Commander): boolean {
   }
 }
 
-/**
- * Uses the player's ultimate. Returns false when it is not allowed (locked,
- * on cooldown, passive, bad target).
- */
 /** Share of its max troops under which a nation Warlord calls its reinforcements. */
 export const NATION_WARLORD_LOW_TROOPS = 0.5;
 
@@ -145,6 +141,10 @@ export function nationSabotageTarget(mg: Game, p: Player): Player | null {
   return best;
 }
 
+/**
+ * Uses the player's ultimate. Returns false when it is not allowed (locked,
+ * on cooldown, passive, bad target, no room for the Warlord's troops).
+ */
 export function useUltimate(
   mg: Game,
   p: Player,
@@ -161,6 +161,22 @@ export function useUltimate(
   const ready = now + ZILKA.ultimateCooldownSec * TICKS_PER_SEC;
   switch (z.commander) {
     case Commander.Warlord:
+      // Troops over the maximum are gone a tick later (Improved Teams lets
+      // them go slowly), so a full army would waste the ultimate
+      if (
+        !mg.config().improvedTeams() &&
+        mg.config().maxTroops(p) - p.troops() <
+          COMMANDERS.warlord.ultTroops / 2
+      ) {
+        if (p.type() === PlayerType.Human) {
+          mg.displayMessage(
+            "events_display.zilka_army_full",
+            MessageType.ATTACK_FAILED,
+            p.id(),
+          );
+        }
+        return false;
+      }
       p.addTroops(COMMANDERS.warlord.ultTroops);
       patchZilka(p, { ultReadyTick: ready });
       return true;

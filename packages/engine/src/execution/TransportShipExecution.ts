@@ -16,7 +16,7 @@ import {
 } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
-import { targetTransportTile } from "../game/TransportShipUtils";
+import { boatsInUse, targetTransportTile } from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathStatus } from "../pathfinding/types";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
@@ -80,7 +80,7 @@ export class TransportShipExecution implements Execution {
     this.pathFinder = new WaterPathFinder(mg, stagger);
 
     if (
-      this.attacker.unitCount(UnitType.TransportShip) >=
+      boatsInUse(this.attacker) >=
       mg.config().boatMaxNumber()
     ) {
       mg.displayMessage(

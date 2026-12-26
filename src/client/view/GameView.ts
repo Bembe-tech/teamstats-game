@@ -212,6 +212,7 @@ export class GameView implements GameLike {
       },
       changedTiles: null,
       railroadDirty: false,
+      changedRailTiles: this.railroadCache.changedRailTiles,
       revealedRailTiles: this.railroadCache.revealedRailTiles,
       trailDirtyRowMin: 0,
       trailDirtyRowMax: -1,

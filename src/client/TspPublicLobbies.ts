@@ -2,8 +2,10 @@
 // the lobby (HostLobbyModal.ts); teamstats/front.cjs keeps the list (/api/tsp/public-lobbies) and
 // drops a lobby once it starts or closes. Anyone can join, guests too. Polled every 8 seconds while
 // the home page is visible.
+import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { html, LitElement, nothing } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
+import { loadTspMaps } from "./TspMapsClient";
 
 interface PublicLobby {
   gameID: string;
@@ -19,9 +21,12 @@ interface PublicLobby {
 }
 
 const nice = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2");
+const mapLabel = (map: string) => (isTspMap(map) ? tspMapName(map) : nice(map));
 
 @customElement("tsp-public-lobbies")
 export class TspPublicLobbies extends LitElement {
+  /** Only the rows, for a window with its own heading (Join Lobby). */
+  @property({ type: Boolean }) bare = false;
   @state() private lobbies: PublicLobby[] = [];
   @state() private loaded = false;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -45,6 +50,7 @@ export class TspPublicLobbies extends LitElement {
     try {
       const r = await fetch("/api/tsp/public-lobbies");
       if (!r.ok) return;
+      await loadTspMaps(); // the names of the gallery maps
       const d = (await r.json()) as { lobbies?: PublicLobby[] };
       this.lobbies = d.lobbies ?? [];
     } catch {
@@ -57,10 +63,15 @@ export class TspPublicLobbies extends LitElement {
   render() {
     if (!this.loaded) return nothing;
     return html`<section
-      style="margin-top:14px;border:1px solid rgba(110,168,255,.22);border-radius:16px;background:rgba(10,14,22,.72);padding:14px 16px"
+      style=${
+        this.bare
+          ? ""
+          : "margin-top:14px;border:1px solid rgba(110,168,255,.22);border-radius:16px;background:rgba(10,14,22,.72);padding:14px 16px"
+      }
     >
       <div
-        style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px"
+        ?hidden=${this.bare}
+        style="${this.bare ? "display:none" : "display:flex"};align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px"
       >
         <span
           style="font:800 12px Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8f9bab"
@@ -95,7 +106,7 @@ export class TspPublicLobbies extends LitElement {
                   <div
                     style="font-weight:800;font-size:14px;color:#edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
                   >
-                    ${nice(l.map) || "Lobby"}
+                    ${mapLabel(l.map) || "Lobby"}
                     <span style="color:#8f9bab;font-weight:600"
                       >·
                       ${nice(l.mode)}${l.teams ? ` (${l.teams})` : ""}${l.fog

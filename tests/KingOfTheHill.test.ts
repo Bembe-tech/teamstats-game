@@ -29,6 +29,20 @@ describe("King of the Hill", () => {
     expect(crownHolder(game)).toBe(big);
   });
 
+  test("an Improved Teams pirate never holds it", () => {
+    const pirate = game.addPlayer(
+      new PlayerInfo("pirate", PlayerType.Nation, null, "pirate_id"),
+    );
+    for (let y = 1; y < 5; y++) {
+      for (let x = 0; x < 6; x++) {
+        if (game.isLand(game.ref(x, y))) pirate.conquer(game.ref(x, y));
+      }
+    }
+    expect(crownHolder(game)).toBe(pirate);
+    game.config().improvedTeams = () => true;
+    expect(crownHolder(game)).toBe(big);
+  });
+
   test("the crown holder collects a second per second", () => {
     const exec = new KingOfTheHillExecution();
     exec.init(game, 0);
