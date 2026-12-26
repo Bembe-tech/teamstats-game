@@ -36,6 +36,14 @@ export function workforceTick(mg: Game, p: Player): bigint {
   if (popInc > 0) {
     p.addTroops(popInc * ratio);
     p.addWorkers(popInc * (1 - ratio));
+  } else if (popInc < 0) {
+    // Over the cap (land lost, troops received): the excess goes from both,
+    // by their share, as troops above the cap do in the normal game
+    const pop = p.troops() + p.workers();
+    const excess = Math.min(pop, Math.ceil(-popInc));
+    const fromWorkers = Math.floor((excess * p.workers()) / pop);
+    p.removeWorkers(fromWorkers);
+    p.removeTroops(excess - fromWorkers);
   }
 
   // Move troops <-> workers towards the target ratio

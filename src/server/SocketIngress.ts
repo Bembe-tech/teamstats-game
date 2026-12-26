@@ -44,7 +44,8 @@ export interface SocketIngressView {
   // A message that passed decoding, validation, rate limiting and the
   // spectator block.
   onMessage: (client: Client, msg: ClientMessage) => void;
-  onClose: (client: Client) => void;
+  // `code`: the WebSocket close code, undefined when it was not seen.
+  onClose: (client: Client, code?: number) => void;
   kick: (clientID: ClientID, reasonKey: string) => void;
 }
 
@@ -78,12 +79,12 @@ export class SocketIngress {
         );
       }
     });
-    client.ws.on("close", () => {
+    client.ws.on("close", (code?: number) => {
       this.log.info("client disconnected", {
         clientID: client.clientID,
         persistentID: client.persistentID,
       });
-      this.view.onClose(client);
+      this.view.onClose(client, code);
     });
     client.ws.on("error", (error: Error) => {
       if ((error as any).code === "WS_ERR_UNEXPECTED_RSV_1") {

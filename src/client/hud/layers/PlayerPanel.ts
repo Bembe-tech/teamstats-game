@@ -207,6 +207,8 @@ export class PlayerPanel extends LitElement implements Controller {
     const cell = this.transformHandler.screenToWorldCoordinates(x, y);
     if (!this.g.isValidCoord(cell.x, cell.y)) return;
     const tile = this.g.ref(cell.x, cell.y);
+    // TeamStats.Pro: nothing to learn about tiles hidden by Fog of War
+    if (FogOfWar.current?.hidesTile(tile)) return;
     const owner = this.g.owner(tile);
     if (!owner.isPlayer()) return;
 

@@ -98,6 +98,8 @@ export class JoinLobbyModal extends BaseModal {
   @state() private playerCount: number = 0;
   @state() private gameConfig: GameConfig | null = null;
   @state() private currentLobbyId: string = "";
+  // TeamStats.Pro: why the last join failed, shown above the code field
+  @state() private joinError: string = "";
   @state() private currentClientID: string = "";
   @state() private myFriends: ClientID[] = [];
   @state() private clanOverflowBlocked: boolean = false;
@@ -581,6 +583,16 @@ export class JoinLobbyModal extends BaseModal {
   private renderJoinForm() {
     return html`
       <div class="custom-scrollbar p-6 space-y-4 mr-1">
+        ${
+          this.joinError
+            ? html`<div
+                role="alert"
+                class="px-4 py-3 rounded-xl border border-red-400/50 bg-red-500/15 text-white text-sm font-semibold"
+              >
+                ${this.joinError}
+              </div>`
+            : nothing
+        }
         <form @submit=${this.joinLobbyFromInput}>
           <div class="flex flex-col gap-3">
             <div class="flex gap-2">
@@ -887,6 +899,7 @@ export class JoinLobbyModal extends BaseModal {
     lobbyInfo?: GameInfo | PublicGameInfo,
   ) {
     this.currentLobbyId = lobbyId;
+    this.joinError = "";
     // clientID will be assigned by server via lobby_info message
     this.currentClientID = "";
     this.myFriends = [];
@@ -1521,6 +1534,9 @@ export class JoinLobbyModal extends BaseModal {
   }
 
   private showMessage(message: string, color: "green" | "red" = "green") {
+    // The toast comes with the game's HUD, which a page opened from an invite
+    // link has not loaded: an error also stays in the window.
+    this.joinError = color === "red" ? message : "";
     window.dispatchEvent(
       new CustomEvent("show-message", {
         detail: { message, duration: 3000, color },

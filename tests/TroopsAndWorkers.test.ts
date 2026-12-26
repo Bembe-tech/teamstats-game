@@ -70,6 +70,22 @@ describe("Troops and Workers", () => {
     expect(game.config().troopCap(a)).toBeCloseTo(cap * 0.7, 0);
   });
 
+  test("population above the cap goes back to it, troops and workers alike", async () => {
+    const { game, a } = await makeGame(true);
+    executeTicks(game, 600);
+    const cap = game.config().maxTroops(a);
+    a.addTroops(cap * 0.7);
+    a.addWorkers(cap * 0.3);
+    const troops = a.troops();
+    const workers = a.workers();
+    expect(troops + workers).toBeGreaterThan(cap * 1.05);
+    executeTicks(game, 300);
+    const now = game.config().maxTroops(a);
+    expect(a.troops() + a.workers()).toBeLessThanOrEqual(now * 1.01);
+    expect(a.troops()).toBeLessThan(troops);
+    expect(a.workers()).toBeLessThan(workers);
+  });
+
   test("troop ratio is ignored when the mode is off", async () => {
     const { game, a } = await makeGame(false);
     game.addExecution(new TroopRatioExecution(a, 10));

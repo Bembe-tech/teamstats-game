@@ -454,8 +454,6 @@ export default defineConfig(({ mode }) => {
         "tests/client/LobbyPresets.test.ts",
         "tests/client/LobbyScenarioModals.test.ts",
         "tests/client/GameModeSelectorLock.test.ts",
-        "tests/client/HostLobbyModalPlayerLimit.test.ts",
-        "tests/client/HostLobbyModalWinThreshold.test.ts",
         // Steam promos, OpenFront news/tournament items and the Steam DLC link
         // were removed (OpenFront asked, 2026-12-18).
         "tests/client/components/SteamAwardsBanner.test.ts",

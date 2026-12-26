@@ -178,6 +178,18 @@ describe("settling a disputed winner vote by replay", () => {
     expect(record.info.statsAgreed).toBe(true);
   });
 
+  it("keeps the vote open when the game has no winner yet", async () => {
+    const { clients } = play([A, B, C]);
+    // Two false votes in a running game: a majority, but the replay disagrees
+    await vote(clients[0], ["player", A]);
+    await vote(clients[1], ["player", B]);
+    await vote(clients[2], ["player", A]);
+    resolveReplay({ winner: undefined, allPlayersStats: {}, tick: null });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(archive).not.toHaveBeenCalled();
+  });
+
   it("falls back to the vote's winner when the replay fails", async () => {
     const { clients } = play([A, B, C]);
     await vote(clients[2], ["player", C]);

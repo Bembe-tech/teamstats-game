@@ -807,6 +807,12 @@ export const boatMenuElement: MenuElement = {
   },
 };
 
+function tileOwnerID(params: MenuElementParams): string | null {
+  if (params.selected !== null) return params.selected.id();
+  const owner = params.game.owner(params.tile);
+  return owner.isPlayer() ? (owner as PlayerView).id() : null;
+}
+
 export const centerButtonElement: CenterButtonElement = {
   disabled: (params: MenuElementParams): boolean => {
     const tileOwner = params.game.owner(params.tile);
@@ -847,7 +853,8 @@ export const centerButtonElement: CenterButtonElement = {
       } else {
         params.playerActionHandler.handleAttack(
           params.myPlayer,
-          params.selected?.id() ?? null,
+          // selected is empty on land hidden by Fog of War, owned or not
+          tileOwnerID(params),
         );
       }
     }

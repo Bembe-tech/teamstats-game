@@ -162,6 +162,9 @@ const KICK_REASON_DUPLICATE_SESSION = "kick_reason.duplicate_session";
 const KICK_REASON_LOBBY_CREATOR = "kick_reason.lobby_creator";
 const KICK_REASON_ADMIN = "kick_reason.admin";
 const KICK_REASON_HOST_LEFT = "kick_reason.host_left";
+// TeamStats.Pro: how long an unstarted lobby waits for a host whose connection
+// dropped (page reload, phone switching networks) before it closes.
+export const HOST_RETURN_MS = 45_000;
 const KICK_REASON_MATCH_CANCELLED = "kick_reason.match_cancelled";
 
 export interface GameServerOptions {
@@ -250,6 +253,8 @@ export class GameServer {
   // and kick flags (see Roster.ts). The join policy stays here.
   private readonly clients = new Roster();
   private readonly seatOrderGrace = new SeatOrderGrace();
+  // Since when an unstarted lobby waits for its host (HOST_RETURN_MS).
+  private hostGoneSince: number | null = null;
   // The lobby -> prestart -> started progression. `ended` is orthogonal to
   // it: a lobby can end without ever starting (host left, match cancelled),
   // and a started game is still a started game once it has ended — end()
@@ -289,7 +294,7 @@ export class GameServer {
 
   // The end-of-game winner vote and the running live-stats vote: both
   // IP-weighted majorities among the players (see Consensus.ts).
-  private readonly winnerVote = new WinnerVote();
+  private winnerVote = new WinnerVote();
   private readonly liveStatsVote = new LiveStatsVote();
 
   // Player reports filed this game, keyed "<reportedBy>:<reported>" so each
@@ -397,7 +402,7 @@ export class GameServer {
         zbinCtx: () => this.zbinCtx,
         serverTick: () => this.turns.length,
         onMessage: (client, msg) => this.handleClientMessage(client, msg),
-        onClose: (client) => this.handleClientDisconnect(client),
+        onClose: (client, code) => this.handleClientDisconnect(client, code),
         kick: (clientID, reasonKey) => this.kickClient(clientID, reasonKey),
       },
       undefined,
@@ -926,10 +931,13 @@ export class GameServer {
 
     // Spectators take no slot: they never spawn, so a full lobby is still
     // watchable and a caster can never displace a player.
+    // The host coming back to their own lobby is always let in, also when
+    // somebody took the seat meanwhile: without them it can never start.
     if (
       !client.spectator &&
       this.gameConfig.maxPlayers &&
-      this.playerCount() >= this.gameConfig.maxPlayers
+      this.playerCount() >= this.gameConfig.maxPlayers &&
+      !(this.isWaitingForHost() && this.isCreator(client.persistentID))
     ) {
       this.log.debug(`cannot add client, game full`, {
         clientID: client.clientID,
@@ -1016,6 +1024,7 @@ export class GameServer {
       now,
     });
     this.clients.add(client);
+    if (this.isCreator(client.persistentID)) this.hostGoneSince = null;
     client.lastPing = now;
     const overflowChanged = !this.hasStarted()
       ? this.reconcileClanOverflow({
@@ -1082,6 +1091,7 @@ export class GameServer {
     this.log.info("client rejoining", { clientID, lastTurn });
     // Also closes the old WebSocket, to prevent resource leaks.
     this.clients.reconnect(client, ws);
+    if (this.isCreator(persistentID)) this.hostGoneSince = null;
     let clanTagChanged = false;
     if (identityUpdate && !this.hasStarted()) {
       // A pre-start identity change to a different name means the player
@@ -1220,7 +1230,28 @@ export class GameServer {
     }
   }
 
-  private handleClientDisconnect(client: Client) {
+  private closeHostlessLobby(): void {
+    this.log.info("Host left, closing lobby", { gameID: this.id });
+    this.ended = true;
+    for (const c of [...this.clients.active()]) {
+      this.kickClient(c.clientID, KICK_REASON_HOST_LEFT);
+    }
+  }
+
+  // Whether the lobby is only kept open for its host to come back.
+  public isWaitingForHost(): boolean {
+    return this.hostGoneSince !== null && !this.ended && !this.hasStarted();
+  }
+
+  // The host did not come back in time (GameManager tick), or opens another
+  // lobby instead (`now` omitted): close the one that waits for them.
+  public closeIfHostGone(now?: number): void {
+    if (!this.isWaitingForHost() || this.isListed()) return;
+    if (now !== undefined && now - this.hostGoneSince! < HOST_RETURN_MS) return;
+    this.closeHostlessLobby();
+  }
+
+  private handleClientDisconnect(client: Client, code?: number) {
     this.clients.markLeft(client);
     this.checkWinnerAfterElectorateShrink();
     this.startBoostGrace(client);
@@ -1235,23 +1266,30 @@ export class GameServer {
     // Remove persistentId if the game has not started to prevent going over max players
     this.clients.forgetReconnect(client);
     // Close lobby when host leaves before game starts: without a host it can
-    // never start. phase() reports Finished once ended, so GameManager's next
+    // never start. Leaving through the page closes the socket with Normal; any
+    // other close (reload, lost connection) gives the host HOST_RETURN_MS to
+    // come back. phase() reports Finished once ended, so GameManager's next
     // tick prunes it. A listed lobby carries on without its host: it starts
     // on its listing deadline (or the queue's countdown), and the players who
     // joined it from the lobby browser keep their game.
     if (
       !this.isPublic() &&
       !this.isListed() &&
-      client.persistentID === this.creatorPersistentID
+      client.persistentID === this.creatorPersistentID &&
+      // A second session of the host's account that already took over
+      !this.clients
+        .active()
+        .some((c) => c.persistentID === this.creatorPersistentID)
     ) {
-      this.log.info("Host left, closing lobby", {
-        gameID: this.id,
-      });
-      this.ended = true;
-      for (const c of [...this.clients.active()]) {
-        this.kickClient(c.clientID, KICK_REASON_HOST_LEFT);
+      if (code === CloseCode.Normal || this.isKicked(client.clientID)) {
+        this.closeHostlessLobby();
+        return;
       }
-      return;
+      this.hostGoneSince = Date.now();
+      this.log.info("Host disconnected, lobby waits for them", {
+        gameID: this.id,
+        code,
+      });
     }
     if (!this.ended) {
       this.reconcileClanOverflow();
@@ -1879,7 +1917,11 @@ export class GameServer {
       teamClients,
       this.gameConfig,
       (tc) => friendsFor(tc.client),
-      { ...opts, customMapNations: this.customMapNations },
+      {
+        ...opts,
+        customMapNations: this.customMapNations,
+        hostID: this.lobbyCreatorID,
+      },
     );
   }
 
@@ -2854,6 +2896,18 @@ export class GameServer {
               JSON.stringify(replayed.winner ?? null),
             outcome,
           });
+        }
+        // TeamStats.Pro: a vote for a winner the game does not have yet. The
+        // game goes on: it is not stored now, and the vote is open again for
+        // everyone who has not voted (whoever sent the wrong one has).
+        if (
+          !agrees &&
+          replayed.tick === null &&
+          this.stage === "started" &&
+          !this.ended
+        ) {
+          this.winnerVote = new WinnerVote();
+          return;
         }
         archived = true;
         this.archiveGame(replayed, true, turns, endTime);

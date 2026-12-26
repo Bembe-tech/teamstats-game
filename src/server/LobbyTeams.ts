@@ -11,6 +11,7 @@ import {
 import { maps } from "@openfront/engine-api/game/Maps.gen";
 import { ClientID, GameConfig } from "@openfront/engine-api/Schemas";
 import { nationCountForGame } from "@openfront/engine-lib/game/NationCount";
+import { IMPROVED_TEAMS } from "@openfront/engine-lib/game/ImprovedTeamsRules";
 import {
   assignTeams,
   getMaxTeamSize,
@@ -35,6 +36,14 @@ export function nationCountForConfig(
   numHumans: number,
   customMapNations = 0,
 ): number {
+  // Improved Teams: the map's nations are pirates outside the teams; only the
+  // smart team bots take seats (NationCreation.ts, GameImpl.populateTeams).
+  const botsPerTeam = gameConfig.improvedTeamsBotsPerTeam;
+  if (gameConfig.improvedTeams === true && typeof botsPerTeam === "number") {
+    return (
+      2 * Math.max(0, Math.min(IMPROVED_TEAMS.maxBotsPerTeam, botsPerTeam))
+    );
+  }
   const mapInfo = maps.find((m) => m.type === gameConfig.gameMap);
   return nationCountForGame(
     gameConfig,
@@ -98,8 +107,23 @@ export function resolveTeamIndices<T extends LobbyTeamClient>(
   clients: readonly T[],
   gameConfig: GameConfig,
   friendsFor: (client: T) => ClientID[] | undefined,
-  opts?: { omitKickedClans?: boolean; customMapNations?: number },
+  opts?: {
+    omitKickedClans?: boolean;
+    customMapNations?: number;
+    hostID?: ClientID;
+  },
 ): Map<ClientID, number> | undefined {
+  // TeamStats.Pro Boss Mode: the host (the boss) on team 0, everyone else on
+  // team 1, as GameImpl.pickBoss does it.
+  if (
+    gameConfig.gameMode === GameMode.Team &&
+    gameConfig.bossMode === true &&
+    clients.length > 0
+  ) {
+    const boss =
+      clients.find((c) => c.clientID === opts?.hostID) ?? clients[0];
+    return new Map(clients.map((c) => [c.clientID, c === boss ? 0 : 1]));
+  }
   const playerTeams = gameConfig.playerTeams;
   if (
     gameConfig.gameMode !== GameMode.Team ||

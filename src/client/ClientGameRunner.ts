@@ -173,7 +173,8 @@ export interface LobbyConfig {
 }
 
 export interface JoinLobbyResult {
-  stop: (force?: boolean) => boolean;
+  // `unloading`: the page is going away (a reload too), not the player leaving.
+  stop: (force?: boolean, unloading?: boolean) => boolean;
   prestart: Promise<void>;
   join: Promise<void>;
   // TeamStats.Pro: change name/tag/skin while in the lobby, without leaving it
@@ -642,7 +643,7 @@ export function joinLobby(
   };
   transport.connect(onconnect, onmessage);
   return {
-    stop: (force: boolean = false) => {
+    stop: (force: boolean = false, unloading: boolean = false) => {
       if (!force && currentGameRunner?.shouldPreventWindowClose()) {
         console.log("Player is active, prevent leaving game");
         return false;
@@ -656,7 +657,7 @@ export function joinLobby(
         // No runner yet to release the flash. Only release if this lobby got
         // as far as asking for one; a handle that never prestarted has none.
         if (prestarted) tabAttention.release();
-        transport.leaveGame();
+        transport.leaveGame(unloading);
       }
       return true;
     },

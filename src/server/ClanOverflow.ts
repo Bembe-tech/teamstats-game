@@ -30,10 +30,12 @@ export function clanOverflowApplies(
   gameConfig: Pick<
     GameConfig,
     "gameMode" | "playerTeams" | "disableClanTags"
-  > & { rankedType?: GameConfig["rankedType"] },
+  > & Pick<Partial<GameConfig>, "rankedType" | "bossMode">,
 ): boolean {
   return (
     gameConfig.gameMode === GameMode.Team &&
+    // Boss Mode: the host against everyone, whatever their clan
+    gameConfig.bossMode !== true &&
     gameConfig.playerTeams !== undefined &&
     gameConfig.playerTeams !== HumansVsNations &&
     gameConfig.rankedType === undefined &&

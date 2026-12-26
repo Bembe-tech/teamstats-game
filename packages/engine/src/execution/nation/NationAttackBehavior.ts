@@ -22,6 +22,7 @@ import {
 } from "@openfront/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { Attack, Game, Player, Unit } from "../../game/Game";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { targetTransportTile } from "../../game/TransportShipUtils";
 import { PathFinding } from "../../pathfinding/PathFinder";
 import type {
@@ -485,6 +486,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const pick = (
       find: (enemies: Player[]) => Player | null,
     ): Player | null => {
+      // Test Limit: hundreds of targets across the water; give up after a few
+      let tries = this.game.config().testLimit()
+        ? TEST_LIMIT.nationReachTries
+        : Infinity;
       for (const group of targetGroups()) {
         let pool = group;
         for (;;) {
@@ -493,6 +498,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
           if (difficulty === Difficulty.Easy || this.canReach(target)) {
             return target;
           }
+          if (--tries <= 0) return null;
           pool = pool.filter((enemy) => enemy !== target);
         }
       }

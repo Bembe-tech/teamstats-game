@@ -120,6 +120,7 @@ import {
   menuChromeIsTornDown,
   restoreMenuChrome,
 } from "./MenuChrome";
+import { readHostedLobby, rememberHostedLobby } from "./HostedLobbySession";
 import { modalRouter } from "./ModalRouter";
 import { updateAccountNavButton } from "./NavAccountButton";
 import { initNavigation } from "./Navigation";
@@ -665,7 +666,7 @@ class Client {
         // the shell's updater lives in the main process and would stay paused
         // forever -- no downloads, no polling -- for the rest of the session.
         setInGameSignal(false);
-        this.lobbyHandle.stop(true);
+        this.lobbyHandle.stop(true, true);
         await gamePortal.gameplayStop();
       }
     });
@@ -1802,6 +1803,9 @@ class Client {
     );
     const lobbyId =
       pathMatch && GAME_ID_REGEX.test(pathMatch[1]) ? pathMatch[1] : null;
+    // TeamStats.Pro: the host reloaded the page (also at /streamer-mode, which
+    // hides the code): their own window again, if the lobby still waits.
+    if (await this.returnToHostedLobby(lobbyId)) return;
     if (lobbyId) {
       const handoff =
         this.steamHandoffDeclinedFor === lobbyId
@@ -1895,6 +1899,33 @@ class Client {
         }),
       );
     }
+  }
+
+  private async returnToHostedLobby(urlLobby: string | null): Promise<boolean> {
+    const hosted = readHostedLobby();
+    if (hosted === null || !GAME_ID_REGEX.test(hosted.id)) return false;
+    if (
+      urlLobby !== hosted.id &&
+      window.location.pathname !== "/streamer-mode"
+    ) {
+      return false;
+    }
+    try {
+      await ensureServerList();
+      const base = `${ClientEnv.gameHttpBase(hosted.id)}/${ClientEnv.gameWorkerPath(hosted.id)}`;
+      const r = await fetch(`${base}/api/game/${hosted.id}/exists`);
+      const d = await r.json();
+      if (d.exists !== true || d.open === false || d.started === true) {
+        rememberHostedLobby(null);
+        return false;
+      }
+    } catch {
+      return false;
+    }
+    whenModalLoaded("host-lobby-modal", () =>
+      this.hostModal.open({ existingLobbyId: hosted.id }),
+    );
+    return true;
   }
 
   // The lobby modals load on demand (see LazyModals); until one has, it

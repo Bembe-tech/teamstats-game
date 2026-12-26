@@ -2,6 +2,7 @@ import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { PlayerActions } from "@openfront/engine-api/game/GameTypes";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { EventBus } from "@openfront/shared/EventBus";
+import { FogOfWar } from "../../FogOfWar";
 import { Controller } from "../../Controller";
 import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
@@ -115,7 +116,10 @@ export class MainRadialMenu implements Controller {
       // Spectators (replay, dead, pre-spawn): skip the action radial and open
       // the read-only PlayerPanel directly when right-clicking on a player.
       if (this.game.isSpectator()) {
-        if (this.game.owner(clickedTile).isPlayer()) {
+        if (
+          this.game.owner(clickedTile).isPlayer() &&
+          !FogOfWar.current?.hidesTile(clickedTile)
+        ) {
           this.playerPanel.show(emptyPlayerActions(), clickedTile);
         }
         return;
@@ -208,7 +212,18 @@ export class MainRadialMenu implements Controller {
     this.buildMenu.playerBuildables = actions.buildableUnits;
 
     const tileOwner = this.game.owner(tile);
-    const recipient = tileOwner.isPlayer() ? (tileOwner as PlayerView) : null;
+    let recipient = tileOwner.isPlayer() ? (tileOwner as PlayerView) : null;
+    // TeamStats.Pro Fog of War: the menu still sends boats and nukes into the
+    // fog, but does not say whose land it is
+    if (
+      recipient !== null &&
+      FogOfWar.current?.hidesTile(tile) &&
+      !recipient.isFriendly(myPlayer) &&
+      recipient !== myPlayer
+    ) {
+      recipient = null;
+      actions = { ...actions, interaction: undefined };
+    }
 
     if (recipient) {
       this.chatIntegration.setupChatModal(myPlayer, recipient);

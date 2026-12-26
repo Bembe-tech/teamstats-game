@@ -3,6 +3,7 @@ import { EventBus, GameEvent } from "@openfront/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
+import { FogOfWar } from "../../FogOfWar";
 import { themeProvider } from "../../theme/ThemeProvider";
 import { GoToPlayerEvent, TransformHandler } from "../../TransformHandler";
 import { formatPercentage, translateText } from "../../Utils";
@@ -117,7 +118,13 @@ export class SpawnTimer extends LitElement implements Controller {
       this.teams = [];
       this.colors = [];
 
-      if (this.game.config().gameConfig().gameMode === GameMode.Team) {
+      if (
+        this.game.config().gameConfig().gameMode === GameMode.Team &&
+        // TeamStats.Pro Fog of War: the bar is every team's land
+        !this.game
+          .players()
+          .some((p) => FogOfWar.current?.hidesStatsOf(p.smallID()))
+      ) {
         const teamTiles: Map<Team, number> = new Map();
         for (const player of this.game.players()) {
           const team = player.team();

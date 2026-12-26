@@ -10,4 +10,5 @@ npx vite build --outDir static.new > teamstats/last-build.log 2>&1 || {
     exit 1
 }
 cp -r static.new/. static/ && rm -rf static.new
+node teamstats/compress-maps.cjs
 grep -E "built in" teamstats/last-build.log

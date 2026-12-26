@@ -302,7 +302,7 @@ describe("SocketIngress.attach", () => {
     });
 
     await mockWsOf(client).trigger("close");
-    expect(view.onClose).toHaveBeenCalledWith(client);
+    expect(view.onClose).toHaveBeenCalledWith(client, undefined);
   });
 
   it("reports a socket that closed before it was attached", () => {

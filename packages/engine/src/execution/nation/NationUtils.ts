@@ -141,22 +141,28 @@ export function findJuiciestTarget(
     };
   });
 
-  const normalize = (value: number, values: number[]): number => {
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    return max > min ? (value - min) / (max - min) : 0;
+  // The range of each measure is taken once: with hundreds of candidates
+  // (TeamStats Test Limit) taking it per candidate froze the game.
+  const normalizer = (values: number[]): ((value: number) => number) => {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const v of values) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    return (value) => (max > min ? (value - min) / (max - min) : 0);
   };
-  const structureCounts = stats.map((s) => s.structureCount);
-  const troopGapRatios = stats.map((s) => s.troopGapRatio);
-  const tileCounts = stats.map((s) => s.tiles);
+  const structures = normalizer(stats.map((s) => s.structureCount));
+  const troopGaps = normalizer(stats.map((s) => s.troopGapRatio));
+  const tiles = normalizer(stats.map((s) => s.tiles));
 
   let best: Player | null = null;
   let bestScore = -Infinity;
   for (const s of stats) {
     const juiciness =
-      normalize(s.structureCount, structureCounts) +
-      normalize(s.troopGapRatio, troopGapRatios) +
-      normalize(s.tiles, tileCounts);
+      structures(s.structureCount) +
+      troopGaps(s.troopGapRatio) +
+      tiles(s.tiles);
     if (juiciness > bestScore) {
       bestScore = juiciness;
       best = s.player;

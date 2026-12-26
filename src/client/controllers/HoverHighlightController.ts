@@ -11,6 +11,7 @@
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { EventBus } from "@openfront/shared/EventBus";
 import { Controller } from "../Controller";
+import { FogOfWar } from "../FogOfWar";
 import { MouseMoveEvent } from "../InputHandler";
 import { MapRenderer } from "../render/gl";
 import { OWNER_MASK } from "../render/gl/utils/TileCodec";
@@ -52,7 +53,10 @@ export class HoverHighlightController implements Controller {
     let ownerID = 0;
 
     const ref = this.game.ref(cell.x, cell.y);
-    if (this.game.isLand(ref)) {
+    // TeamStats.Pro Fog of War: no outline of a country you cannot see
+    if (this.game.isLand(ref) && FogOfWar.current?.hidesTile(ref)) {
+      ownerID = 0;
+    } else if (this.game.isLand(ref)) {
       ownerID = this.game.tileState(ref) & OWNER_MASK;
     } else if (this.navalHighlightEnabled()) {
       // Avoid square root for performance; 50 tile radius = 2500 tiles²
@@ -63,6 +67,7 @@ export class HoverHighlightController implements Controller {
         UnitType.TradeShip,
         UnitType.TransportShip,
       )) {
+        if (FogOfWar.current?.hidesTile(u.tile())) continue;
         const distSquared = this.game.euclideanDistSquared(ref, u.tile());
         if (distSquared < closestDistSquared) {
           closestDistSquared = distSquared;

@@ -2,6 +2,7 @@ import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 
 import { PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { FogOfWar } from "../../FogOfWar";
 import { GameView, PlayerView } from "../../view";
 
 import { EventBus, GameEvent } from "@openfront/shared/EventBus";
@@ -372,6 +373,8 @@ export class ChatModal extends LitElement {
         (p) =>
           p.isAlive() &&
           p.type() !== PlayerType.Bot &&
+          // TeamStats.Pro Fog of War: only players you have seen
+          !FogOfWar.current?.hidesPlayer(p.smallID()) &&
           p.displayName().toLowerCase().includes(query),
       )
       .sort(

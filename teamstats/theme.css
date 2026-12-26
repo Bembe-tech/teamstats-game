@@ -828,7 +828,8 @@ host-lobby-modal.page-content:not(.hidden) {
     padding: 3px 8px;
   }
   .ts-invite {
-    display: none;
+    width: 100%;
+    align-items: center;
   }
   .ts-start {
     width: 100%;

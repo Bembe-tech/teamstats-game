@@ -43,8 +43,11 @@ export interface StatsRow {
   /** How full the player's troops are, 0 to 1: draws the troop gauge. */
   troopFill?: number;
   onClick?: () => void;
-  /** TeamStats.Pro Fog of War: show "?" instead of this player's numbers */
-  fogged?: boolean;
+  /**
+   * TeamStats.Pro Fog of War: show "?" instead of this player's numbers; "all"
+   * also hides the land (teams: their players are not all in sight)
+   */
+  fogged?: boolean | "all";
 }
 
 /**
@@ -1294,7 +1297,7 @@ export abstract class StatsTable extends LitElement {
                 : // TeamStats.Pro Fog of War: hidden numbers of fogged players
                   row.fogged &&
                     column.isHideable &&
-                    column.id !== "tiles" &&
+                    (column.id !== "tiles" || row.fogged === "all") &&
                     column.id !== "clan"
                   ? "?"
                   : column.cell({ ...row, position, value }, game),

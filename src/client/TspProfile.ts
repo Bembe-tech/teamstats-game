@@ -9,6 +9,7 @@ import { html, LitElement, nothing, render } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import "./components/TspEffectsPicker";
 import { verifiedBadge } from "./components/ui/VerifiedBadge";
+import { mergeSettings, type SettingsMap } from "./TspSettingsMerge";
 import {
   drawPattern,
   setTspPatternChoice,
@@ -41,7 +42,8 @@ const PREFIX = "settings.";
 const SKIP = new Set(["settings.audio.resetVersion"]);
 const SYNC_USER_KEY = "tsp.sync.user"; // account this browser's settings belong to
 const DECLINED_KEY = "tsp.sync.declined"; // account whose "move settings?" was answered No
-const RELOAD_GUARD = "tsp.sync.reloaded";
+const RELOAD_GUARD = "tsp.sync.reloadedAt";
+const BASE_KEY = "tsp.sync.base";
 const MAX_BYTES = 200 * 1024;
 
 export function localSettings(): Record<string, string> {
@@ -78,9 +80,27 @@ type SyncState =
   | "error";
 let syncState: SyncState = "off";
 let lastSaved = 0;
-let lastSnap = "";
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((f) => f());
+
+// The settings this browser and the account last agreed on, kept in the browser: whatever differs from it was
+// changed here and is not on the account yet, also after a reload or a failed save.
+function readBase(userId: string): SettingsMap | null {
+  try {
+    const b = JSON.parse(localStorage.getItem(BASE_KEY) ?? "null");
+    return b?.user === userId && b.settings ? b.settings : null;
+  } catch {
+    return null;
+  }
+}
+function writeBase(userId: string, settings: SettingsMap) {
+  try {
+    localStorage.setItem(BASE_KEY, JSON.stringify({ user: userId, settings }));
+  } catch {
+    // Storage full: without a base the account's settings win on the next load
+    localStorage.removeItem(BASE_KEY);
+  }
+}
 
 async function remoteGet(): Promise<{
   settings: Record<string, string> | null;
@@ -92,16 +112,33 @@ async function remoteGet(): Promise<{
     return null;
   }
 }
-export async function saveToAccount(): Promise<boolean> {
-  const s = localSettings();
-  const body = JSON.stringify({ settings: s });
-  if (body.length > MAX_BYTES) {
+
+let saving: Promise<boolean> | null = null;
+export function saveToAccount(): Promise<boolean> {
+  saving ??= doSave().finally(() => (saving = null));
+  return saving;
+}
+async function doSave(): Promise<boolean> {
+  const failed = () => {
     syncState = "error";
+    lastTry = Date.now();
     changed();
     return false;
-  }
+  };
   syncState = "saving";
   changed();
+  const me = await tspMe();
+  if (!me.id) return failed();
+  const s = localSettings();
+  const base = readBase(me.id);
+  // Another device may have saved since this page was opened: its changes stay
+  const remote = await remoteGet();
+  if (remote === null) return failed();
+  const body = JSON.stringify({
+    settings:
+      base && remote.settings ? mergeSettings(base, s, remote.settings) : s,
+  });
+  if (body.length > MAX_BYTES) return failed();
   try {
     const r = await fetch("/api/tsp/settings", {
       method: "PUT",
@@ -110,21 +147,63 @@ export async function saveToAccount(): Promise<boolean> {
       body,
     });
     if (!r.ok) throw new Error(String(r.status));
-    lastSnap = snapshot(s);
-    lastSaved = Date.now();
-    syncState = "synced";
-    const me = await tspMe();
-    if (me.id) {
-      localStorage.setItem(SYNC_USER_KEY, me.id);
-      localStorage.removeItem(DECLINED_KEY);
-    }
-    changed();
-    return true;
   } catch {
-    syncState = "error";
-    changed();
-    return false;
+    return failed();
   }
+  // The base is what this browser has, not what was sent: the other device's changes come in on the next load.
+  writeBase(me.id, s);
+  localStorage.setItem(SYNC_USER_KEY, me.id);
+  localStorage.removeItem(DECLINED_KEY);
+  lastSaved = Date.now();
+  syncState = "synced";
+  changed();
+  return true;
+}
+
+// Whether this browser has changes the account does not.
+function unsaved(userId: string): boolean {
+  const base = readBase(userId);
+  return base === null || snapshot(base) !== snapshot(localSettings());
+}
+
+let lastTry = 0;
+let connected = false; // the account's settings were read once on this page
+async function connect(me: TspMe & { id: string }): Promise<void> {
+  const remote = await remoteGet();
+  if (remote === null) {
+    syncState = "error";
+    lastTry = Date.now();
+    changed();
+    return;
+  }
+  connected = true;
+  const local = localSettings();
+  if (remote.settings && Object.keys(remote.settings).length) {
+    const base =
+      localStorage.getItem(SYNC_USER_KEY) === me.id ? readBase(me.id) : null;
+    const merged = mergeSettings(base, local, remote.settings);
+    writeBase(me.id, remote.settings);
+    localStorage.setItem(SYNC_USER_KEY, me.id);
+    syncState = "synced";
+    if (snapshot(merged) !== snapshot(local)) {
+      writeLocal(merged);
+      // the game read its settings at start: reload so it uses the account's (never in a loop)
+      if (Date.now() - Number(sessionStorage.getItem(RELOAD_GUARD)) > 30000) {
+        sessionStorage.setItem(RELOAD_GUARD, String(Date.now()));
+        location.reload();
+        return;
+      }
+      window.dispatchEvent(new CustomEvent(TSP_PATTERN_EVENT));
+    }
+  } else if (Object.keys(local).length === 0) {
+    writeBase(me.id, local);
+    syncState = "synced";
+  } else if (localStorage.getItem(DECLINED_KEY) === me.id) {
+    syncState = "declined";
+  } else {
+    syncState = "ask";
+  }
+  changed();
 }
 
 let started = false;
@@ -137,42 +216,32 @@ export async function startSettingsSync() {
     changed();
     return;
   }
-  const remote = await remoteGet();
-  if (remote === null) {
-    syncState = "error";
-    changed();
-    return;
-  }
-  const local = localSettings();
-  if (remote.settings && Object.keys(remote.settings).length) {
-    const same = snapshot(remote.settings) === snapshot(local);
-    if (!same) {
-      writeLocal(remote.settings);
-      localStorage.setItem(SYNC_USER_KEY, me.id);
-      // the game read its settings at start: reload once so it uses the account's
-      if (sessionStorage.getItem(RELOAD_GUARD) !== me.id) {
-        sessionStorage.setItem(RELOAD_GUARD, me.id);
-        location.reload();
-        return;
-      }
+  const user = { ...me, id: me.id };
+  await connect(user);
+  // Changes made in the settings screens: saved to the account a moment later, and again after a failure.
+  const check = () => {
+    if (syncState === "error" && Date.now() - lastTry < 30000) return;
+    if (!connected) {
+      if (syncState === "error") void connect(user);
+      return;
     }
-    lastSnap = snapshot(localSettings());
-    syncState = "synced";
-  } else if (Object.keys(local).length === 0) {
-    lastSnap = snapshot(local);
-    syncState = "synced";
-  } else if (localStorage.getItem(DECLINED_KEY) === me.id) {
-    syncState = "declined";
-  } else {
-    syncState = "ask";
-  }
-  changed();
-  // Changes made in the settings screens: saved to the account a moment later.
-  setInterval(() => {
-    if (syncState !== "synced") return;
-    const snap = snapshot(localSettings());
-    if (snap !== lastSnap) void saveToAccount();
-  }, 5000);
+    if (syncState !== "synced" && syncState !== "error") return;
+    if (unsaved(user.id)) void saveToAccount();
+    else if (syncState === "error") {
+      syncState = "synced";
+      changed();
+    }
+  };
+  setInterval(check, 5000);
+  // A skin or an effect was picked: the next click may already leave the page.
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const checkSoon = () => {
+    clearTimeout(soon);
+    soon = setTimeout(check, 300);
+  };
+  window.addEventListener(TSP_PATTERN_EVENT, checkSoon);
+  window.addEventListener("tsp-effects-change", checkSoon);
+  check();
 }
 export function declineMove() {
   void tspMe().then((me) => {

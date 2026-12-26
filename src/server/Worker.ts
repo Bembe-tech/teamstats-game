@@ -93,6 +93,8 @@ const log = logger.child({ comp: `w_${workerId}` });
 // The WebSocket server's max payload.
 const MAX_WEBSOCKET_PAYLOAD_BYTES = 1024 * 1024;
 const playlist = new MapPlaylist();
+// TeamStats.Pro: lobbies and running games one worker takes (MAX_GAMES_PER_WORKER).
+const MAX_GAMES_PER_WORKER = Number(process.env.MAX_GAMES_PER_WORKER) || 60;
 
 export function clampApprovedUsername(username: string): string {
   return username.length > MAX_USERNAME_LENGTH
@@ -474,6 +476,20 @@ export async function startWorker() {
       // through and gets replaced by a fresh lobby.
     }
 
+    // TeamStats.Pro: whatever the front lets through, one worker holds only so
+    // many lobbies and games at once.
+    if (previousGame === null && gm.activeGames() >= MAX_GAMES_PER_WORKER) {
+      log.warn(`create_game refused: ${gm.activeGames()} games on the worker`);
+      return res.status(503).json({
+        error:
+          "All lobby slots are in use right now. Join a friend's lobby or try again in a few minutes.",
+      });
+    }
+    // A host who opens a new lobby is not coming back to the one they dropped.
+    for (const g of gm.allGames()) {
+      if (g.isCreator(creatorPersistentID)) g.closeIfHostGone();
+    }
+
     const id = ServerEnv.generateGameIdForWorker(workerId);
     if (id === null) {
       log.warn(`Failed to mint game id on worker ${workerId}`);
@@ -629,6 +645,8 @@ export async function startWorker() {
       open: game !== null && game.holdsCreatorSlot(),
       // TeamStats.Pro front: a started game leaves the public lobby list
       started: game !== null && game.hasStarted(),
+      // TeamStats.Pro front: the lobby is only kept for its host to come back
+      hostGone: game !== null && game.isWaitingForHost(),
     });
   });
 
@@ -1309,6 +1327,8 @@ export async function startWorker() {
   });
 }
 
+// The front (teamstats/front.cjs) is the only way in and writes cf-connecting-ip
+// itself; one sent by the visitor never gets here.
 function getClientIp(req: http.IncomingMessage): string {
   const cfIp = req.headers["cf-connecting-ip"];
   if (typeof cfIp === "string" && cfIp) return cfIp;

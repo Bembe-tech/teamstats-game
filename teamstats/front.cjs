@@ -20,10 +20,12 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const brotliCompress = require("util").promisify(zlib.brotliCompress);
 
 const PORT = Number(process.env.PORT || 8080);
-const MASTER = 3000;
-const WORKER_BASE = 3001;
+// other ports only in tests/server/Front.test.ts
+const MASTER = Number(process.env.TSP_TEST_MASTER_PORT || 3000);
+const WORKER_BASE = Number(process.env.TSP_TEST_WORKER_PORT || 3001);
 const NUM_WORKERS = Number(process.env.NUM_WORKERS || 1);
 const ACCESS_KEY = process.env.ACCESS_KEY || "";
 const PLAY_SITE = String(process.env.PLAY_SITE || "https://teamstats.pro")
@@ -181,12 +183,20 @@ const hostId = (req) =>
 // guests without Discord could not get into the game at all): guests see Join, the public lobbies
 // and "Host a lobby" (-> log in), but no Create Lobby (GameModeSelector.ts reads tsp_host_ui).
 // Join links, the game's files and the game sockets are open too.
+// Express also answers /API/create_game, /api/create_game/ and %-coded letters, so any spelling counts.
+function isCreateGame(url) {
+  let p = url.split("?")[0];
+  try {
+    p = decodeURIComponent(p);
+  } catch {}
+  return /create_game/i.test(p);
+}
 function isHostOnly(req) {
   const p = req.url.split("?")[0];
   // /streamer-mode is the host's address bar in streamer mode (code hidden):
   // a guest who got it pastes the real invite link instead
   if (p === "/streamer-mode") return true;
-  return /^\/api\/create_game$/.test(p) || /^\/w\d+\/api\/create_game/.test(p);
+  return isCreateGame(req.url);
 }
 
 // Readable hint for the page (not a secret, the real check is the cookies above): this browser
@@ -224,14 +234,28 @@ async function openDiscordLobbies(exceptUid) {
   }
   return n;
 }
-const clientIp = (req) =>
-  String(
-    req.headers["cf-connecting-ip"] ||
-      String(req.headers["x-forwarded-for"] || "").split(",")[0] ||
-      req.socket.remoteAddress ||
-      "",
-  ).trim();
-function gameExists(g) {
+// The visitor's address. Railway's edge writes X-Real-IP; cf-connecting-ip and the first x-forwarded-for can be sent
+// by the visitor, so they are never believed. Without an edge in front (local), the socket is the visitor.
+const BEHIND_EDGE = !!process.env.RAILWAY_PROJECT_ID || process.env.TRUST_X_REAL_IP === "1";
+const clientIp = (req) => {
+  if (BEHIND_EDGE) {
+    const real = String(req.headers["x-real-ip"] || "").trim();
+    if (net.isIP(real)) return real;
+    // the last one was added by the proxy next to us
+    const last = String(req.headers["x-forwarded-for"] || "").split(",").pop().trim();
+    if (net.isIP(last)) return last;
+  }
+  return req.socket.remoteAddress || "";
+};
+// Headers only this front may set for the master and the workers.
+const FRONT_HEADERS =
+  /^(x-tsp-.*|cf-connecting-ip|x-real-ip|x-forwarded-for|forwarded|true-client-ip)$/i;
+// The address the game server sees (Worker.ts getClientIp, Express req.ip): one value, set here.
+const ipHeaders = (req) => {
+  const ip = clientIp(req);
+  return ip ? { "cf-connecting-ip": ip, "x-forwarded-for": ip } : {};
+};
+function gameExists(g, freeWhenHostGone) {
   return new Promise((resolve) => {
     const r = http.get(
       {
@@ -249,7 +273,11 @@ function gameExists(g) {
           try {
             const j = JSON.parse(b);
             // "open" (newer workers): finished, won or host-left games free the slot
-            resolve(!!j.exists && j.open !== false);
+            resolve(
+              !!j.exists &&
+                j.open !== false &&
+                !(freeWhenHostGone && j.hostGone),
+            );
           } catch {
             resolve(false);
           }
@@ -849,6 +877,64 @@ ${ticketsOn ? `<a class="host" href="${PLAY_SITE}/play?login=1">Host your own lo
 var m=/(?:game[/])?([A-Za-z0-9]{8,12})(?:[?#/].*)?$/.exec(v);if(!m){document.getElementById("e").textContent="That does not look like a lobby link or code.";return;}
 location.href="/game/"+m[1];};</script></body></html>`;
 
+// Map files are big and packed well (World 10000: 50 MB raw), but the server sends binary files unpacked. The build
+// leaves a .br next to each one (teamstats/compress-maps.cjs); without it the request goes on as before.
+const STATIC_DIR = path.join(__dirname, "..", "static");
+const takesBrotli = (req) =>
+  /(^|[\s,])br(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(
+    String(req.headers["accept-encoding"] || ""),
+  );
+async function sendPackedMap(req, res, u) {
+  if (req.method !== "GET" || req.headers.range || !takesBrotli(req)) return false;
+  if (!/^\/_assets\/([A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.bin$/.test(u.pathname))
+    return false;
+  const file = path.join(STATIC_DIR, u.pathname) + ".br";
+  let size;
+  try {
+    size = (await fs.promises.stat(file)).size;
+  } catch {
+    return false;
+  }
+  res.writeHead(200, {
+    "Content-Type": "application/octet-stream",
+    "Content-Encoding": "br",
+    "Content-Length": size,
+    "Cache-Control": "public, max-age=31536000, immutable",
+    Vary: "Accept-Encoding",
+  });
+  const stream = fs.createReadStream(file);
+  stream.on("error", () => res.destroy());
+  res.on("close", () => stream.destroy());
+  stream.pipe(res);
+  return true;
+}
+// The same for a map of the site's gallery: packed once, kept next to its file.
+const mapPacking = new Map(); // path of the .br file -> Promise<Buffer>
+async function packedTspMap(id, v, file, buf) {
+  const local = path.join(TSP_MAPS_DIR, `${id}.${v}`, file + ".br");
+  try {
+    return await fs.promises.readFile(local);
+  } catch {}
+  if (!mapPacking.has(local))
+    mapPacking.set(
+      local,
+      brotliCompress(buf, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+      })
+        .then(async (br) => {
+          try {
+            await fs.promises.writeFile(local + ".tmp", br);
+            await fs.promises.rename(local + ".tmp", local);
+          } catch (e) {
+            console.error("Cannot keep packed map file", local, e.message);
+          }
+          return br;
+        })
+        .finally(() => mapPacking.delete(local)),
+    );
+  return mapPacking.get(local);
+}
+
 // Passes the request on; with onDone the answer is buffered and handed over before it is sent.
 function proxy(req, res, t, onDone) {
   const up = http.request(
@@ -857,7 +943,12 @@ function proxy(req, res, t, onDone) {
       port: t.port,
       path: t.path,
       method: req.method,
-      headers: req.headers,
+      headers: {
+        ...Object.fromEntries(
+          Object.entries(req.headers).filter(([k]) => !FRONT_HEADERS.test(k)),
+        ),
+        ...ipHeaders(req),
+      },
     },
     (r) => {
       if (!onDone) {
@@ -897,6 +988,12 @@ const server = http.createServer((req, res) => {
     res.end(bad ? "Bad request" : "Server error");
   });
 });
+// JSON for the inside of an inline <script>: "<" could otherwise end the script and start a new one.
+const scriptJson = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+// What /tsp-move may bring into this browser: looks, name and language. Anyone can make a link to that page, so
+// nothing that says who the player is (player_persistent_id, sync account).
+const MOVE_KEYS =
+  /^(settings\.[A-Za-z0-9_.:-]{1,80}|username|clanTag|tspClanTag|usernameIsGenerated|flag|crown|territoryPattern|lang)$/;
 async function handle(req, res) {
   const u = new URL(req.url, "http://x");
   // Move from the old Railway address to play.teamstats.pro (Bembe 2026-12-15). The browser keeps the game's
@@ -915,7 +1012,7 @@ async function handle(req, res) {
     (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
     /text\/html/.test(String(req.headers.accept || ""))
   ) {
-    const target = JSON.stringify(`https://${moveTo}/tsp-move?to=` + encodeURIComponent(u.pathname + u.search));
+    const target = scriptJson(`https://${moveTo}/tsp-move?to=` + encodeURIComponent(u.pathname + u.search));
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(`<!doctype html><meta charset="utf-8"><title>TeamStats.Pro</title><body style="background:#0b1018;color:#cfe;font:16px sans-serif;text-align:center;padding-top:20vh">Moving to play.teamstats.pro…<script>
 var d={},n=0;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i),v=localStorage.getItem(k);if(k&&v!==null&&v.length<60000&&n<400000){d[k]=v;n+=k.length+v.length;}}}catch(e){}
@@ -925,12 +1022,14 @@ location.replace(${target}+(h?"#"+h:"")+(location.hash&&!h?location.hash:""));
   }
   if (u.pathname === "/tsp-move" && req.method === "GET") {
     const to = String(u.searchParams.get("to") || "/");
-    const safeTo = /^\/(\?[^#]*)?$|^\/game\/[A-Za-z0-9]{4,16}(\?[^#]*)?$/.test(to) ? to : "/";
+    // Printed inside a script below: only plain query characters, and "<" escaped on top (scriptJson).
+    const safeTo =
+      /^\/(game\/[A-Za-z0-9]{4,16})?(\?[A-Za-z0-9_.~%&=+-]*)?$/.test(to) ? to : "/";
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(`<!doctype html><meta charset="utf-8"><title>TeamStats.Pro</title><body style="background:#0b1018"><script>
 try{var h=location.hash.slice(1);if(h){var d=JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g,"+").replace(/_/g,"/")))));
-for(var k in d)if(typeof d[k]==="string"&&localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}catch(e){}
-location.replace(${JSON.stringify(safeTo)});
+for(var k in d)if(${MOVE_KEYS}.test(k)&&typeof d[k]==="string"&&localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}catch(e){}
+location.replace(${scriptJson(safeTo)});
 </script></body>`);
   }
   if (
@@ -1030,12 +1129,19 @@ location.replace(${JSON.stringify(safeTo)});
           : buf.length >= 4 && buf.readUInt32BE(0) === 0x89504e47
             ? "image/png"
             : "image/webp";
+      const packed =
+        !type.startsWith("image/") && takesBrotli(req)
+          ? await packedTspMap(m[1], m[2], m[3], buf).catch(() => null)
+          : null;
+      const body = packed || buf;
       res.writeHead(200, {
         "Content-Type": type,
-        "Content-Length": buf.length,
+        "Content-Length": body.length,
+        ...(packed ? { "Content-Encoding": "br" } : {}),
+        Vary: "Accept-Encoding",
         "Cache-Control": "public, max-age=31536000, immutable",
       });
-      return res.end(buf);
+      return res.end(body);
     }
   }
   // Public patterns of the teamstats.pro Skin Gallery for the picker in "Your Profile" (TspPattern.ts).
@@ -1389,7 +1495,7 @@ location.replace(${JSON.stringify(safeTo)});
     return res.end();
   }
   if (isHostOnly(req) && !hasAccess(req)) {
-    if (/create_game/.test(u.pathname)) {
+    if (isCreateGame(req.url)) {
       console.log(
         new Date().toISOString(),
         "create_game refused: no host key or Discord login",
@@ -1403,19 +1509,25 @@ location.replace(${JSON.stringify(safeTo)});
     res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(INVITE_PAGE);
   }
+  if (await sendPackedMap(req, res, u)) return;
   if (/^\/(w\d+\/)?game\//.test(req.url))
     console.log(new Date().toISOString(), req.socket.remoteAddress, req.url);
   const t = route(req.url);
   const uid =
     req.method === "POST" &&
-    /^\/(w\d+\/)?api\/create_game$/.test(u.pathname) &&
+    isCreateGame(req.url) &&
     !hasKey(req)
       ? hostId(req)
       : "";
   if (!uid) return proxy(req, res, t);
   // A successor of a finished game (?previous=) takes its place, so it is never blocked.
   const prev = lastGame.get(uid);
-  if (prev && !u.searchParams.has("previous") && (await gameExists(prev))) {
+  // Neither is a host whose lobby waits for them to come back (hostGone): the worker closes that lobby.
+  if (
+    prev &&
+    !u.searchParams.has("previous") &&
+    (await gameExists(prev, true))
+  ) {
     res.writeHead(429, { "Content-Type": "application/json" });
     return res.end(
       JSON.stringify({
@@ -1486,8 +1598,10 @@ server.on("upgrade", async (req, socket, head) => {
   const up = net.connect(t.port, "127.0.0.1", () => {
     let raw = `${req.method} ${t.path} HTTP/1.1\r\n`;
     for (let i = 0; i < req.rawHeaders.length; i += 2)
-      if (!/^x-tsp-/i.test(req.rawHeaders[i]))
+      if (!FRONT_HEADERS.test(req.rawHeaders[i]))
         raw += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;
+    for (const [k, v] of Object.entries(ipHeaders(req)))
+      raw += `${k}: ${v}\r\n`;
     if (/^\d{5,25}$/.test(uid)) {
       raw += `x-tsp-user: ${uid}\r\n`;
       // the Discord avatar shown next to the name (SiteLink.siteAvatar); checked when the cookie was made

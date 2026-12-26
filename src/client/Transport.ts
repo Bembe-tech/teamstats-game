@@ -962,7 +962,7 @@ export class Transport {
     } satisfies ClientRejoinMessage);
   }
 
-  leaveGame() {
+  leaveGame(unloading = false) {
     for (const unsubscribe of this.unsubscribers.splice(0)) {
       unsubscribe();
     }
@@ -990,7 +990,10 @@ export class Transport {
         this.socket.readyState,
       );
     }
-    this.killExistingSocket();
+    // Normal tells the server the player left on purpose: a host's lobby closes
+    // now instead of waiting for them to come back. A page going away may be a
+    // reload, so it gives no code.
+    this.killExistingSocket(unloading ? undefined : CloseCode.Normal);
   }
 
   private onSendAllianceRequest(event: SendAllianceRequestIntentEvent) {
@@ -1382,7 +1385,7 @@ export class Transport {
     }
   }
 
-  private killExistingSocket(): void {
+  private killExistingSocket(code?: CloseCode): void {
     this.isSessionReady = false;
     if (this.socket === null) {
       return;
@@ -1399,7 +1402,7 @@ export class Transport {
         this.socket.readyState === WebSocket.OPEN ||
         this.socket.readyState === WebSocket.CONNECTING
       ) {
-        this.socket.close();
+        this.socket.close(code);
       }
     } catch (e) {
       console.warn("Error while closing WebSocket:", e);

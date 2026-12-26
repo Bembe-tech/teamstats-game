@@ -59,6 +59,7 @@ import "./components/ListLobbyDialog";
 import { ZILKA_DIFFICULTY, ZILKA } from "@openfront/engine-lib/game/ZilkaMode";
 import "./components/LobbyPlayerView";
 import "./components/LobbyPresetControls";
+import { readHostedLobby, rememberHostedLobby } from "./HostedLobbySession";
 import "./components/PlutoniumIcon";
 import "./components/ToggleInputCard";
 import "./components/TspLobbyProfile";
@@ -362,6 +363,9 @@ export class HostLobbyModal extends BaseModal {
   private winThresholdLoadedFor: string | null = null;
   private disableClanTagsLoadedFor: string | null = null;
   private gameModeLoadedFor: string | null = null;
+  // The lobby whose settings still have to be read into this window
+  // ("waiting" for its first lobby info, "loading": see restoreSettings).
+  private restoring: "waiting" | "loading" | null = null;
 
   private readonly handleLobbyInfo = (event: LobbyInfoEvent) => {
     const lobby = event.lobby;
@@ -397,6 +401,10 @@ export class HostLobbyModal extends BaseModal {
         this.winThreshold = true;
         this.winThresholdValue = tenths / 10;
       }
+    }
+    if (this.restoring === "waiting" && lobby.gameConfig) {
+      this.restoring = "loading";
+      void this.restoreSettings(lobby.gameConfig);
     }
     if (this.disableClanTagsLoadedFor !== this.lobbyId) {
       this.disableClanTagsLoadedFor = this.lobbyId;
@@ -565,7 +573,9 @@ export class HostLobbyModal extends BaseModal {
           ${translateText("host_modal.title")}
         </span>
       `,
-      onBack: () => {
+      onBack: async () => {
+        // Leaving closes the lobby for everyone in it: ask, as Escape does
+        if (this.lobbyId && !(await this.confirmBeforeClose())) return;
         this.leaveLobbyOnClose = true;
         this.close();
       },
@@ -1134,6 +1144,14 @@ export class HostLobbyModal extends BaseModal {
     </div>`;
   }
 
+  // Phones and tablets send the link through their own share window.
+  private sharesLink(): boolean {
+    return (
+      typeof navigator.share === "function" &&
+      window.matchMedia?.("(pointer: coarse)")?.matches === true
+    );
+  }
+
   // TeamStats.Pro: what the lobby is set to, always in view
   private renderSideSummary() {
     const config = this.currentConfig() as unknown as GameConfig;
@@ -1229,6 +1247,15 @@ export class HostLobbyModal extends BaseModal {
         @click=${async () => {
           // Never copy a link without the lobby code
           if (!this.lobbyId) return;
+          if (this.sharesLink()) {
+            try {
+              await navigator.share({ title: "TeamStats.Pro lobby", url: link });
+              return;
+            } catch (e) {
+              // Closed without picking an app; anything else: copy it instead
+              if ((e as Error)?.name === "AbortError") return;
+            }
+          }
           try {
             await copyToClipboard(link);
             showToast("Invite link copied", "green", 1500);
@@ -1238,7 +1265,14 @@ export class HostLobbyModal extends BaseModal {
           }
         }}
       >
-        <span>${this.lobbyId ? "Copy invite link" : "Creating lobby…"}</span
+        <span
+          >${
+            !this.lobbyId
+              ? "Creating lobby…"
+              : this.sharesLink()
+                ? "Share invite link"
+                : "Copy invite link"
+          }</span
         ><small
           >${
             !this.lobbyId
@@ -1847,7 +1881,7 @@ export class HostLobbyModal extends BaseModal {
         // matching the createLobby() failure path below.
         void navigator.clipboard.writeText("").catch(() => {});
       });
-      void this.loadNationCount();
+      // The nations come with the lobby's settings (restoreSettings)
       return;
     }
 
@@ -1869,6 +1903,7 @@ export class HostLobbyModal extends BaseModal {
         if (!isValidGameID(this.lobbyId)) {
           throw new Error(`Invalid lobby ID format: ${this.lobbyId}`);
         }
+        rememberHostedLobby({ id: this.lobbyId, allowedPublicIds: null });
         gamePortal.showInviteButton(this.lobbyId);
 
         // Now that we have the id, build and copy the share link. If lobby
@@ -1916,6 +1951,10 @@ export class HostLobbyModal extends BaseModal {
       throw new Error(`Invalid lobby ID format: ${lobbyId}`);
     }
     this.lobbyId = lobbyId;
+    this.restoring = "waiting";
+    if (readHostedLobby()?.id !== lobbyId) {
+      rememberHostedLobby({ id: lobbyId, allowedPublicIds: null });
+    }
     gamePortal.showInviteButton(this.lobbyId);
 
     const url = await this.constructUrl();
@@ -1972,6 +2011,9 @@ export class HostLobbyModal extends BaseModal {
     console.log("Closing host lobby modal");
     this.closeCount++;
     this.browserPick = null;
+    this.restoring = null;
+    // Left, or on the way into the game: a reload is not a host's return
+    rememberHostedLobby(null);
     this.stopLobbyUpdates();
     if (this.leaveLobbyOnClose) {
       this.leaveLobby();
@@ -3003,6 +3045,23 @@ export class HostLobbyModal extends BaseModal {
       playerTeams: this.teamCount,
       nations: sliderToNationsConfig(this.nations, this.defaultNationCount),
       maxTimerValue: this.maxTimer === true ? this.maxTimerValue : null,
+      // Off is only sent once the lobby's own value was read (or the host
+      // touched it): before that it may just not be loaded yet. A scenario
+      // brings its own cap.
+      winThresholdTenths:
+        this.winThreshold && this.winThresholdValue !== undefined
+          ? Math.round(this.winThresholdValue * 10)
+          : this.lobbyId !== "" && this.winThresholdLoadedFor === this.lobbyId
+            ? null
+            : undefined,
+      maxPlayers:
+        this.scenario !== null
+          ? undefined
+          : this.playerLimit && this.playerLimitValue !== undefined
+            ? this.playerLimitValue
+            : this.lobbyId !== "" && this.playerLimitLoadedFor === this.lobbyId
+              ? null
+              : undefined,
       startDelay: this.startDelayValue,
       goldMultiplier:
         this.goldMultiplier === true ? this.goldMultiplierValue : null,
@@ -3075,10 +3134,124 @@ export class HostLobbyModal extends BaseModal {
                 : null,
           }
         : undefined,
-    } satisfies Partial<GameConfig>;
+    } satisfies GameConfigPatch;
+  }
+
+  // A host back in their lobby (page reload, "New lobby" after a game) gets a
+  // window with default settings: fill it with the lobby's own, the other way
+  // round than currentConfig. Until then nothing is sent (putGameConfig), or
+  // the defaults would overwrite the lobby.
+  private async restoreSettings(c: Partial<GameConfig>): Promise<void> {
+    const lobbyId = this.lobbyId;
+    // A custom map comes with the lobby info itself (customMap)
+    if (c.gameMap !== undefined && c.gameMap !== CustomGameMap) {
+      this.selectedMap = c.gameMap;
+    }
+    this.compactMap = c.gameMapSize === GameMapSize.Compact;
+    this.strongNations = c.strongNations === true;
+    this.selectedDifficulty = this.strongNations
+      ? c.strongNationsBonus === true
+        ? Difficulty.Impossible
+        : Difficulty.Hard
+      : (c.difficulty ?? this.selectedDifficulty);
+    this.bots = c.bots ?? this.bots;
+    this.infiniteGold = c.infiniteGold === true;
+    this.donateGold = c.donateGold === true;
+    this.infiniteTroops = c.infiniteTroops === true;
+    this.donateTroops = c.donateTroops === true;
+    this.instantBuild = c.instantBuild === true;
+    this.randomSpawn = c.randomSpawn === true;
+    this.disabledUnits = [...(c.disabledUnits ?? [])];
+    this.spawnImmunity = typeof c.spawnImmunityDuration === "number";
+    this.spawnImmunityDurationMinutes = this.spawnImmunity
+      ? c.spawnImmunityDuration! / 600
+      : undefined;
+    this.maxTimer = typeof c.maxTimerValue === "number";
+    this.maxTimerValue = c.maxTimerValue ?? undefined;
+    this.startDelayValue = c.startDelay ?? this.startDelayValue;
+    this.goldMultiplier = typeof c.goldMultiplier === "number";
+    this.goldMultiplierValue = c.goldMultiplier ?? undefined;
+    this.startingGold = typeof c.startingGold === "number";
+    this.startingGoldValue = this.startingGold
+      ? c.startingGold! / 1_000_000
+      : undefined;
+    this.customAlliances = typeof c.customAllianceDuration === "number";
+    this.customAllianceMinutes = c.customAllianceDuration ?? undefined;
+    this.doomsdayClock = c.doomsdayClock?.enabled === true;
+    this.doomsdayClockSpeed = c.doomsdayClock?.speed ?? "normal";
+    this.overtime = c.overtime?.enabled === true;
+    this.overtimeStartMinutes = c.overtime?.startMinutes;
+    this.anonymizeNames = c.anonymizeNames === true;
+    this.nameReveals = [...(c.nameReveals ?? [])];
+    this.waterNukes = c.waterNukes === true;
+    this.fogOfWar = c.fogOfWar === true;
+    this.timeWarp = c.timeWarp === true;
+    this.selectSilo = c.selectSilo === true;
+    this.airports = c.airports === true;
+    this.homeEconomy = c.homeEconomy === true;
+    this.troopsAndWorkers = c.troopsAndWorkers === true;
+    this.bossMode = c.bossMode === true;
+    this.testLimit = c.testLimit === true;
+    this.commanders = c.commanders === true;
+    this.buffSites = c.buffSites === true;
+    this.improvedTeams = c.improvedTeams === true;
+    this.improvedTeamsSides = c.improvedTeamsSides ?? this.improvedTeamsSides;
+    this.improvedTeamsBotsPerTeam =
+      c.improvedTeamsBotsPerTeam ?? this.improvedTeamsBotsPerTeam;
+    this.kingOfTheHill = c.kingOfTheHill === true;
+    this.kingOfTheHill2 = c.kingOfTheHill2 === true;
+    this.kingOfTheHill2Minutes =
+      c.kingOfTheHill2Minutes ?? this.kingOfTheHill2Minutes;
+    this.kingOfTheHill2ArmyShare =
+      c.kingOfTheHill2ArmyShare ?? this.kingOfTheHill2ArmyShare;
+    this.teamPins = [...(c.teamPins ?? [])];
+    const cheats = c.hostCheats;
+    this.hostCheatsEnabled = cheats !== undefined && cheats !== null;
+    this.hostCheatInfiniteGold = cheats?.infiniteGold === true;
+    this.hostCheatInfiniteTroops = cheats?.infiniteTroops === true;
+    this.hostCheatGoldMultiplier = typeof cheats?.goldMultiplier === "number";
+    this.hostCheatGoldMultiplierValue = cheats?.goldMultiplier ?? undefined;
+    this.hostCheatStartingGold = typeof cheats?.startingGold === "number";
+    this.hostCheatStartingGoldValue = this.hostCheatStartingGold
+      ? cheats!.startingGold! / 1_000_000
+      : undefined;
+    const allowed = readHostedLobby();
+    if (allowed?.id === lobbyId && allowed.allowedPublicIds !== null) {
+      this.whitelistEnabled = true;
+      this.allowedPublicIds = allowed.allowedPublicIds;
+    }
+    void fetch("/api/tsp/public-lobbies")
+      .then((r) => r.json())
+      .then((d: { lobbies?: { gameID: string }[] }) => {
+        if (this.lobbyId !== lobbyId) return;
+        this.tspPublic = (d.lobbies ?? []).some((l) => l.gameID === lobbyId);
+      })
+      .catch(() => {});
+    try {
+      const manifest = await this.mapLoader
+        .getMapData(this.selectedMap)
+        .manifest();
+      if (this.lobbyId !== lobbyId) return;
+      this.defaultNationCount = manifest.nations.length;
+    } catch (error) {
+      console.warn("Failed to load nation count", error);
+      if (this.lobbyId !== lobbyId) return;
+    }
+    this.nations = nationsConfigToSlider(
+      c.nations ?? "default",
+      this.defaultNationCount,
+    );
+    this.restoring = null;
   }
 
   private async putGameConfig(_stockPick?: number) {
+    if (this.restoring !== null) return;
+    if (this.lobbyId) {
+      rememberHostedLobby({
+        id: this.lobbyId,
+        allowedPublicIds: this.whitelistEnabled ? this.allowedPublicIds : null,
+      });
+    }
     const url = await this.constructUrl();
     this.updateLobbyHistory(url);
     this.dispatchEvent(

@@ -26,6 +26,7 @@ RUN npm ci --ignore-scripts
 COPY . .
 # Client build: theme inlined into index.html, then Vite into static/
 RUN node teamstats/inline-theme.cjs && npx vite build \
+ && node teamstats/compress-maps.cjs \
  && rm -rf proprietary
 
 EXPOSE 8080

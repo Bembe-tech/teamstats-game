@@ -26,6 +26,8 @@ export const TEST_LIMIT = {
   // ── Nation AI (NationExecution) ──
   /** Nations think this many times slower (attack/build decisions). */
   nationRateMult: 2,
+  /** Targets a nation checks a way to (boat route search) per kind of attack. */
+  nationReachTries: 10,
   /** Embargo bookkeeping (loops over every player) on every Nth decision. */
   embargoEvery: 8,
   /** Warship/boat tracking every N ticks instead of every tick. */

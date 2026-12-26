@@ -2,6 +2,7 @@ import type { Team } from "@openfront/engine-api/game/GameTypes";
 import { customElement } from "lit/decorators.js";
 import { type StatsRow, StatsTable } from "../../components/StatsTable";
 import type { ColumnId } from "../../StatsConstants";
+import { FogOfWar } from "../../FogOfWar";
 import { themeProvider } from "../../theme/ThemeProvider";
 import { getTranslatedPlayerTeamLabel } from "../../Utils";
 import type { GameView, PlayerView } from "../../view";
@@ -55,6 +56,10 @@ export class TeamStats extends StatsTable {
     }
 
     return [...teams.entries()].map(([team, players]) => {
+      // TeamStats.Pro Fog of War: a team with anyone whose numbers are hidden
+      const fogged = players.some(
+        (player) => FogOfWar.current?.hidesStatsOf(player.smallID()) ?? false,
+      );
       return {
         key: team,
         name: getTranslatedPlayerTeamLabel(team, game.teamClanTag?.(team)),
@@ -63,7 +68,11 @@ export class TeamStats extends StatsTable {
           count: players.filter((player) => player.isAlive()).length,
           total: players.length,
         },
-        values: aggregateTeamValues(players, columns, game),
+        // No numbers at all when hidden: the order of the rows shows them too
+        values: fogged
+          ? new Map<ColumnId, number>()
+          : aggregateTeamValues(players, columns, game),
+        fogged: fogged ? "all" : false,
         emphasized: team === myTeam,
         pinned: team === myTeam,
       };

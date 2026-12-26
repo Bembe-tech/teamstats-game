@@ -565,6 +565,19 @@ describe("Transport reconnect policy", () => {
       expect(showInGameConfirm).not.toHaveBeenCalled();
     });
 
+    // The server closes a host's lobby at once on Normal only (GameServer
+    // handleClientDisconnect), so a page reload must not look like leaving.
+    it.each([
+      { unloading: false, code: 1000 },
+      { unloading: true, code: undefined },
+    ])("closes with $code when unloading=$unloading", ({ unloading, code }) => {
+      const close = vi.spyOn(FakeWebSocket.prototype, "close");
+      connect();
+      vi.advanceTimersByTime(60);
+      transport.leaveGame(unloading);
+      expect(close).toHaveBeenCalledExactlyOnceWith(code);
+    });
+
     it("preserves FIFO intent ordering across connection and does not send intents before handshake", async () => {
       const { transport, eventBus } = makeTransport();
       (transport as any).lobbyConfig.turnstileToken = "dummy-turnstile";

@@ -87,7 +87,7 @@ import {
   normalizedFlagKey,
 } from "./UserSettings";
 import { showToast, translateText } from "./Utils";
-import { tspPatternChoice } from "./TspPattern";
+import { tspGallerySkins, tspPatternChoice } from "./TspPattern";
 
 export { currentPrice } from "./SalePrice";
 
@@ -2857,6 +2857,12 @@ export async function getPlayerCosmeticsRefs(
       userSettings.setSelectedEffectName(slot, undefined);
       continue;
     }
+    // Our own effects are free for everyone: nothing to check, and there is no
+    // OpenFront profile here to check it with.
+    if (effectCatalog === TSP_COSMETICS) {
+      effects[slot] = name;
+      continue;
+    }
     const userMe = await getUserMe();
     if (userMe) {
       const flares = userMe.player.flares ?? [];
@@ -2913,6 +2919,23 @@ export async function getPlayerCosmetics(
       patternData: devPattern.patternData,
       colorPalette: devPattern.colorPalette,
     };
+  } else if (refs.patternName?.startsWith("tsp_")) {
+    // A Skin Gallery pattern: in a lobby the server looks it up, in single
+    // player this is the only place that does.
+    const skin = (await tspGallerySkins()).find(
+      (s) => s.pattern === refs.patternName,
+    );
+    if (skin) {
+      result.pattern = {
+        name: skin.pattern,
+        patternData: skin.code,
+        colorPalette: {
+          name: skin.pattern,
+          primaryColor: skin.primary,
+          secondaryColor: skin.secondary,
+        },
+      };
+    }
   } else if (refs.patternName && cosmetics) {
     const pattern = cosmetics.patterns[refs.patternName];
 
