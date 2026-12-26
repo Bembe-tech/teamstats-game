@@ -173,13 +173,16 @@ async function readTicket(t, aud = "teamstats-game") {
 const siteUser = (req) => readSigned(cookies(req)[USER_COOKIE], "u:");
 const userId = (req) => String(siteUser(req)?.id || "");
 const short = (v, n) => String(v ?? "").slice(0, n);
+// Discord's standard pictures, or the site's own address of a picture (no Discord id in it, since 2026-12-26)
+const AVATAR_URL =
+  /^https:\/\/(cdn\.discordapp\.com|teamstats\.pro\/avatar)\//;
 function userCookie(who) {
   const body = Buffer.from(
     JSON.stringify({
       id: String(who.id),
       name: short(who.name, 20),
       tag: /^[A-Za-z0-9]{2,5}$/.test(String(who.tag || "")) ? who.tag : "",
-      avatar: /^https:\/\/cdn\.discordapp\.com\//.test(String(who.avatar || ""))
+      avatar: AVATAR_URL.test(String(who.avatar || ""))
         ? short(who.avatar, 200)
         : "",
       exp: Date.now() + USER_COOKIE_MS,

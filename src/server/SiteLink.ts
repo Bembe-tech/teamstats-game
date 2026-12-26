@@ -35,11 +35,11 @@ export function siteVerified(
   return true;
 }
 
-// The Discord avatar of a logged-in player (x-tsp-avatar, set by front.cjs from its signed cookie).
+// The avatar of a logged-in player, from Discord or through teamstats.pro (x-tsp-avatar, set by front.cjs from its signed cookie).
 export function siteAvatar(v: string | string[] | undefined): string | null {
   const s = Array.isArray(v) ? v[0] : v;
   return typeof s === "string" &&
-    /^https:\/\/cdn\.discordapp\.com\/[A-Za-z0-9_./?=-]{5,180}$/.test(s)
+    /^https:\/\/(cdn\.discordapp\.com|teamstats\.pro\/avatar)\/[A-Za-z0-9_./?=-]{5,180}$/.test(s)
     ? s
     : null;
 }
