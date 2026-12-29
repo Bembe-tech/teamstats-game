@@ -48,7 +48,12 @@ async function send(gameRecord: GameRecord): Promise<void> {
     // StreamLobby: no OpenFront archive. TeamStats.Pro keeps a short summary on the players' site
     // profiles, and the whole record (turns too) on the game's own disk for "Last games" and replays
     // (teamstats/front.cjs /internal/game-record, Bembe 2026-11-18).
-    await Promise.all([sendToSite(gameRecord), sendRecordToFront(gameRecord)]);
+    // A game against the training bot is no result for a profile.
+    const training = gameRecord.info.config.trainerBotName !== undefined;
+    await Promise.all([
+      ...(training ? [] : [sendToSite(gameRecord)]),
+      sendRecordToFront(gameRecord),
+    ]);
     return;
   }
   let gameID: GameID | undefined;

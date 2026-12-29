@@ -65,6 +65,12 @@ import {
   randTerritoryTileArray,
   runawayLeaderToNuke,
 } from "./NationUtils";
+import {
+  isTrainerGame,
+  TRAINER_HYDRO_GOLD,
+  trainerAttackPlan,
+  trainerOpponentOf,
+} from "./TrainerPolicy";
 
 /**
  * Level-weighted structure density (sum of structure levels per tile owned)
@@ -205,6 +211,130 @@ export class NationNukeBehavior {
     }));
   }
 
+  /** TRAINER.PRO: the opponent the trainer bot nukes (the human; the other bot in self-play), or null. */
+  trainerOpponent(): Player | null {
+    return trainerOpponentOf(this.game, this.player);
+  }
+
+  // TRAINER.PRO rules (Bembe): a SAM going up gets an atom bomb before it is finished;
+  // with 5M gold a hydrogen bomb where it destroys the most cities (2026-10-14: also when
+  // they have a silo, the attack follows it, see AiAttackBehavior); their missile silos
+  // always get an atom bomb. Nothing is fired one bomb at a time into a finished SAM:
+  // those get a salvo big enough to get through (maybeDestroyEnemySam) first.
+  private trainerNukes(opponent: Player, silos: Unit[]): void {
+    if (silos.length === 0) return;
+    const config = this.game.config();
+    const incoming = incomingNukes(this.game);
+    const gold = this.player.gold();
+    const atoms =
+      !config.isUnitDisabled(UnitType.AtomBomb) &&
+      gold >= this.cost(UnitType.AtomBomb);
+    const shielded = (tile: TileRef) =>
+      findEnemySamsCoveringTile(this.game, this.player, tile).some(
+        (sam) => !sam.isUnderConstruction(),
+      );
+    const fire = (
+      tile: TileRef,
+      type: UnitType.AtomBomb | UnitType.HydrogenBomb,
+    ) => {
+      if (isNukeAlreadyLandingNear(this.game, incoming, tile, type)) return false;
+      if (this.player.canBuild(type, tile) === false) return false;
+      this.sendNuke(tile, type, opponent);
+      return true;
+    };
+    const sams = opponent.units(UnitType.SAMLauncher);
+    if (atoms) {
+      for (const sam of sams) {
+        if (
+          sam.isUnderConstruction() &&
+          !shielded(sam.tile()) &&
+          fire(sam.tile(), UnitType.AtomBomb)
+        ) {
+          return;
+        }
+      }
+    }
+    if (
+      !config.isUnitDisabled(UnitType.HydrogenBomb) &&
+      gold >= TRAINER_HYDRO_GOLD &&
+      gold >= this.cost(UnitType.HydrogenBomb)
+    ) {
+      const best = this.trainerCityTarget(
+        opponent,
+        UnitType.HydrogenBomb,
+        shielded,
+      );
+      if (best !== null && fire(best, UnitType.HydrogenBomb)) return;
+    }
+    if (atoms) {
+      for (const silo of opponent.units(UnitType.MissileSilo)) {
+        if (!shielded(silo.tile()) && fire(silo.tile(), UnitType.AtomBomb))
+          return;
+      }
+    }
+    if (sams.some((sam) => !sam.isUnderConstruction())) {
+      this.maybeDestroyEnemySam(opponent, incoming, gold, false);
+      return;
+    }
+    // Nuke style (Kris beat the bot with 4 atom bombs, 2026-10-13): with atomGold to
+    // spare, an atom bomb where it hits the most of their cities
+    const atomGold =
+      trainerAttackPlan(this.game, this.player.name())?.atomGold ?? 0;
+    if (
+      atoms &&
+      atomGold > 0 &&
+      gold >= BigInt(atomGold) &&
+      gold < TRAINER_HYDRO_GOLD
+    ) {
+      const best = this.trainerCityTarget(
+        opponent,
+        UnitType.AtomBomb,
+        shielded,
+      );
+      if (best !== null) fire(best, UnitType.AtomBomb);
+    }
+  }
+
+  /** The opponent's city where this bomb destroys the most city levels, or null. */
+  private trainerCityTarget(
+    opponent: Player,
+    type: UnitType.AtomBomb | UnitType.HydrogenBomb,
+    skip: (tile: TileRef) => boolean,
+  ): TileRef | null {
+    const incoming = incomingNukes(this.game);
+    const cities = opponent.units(UnitType.City);
+    if (cities.length === 0) return null;
+    // Cities first; defense posts count a little (Bembe: "raczej w miasta")
+    const posts = opponent.units(UnitType.DefensePost);
+    const radius = this.game.config().nukeMagnitudes(type).outer;
+    let best: { tile: TileRef; hits: number } | null = null;
+    for (const city of cities) {
+      const tile = city.tile();
+      if (isNukeAlreadyLandingNear(this.game, incoming, tile, type)) continue;
+      if (skip(tile)) continue;
+      if (this.player.canBuild(type, tile) === false) continue;
+      let hits = 0;
+      for (const other of cities) {
+        if (
+          this.game.euclideanDistSquared(tile, other.tile()) <=
+          radius * radius
+        ) {
+          hits += other.level();
+        }
+      }
+      for (const post of posts) {
+        if (
+          this.game.euclideanDistSquared(tile, post.tile()) <=
+          radius * radius
+        ) {
+          hits += post.level() * 0.3;
+        }
+      }
+      if (best === null || hits > best.hits) best = { tile, hits };
+    }
+    return best?.tile ?? null;
+  }
+
   maybeSendNuke() {
     const silos = this.player.units(UnitType.MissileSilo);
     const config = this.game.config();
@@ -216,6 +346,12 @@ export class NationNukeBehavior {
       (config.isUnitDisabled(UnitType.AtomBomb) &&
         config.isUnitDisabled(UnitType.HydrogenBomb))
     ) {
+      return;
+    }
+
+    const trainerOpponent = this.trainerOpponent();
+    if (isTrainerGame(this.game)) {
+      if (trainerOpponent !== null) this.trainerNukes(trainerOpponent, silos);
       return;
     }
 

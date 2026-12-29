@@ -1,0 +1,270 @@
+// TeamStats.Pro 1v1 Trainer: the numbers the trainer bot plays with, found by bot against bot
+// games on our own engine (scripts/trainer/train.ts -> teamstats/trainer-bot.json, passed in
+// GameConfig.trainerPolicy as JSON). Nothing here comes from OpenFront's game data.
+// The nation keeps its own AI machinery; these values replace its hand-picked numbers: how
+// much army to keep when attacking, how often to act, and which structures to build per city.
+import {
+  GameMapSize,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { Game, Player } from "../../game/Game";
+
+export interface TrainerPolicy {
+  v: number;
+  attack?: {
+    triggerRatio?: number;
+    reserveRatio?: number;
+    expandRatio?: number;
+    attackRate?: number; // ticks between decisions
+    homeShare?: number; // most of its troop cap kept at home while tribes are left to take
+    growthRatio?: number; // troops kept at home (share of max): fastest growth near 0.42
+    punchRatio?: number; // share of troops per boat sent at the opponent
+    crushRatio?: number; // our troops / theirs from which we attack with everything
+    raidEvery?: number; // ticks between fast raids (90% in, then back); under 300 = off
+    raidTicks?: number; // how long a raid runs before the retreat
+    cutoffWeight?: number; // pull toward bots the opponent borders (-1..1); compact land wins at 0
+    breakOut?: number; // share of our land border still open (bots / free land) below which we break out
+    pressRatio?: number; // our troops / theirs needed for small attacks on the opponent
+    stackEvery?: number; // ticks between boat stacks (boats park troops off our cap); under 300 = off
+    stackRatio?: number; // share of troops per stacked boat
+    snipeTiles?: number; // a bot the opponent attacks gets sniped below this many tiles; 0 = off
+    botRamp?: number; // ticks of play per extra bot attacked at the same time (1 bot at first)
+    lookahead?: number; // weight of the bots' land that taking a bot opens up (0..2)
+    braceTicks?: number; // opponent idle this long = saving up for a strike: we keep troops home; 0 = off
+    atomGold?: number; // with this much gold, an atom bomb on their cities (nuke style); 0 = off
+    trickle?: number; // 1 = attacks on bots start at 95% and get topped up in small steps (troop saving, slower in tests); 0 = all at once
+    defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
+  };
+  boats?: {
+    every?: number; // ticks between boats to bots / free land
+  };
+  structures?: {
+    ratioPerCity?: Partial<Record<"port" | "fac" | "sam" | "silo", number>>;
+    first?: "city" | "port" | "fac";
+    siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
+  };
+  // Each map plays a bit differently (Bembe): what training found per map, over the rest
+  maps?: Record<string, Pick<TrainerPolicy, "attack" | "boats" | "structures">>;
+}
+
+// The policy with its own map's numbers on top (one copy per policy and map)
+const perMap = new WeakMap<TrainerPolicy, Map<string, TrainerPolicy>>();
+function forMap(p: TrainerPolicy, map: string): TrainerPolicy {
+  const m = p.maps?.[map];
+  if (m === undefined) return p;
+  let byMap = perMap.get(p);
+  if (byMap === undefined) perMap.set(p, (byMap = new Map()));
+  let merged = byMap.get(map);
+  if (merged === undefined) {
+    merged = {
+      ...p,
+      attack: { ...p.attack, ...m.attack },
+      boats: { ...p.boats, ...m.boats },
+      structures: {
+        ...p.structures,
+        ...m.structures,
+        ratioPerCity: {
+          ...p.structures?.ratioPerCity,
+          ...m.structures?.ratioPerCity,
+        },
+      },
+    };
+    byMap.set(map, merged);
+  }
+  return merged;
+}
+
+let cachedSource: string | undefined;
+let cached: TrainerPolicy | null = null;
+
+// Self-play training (tools/trainer-selfplay): each bot of a game gets its own policy,
+// by player name. Empty in the browser game.
+const overrides = new Map<string, TrainerPolicy>();
+export function setTrainerPolicyFor(
+  name: string,
+  policy: TrainerPolicy | null,
+) {
+  if (policy === null) overrides.delete(name);
+  else overrides.set(name, policy);
+}
+
+export function trainerPolicy(
+  game: Game,
+  playerName?: string,
+): TrainerPolicy | null {
+  const map = game.config().gameConfig().gameMap;
+  if (playerName !== undefined && overrides.has(playerName)) {
+    return forMap(overrides.get(playerName)!, map);
+  }
+  const src = game.config().gameConfig().trainerPolicy;
+  if (src === undefined || src === null || src === "") return null;
+  if (src !== cachedSource) {
+    cachedSource = src;
+    try {
+      cached = JSON.parse(src) as TrainerPolicy;
+    } catch {
+      cached = null;
+    }
+  }
+  return cached === null ? null : forMap(cached, map);
+}
+
+const clamp = (x: number | undefined, lo: number, hi: number) =>
+  typeof x === "number" && Number.isFinite(x)
+    ? Math.min(hi, Math.max(lo, x))
+    : undefined;
+
+export function learnedRatio(value: number | undefined): number | undefined {
+  return clamp(value, 0.02, 0.95);
+}
+
+export function learnedAttackRate(
+  value: number | undefined,
+): number | undefined {
+  const v = clamp(value, 15, 150);
+  return v === undefined ? undefined : Math.round(v);
+}
+
+export const POLICY_UNIT: Record<string, UnitType> = {
+  port: UnitType.Port,
+  fac: UnitType.Factory,
+  sam: UnitType.SAMLauncher,
+  silo: UnitType.MissileSilo,
+  city: UnitType.City,
+};
+
+/** True in a TRAINER.PRO game (the opponent is our bot, not a plain nation). */
+export function isTrainerGame(game: Game): boolean {
+  return game.config().gameConfig().trainerBotName !== undefined;
+}
+
+// Without learned values: a far boat every 30 s. Far boats carry 1% of the troops
+// (Bembe): they only open a beachhead, the land attack from it follows.
+const DEFAULT_BOAT_EVERY = 300;
+const FAR_BOAT_RATIO = 0.01;
+
+/** How often and how big the trainer bot's far boats are, or null outside TRAINER.PRO. */
+export function trainerBoatPlan(
+  game: Game,
+  playerName?: string,
+): { every: number; ratio: number } | null {
+  if (!isTrainerGame(game)) return null;
+  const learned = trainerPolicy(game, playerName)?.boats;
+  const every = clamp(learned?.every, 100, 1800);
+  return {
+    every: every === undefined ? DEFAULT_BOAT_EVERY : Math.round(every),
+    ratio: FAR_BOAT_RATIO,
+  };
+}
+
+/** Troops vs the opponent's from which the trainer bot, walled in with no coast, breaks through it. */
+export const TRAINER_RING_BREAK = 1.1;
+
+/** Troops vs the opponent's whole army from which the trainer bot raids; a raid also keeps half their army home. */
+export const TRAINER_RAID_EDGE = 1.6;
+
+/** Gold the trainer bot needs before it fires a hydrogen bomb at an opponent without a silo. */
+export const TRAINER_HYDRO_GOLD = 5_000_000n;
+
+/** True on a compact map: no missile silo and no warships there (Bembe), cities instead. */
+export function isCompactMap(game: Game): boolean {
+  return game.config().gameConfig().gameMapSize === GameMapSize.Compact;
+}
+
+/** The trainer bot's opponent: the human, else (self-play) the other nation. */
+export function trainerOpponentOf(game: Game, player: Player): Player | null {
+  if (!isTrainerGame(game)) return null;
+  const alive = game.players().filter((p) => p.isAlive() && p !== player);
+  return (
+    alive.find((p) => p.type() === PlayerType.Human) ??
+    alive.find((p) => p.type() === PlayerType.Nation) ??
+    null
+  );
+}
+
+// Troops grow by (10 + troops^0.73 / 4) * (1 - troops / max), fastest at
+// 0.73 / 1.73 = 42% of max: pros keep their army near there and attack with the rest,
+// in boats of about 7% each instead of along the whole border (Bembe).
+const GROWTH_RATIO = 0.42;
+const PUNCH_RATIO = 0.07;
+// Half-way of the plain nation's reserve (30-40%); training moves it
+const HOME_SHARE = 0.35;
+// With twice the opponent's troops, a big attack pays off (Bembe). Fast raids (90% in,
+// back after a few seconds: big attacks move faster) start off; training tries them.
+const CRUSH_RATIO = 2;
+const RAID_TICKS = 30;
+// Racing the opponent to the bots it borders stretched the bot thin along its border, open
+// to attacks (Kris, 2026-10-13): bots that round off our land come first now, and the
+// cut-off pull is a small learned weight.
+const CUTOFF_WEIGHT = 0;
+// Bembe walled the bot in (2026-10-13): with under 30% of its land border still on bots
+// or free land, it breaks out to those bots at once.
+const BREAK_OUT = 0.3;
+// Small attacks into a player who defends at once just burn troops (Bembe): only with 20%
+// more troops than them. Boat stacking (3 boats of 40%, then all in) starts off; training
+// tries it.
+const PRESS_RATIO = 1.2;
+const STACK_RATIO = 0.4;
+// Only the attack that takes a bot under 100 tiles gets its gold (Bembe, 2026-10-13): a
+// bot the opponent is eating gets sniped by us once it is down to 400 tiles.
+const SNIPE_TILES = 400;
+// One bot at a time for 3 minutes was too slow (Kris): one more bot every 90 s of play
+const BOT_RAMP = 900;
+// Think a step ahead when picking bots (Kris/Bembe): half the land a bot opens up counts
+const LOOKAHEAD = 0.5;
+// A player who stops attacking for 15 s is saving up for a big strike (Bembe)
+const BRACE_TICKS = 150;
+
+export interface TrainerAttackPlan {
+  growth: number;
+  homeShare: number;
+  punch: number;
+  crush: number;
+  raidEvery: number | null;
+  raidTicks: number;
+  cutoff: number;
+  breakOut: number;
+  press: number;
+  stackEvery: number | null;
+  stackRatio: number;
+  snipeTiles: number;
+  botRamp: number;
+  lookahead: number;
+  braceTicks: number;
+  atomGold: number;
+  defend: boolean;
+  trickle: boolean;
+}
+
+/** How the trainer bot fights the opponent, or null outside TRAINER.PRO. */
+export function trainerAttackPlan(
+  game: Game,
+  playerName?: string,
+): TrainerAttackPlan | null {
+  if (!isTrainerGame(game)) return null;
+  const learned = trainerPolicy(game, playerName)?.attack;
+  const raidEvery = clamp(learned?.raidEvery, 0, 3000) ?? 0;
+  const stackEvery = clamp(learned?.stackEvery, 0, 3000) ?? 0;
+  return {
+    growth: clamp(learned?.growthRatio, 0.2, 0.7) ?? GROWTH_RATIO,
+    homeShare: clamp(learned?.homeShare, 0.15, 0.6) ?? HOME_SHARE,
+    punch: clamp(learned?.punchRatio, 0.02, 0.2) ?? PUNCH_RATIO,
+    crush: clamp(learned?.crushRatio, 1.2, 5) ?? CRUSH_RATIO,
+    raidEvery: raidEvery < 300 ? null : Math.round(raidEvery),
+    raidTicks: Math.round(clamp(learned?.raidTicks, 10, 100) ?? RAID_TICKS),
+    cutoff: clamp(learned?.cutoffWeight, -1, 1) ?? CUTOFF_WEIGHT,
+    breakOut: clamp(learned?.breakOut, 0.05, 0.6) ?? BREAK_OUT,
+    // never less than 20% more troops than them: training went to 0.5 against itself
+    press: clamp(learned?.pressRatio, 1.2, 3) ?? PRESS_RATIO,
+    stackEvery: stackEvery < 300 ? null : Math.round(stackEvery),
+    stackRatio: clamp(learned?.stackRatio, 0.2, 0.6) ?? STACK_RATIO,
+    snipeTiles: Math.round(clamp(learned?.snipeTiles, 0, 1000) ?? SNIPE_TILES),
+    botRamp: Math.round(clamp(learned?.botRamp, 300, 3000) ?? BOT_RAMP),
+    lookahead: clamp(learned?.lookahead, 0, 2) ?? LOOKAHEAD,
+    braceTicks: Math.round(clamp(learned?.braceTicks, 0, 600) ?? BRACE_TICKS),
+    atomGold: Math.round(clamp(learned?.atomGold, 0, 5_000_000) ?? 0),
+    defend: (learned?.defend ?? 0) >= 0.5,
+    trickle: (learned?.trickle ?? 0) >= 0.5,
+  };
+}

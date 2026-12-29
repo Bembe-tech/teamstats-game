@@ -828,6 +828,7 @@ async function storeRecord(rec) {
       )
       .catch((e) => console.error("Cannot keep player reports:", e.message));
   delete rec.info.reports;
+  if (trainer.isTrainerRecord(rec)) return trainer.store(rec);
   const gz = zlib.gzipSync(Buffer.from(JSON.stringify(rec)));
   await fs.promises.writeFile(recordFile(id), gz);
   recordIndex = recordIndex.filter((g) => g.gameID !== id);
@@ -843,6 +844,38 @@ async function storeRecord(rec) {
   );
   return true;
 }
+
+// 1v1 training against our bot: games, comments and the report (trainer.cjs), next to the records.
+const trainer = require("./trainer.cjs")({
+  dir: RECORDS_DIR && ticketsOn ? path.join(RECORDS_DIR, "trainer") : "",
+  build: String(process.env.GIT_COMMIT || ""),
+  userId: (req) => userId(req),
+  siteCall: (p, body) => siteCall(p, body),
+  readJson: (req, max) => readJson(req, max),
+  sendJson: (res, code, v) => sendJson(res, code, v),
+  // A lobby without a host (it starts by itself when its one seat is taken), made by the admin bot's
+  // door of a worker: the page itself can never set the bot's part of a game's settings.
+  async createGame(config) {
+    const port = WORKER_BASE + Math.floor(Math.random() * NUM_WORKERS);
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/adminbot/create_game`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-bot-key": process.env.ADMIN_BOT_API_KEY || INTERNAL_KEY,
+        },
+        body: JSON.stringify(config),
+        signal: AbortSignal.timeout(8000),
+      });
+      const j = await r.json();
+      if (r.ok && j.gameID) return String(j.gameID);
+      console.error("Trainer game refused:", r.status, j.error);
+    } catch (e) {
+      console.error("Cannot make a trainer game:", e.message);
+    }
+    return null;
+  },
+});
 
 // A signed request to the site ({ body: base64url(JSON), sig }), checked there with /api/tsp/pubkey.
 async function siteCall(path, payload) {
@@ -1341,6 +1374,7 @@ location.replace(${scriptJson(safeTo)});
     });
     return sendJson(res, r.status, r.body);
   }
+  if (await trainer.handle(req, res, u)) return;
   // The whole finished game from a worker (Archive.ts sendRecordToFront), kept on disk.
   if (u.pathname === "/internal/game-record" && req.method === "POST") {
     if (
@@ -1450,18 +1484,21 @@ location.replace(${scriptJson(safeTo)});
   const recM = /^\/api\/tsp\/game\/([A-Za-z0-9]{4,16})$/.exec(u.pathname);
   if (recM && (req.method === "GET" || req.method === "HEAD")) {
     if (!RECORDS_DIR) return sendJson(res, 404, { error: "not found" });
-    let gz;
-    try {
-      gz = await fs.promises.readFile(recordFile(recM[1]));
-    } catch {
-      return sendJson(res, 404, { error: "not found" });
+    const own = await trainer.read(recM[1], req); // a training game: only for its player and admins
+    let gz = own;
+    if (!gz) {
+      try {
+        gz = await fs.promises.readFile(recordFile(recM[1]));
+      } catch {
+        return sendJson(res, 404, { error: "not found" });
+      }
+      gz = withoutReports(gz);
     }
-    gz = withoutReports(gz);
     const gzipOk = /gzip/.test(String(req.headers["accept-encoding"] || ""));
     const body = gzipOk ? gz : zlib.gunzipSync(gz);
     res.writeHead(200, {
       "Content-Type": "application/json",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": own ? "private, no-store" : "public, max-age=3600",
       ...(gzipOk ? { "Content-Encoding": "gzip" } : {}),
       "Content-Length": body.length,
     });

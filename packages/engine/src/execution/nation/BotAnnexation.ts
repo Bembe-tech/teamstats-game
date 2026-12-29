@@ -28,11 +28,14 @@ export function walledInBots(
 }
 
 // Bots to attack, best first: a checkerboard of bots across our front and the row behind it is
-// left to be annexed for free, and the bots walling them in go first
+// left to be annexed for free, and the bots walling them in go first. `lookahead` (TRAINER.PRO,
+// Kris/Bembe 2026-10-13: bot choice decides how fast you grow) also counts the land of the bots
+// behind a front bot that only taking it opens up, shared between the front bots touching them.
 export function planBotAttacks(
   game: Game,
   player: Player,
   bots: Player[],
+  lookahead = 0,
 ): Player[] {
   const scanner = new BotScanner(game, player);
   const region = new Map<Player, BotSurroundings>();
@@ -73,9 +76,30 @@ export function planBotAttacks(
     }
   }
 
-  // Most land per bot troop, counting the land it walls in
+  // The land behind each front bot that taking it opens up
+  const opensUp = new Map<Player, number>();
+  if (lookahead > 0) {
+    const frontSet = new Set(front);
+    const touchedBy = new Map<Player, number>();
+    for (const bot of front) {
+      for (const other of region.get(bot)!.bots) {
+        if (!frontSet.has(other))
+          touchedBy.set(other, (touchedBy.get(other) ?? 0) + 1);
+      }
+    }
+    for (const bot of front) {
+      let land = 0;
+      for (const other of region.get(bot)!.bots) {
+        const n = touchedBy.get(other);
+        if (n !== undefined) land += other.numTilesOwned() / n;
+      }
+      opensUp.set(bot, land * lookahead);
+    }
+  }
+
+  // Most land per bot troop, counting the land it walls in (and opens up)
   const value = (bot: Player) =>
-    (bot.numTilesOwned() + (walledIn.get(bot) ?? 0)) /
+    (bot.numTilesOwned() + (walledIn.get(bot) ?? 0) + (opensUp.get(bot) ?? 0)) /
     Math.max(1, bot.troops());
   const byValue = (a: Player, b: Player) => value(b) - value(a);
   const targets = bots

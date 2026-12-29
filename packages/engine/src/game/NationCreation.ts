@@ -31,6 +31,42 @@ export function createNationsForGame(
   numHumans: number,
   random: PseudoRandom,
 ): Nation[] {
+  const nations = createNations(
+    gameStart,
+    manifestNations,
+    additionalNations,
+    numHumans,
+    random,
+  );
+  // TRAINER.PRO: the opponent carries our name instead of a country.
+  const botName = gameStart.config.trainerBotName;
+  if (botName === undefined) return nations;
+  return nations.map(
+    (n) =>
+      new Nation(
+        n.spawnCell,
+        new PlayerInfo(
+          botName,
+          PlayerType.Nation,
+          null,
+          n.playerInfo.id,
+          false,
+          null,
+          [],
+          null,
+          null,
+        ),
+      ),
+  );
+}
+
+function createNations(
+  gameStart: GameStartInfo,
+  manifestNations: ManifestNation[],
+  additionalNations: AdditionalNation[],
+  numHumans: number,
+  random: PseudoRandom,
+): Nation[] {
   const toNation = (n: ManifestNation): Nation =>
     new Nation(
       n.coordinates !== undefined

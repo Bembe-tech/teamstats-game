@@ -1,0 +1,9 @@
+[Unit]
+Description=Trening bota 1v1 co noc o 1:00
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 Europe/Warsaw
+Persistent=false
+
+[Install]
+WantedBy=timers.target

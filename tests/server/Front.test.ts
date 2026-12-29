@@ -54,10 +54,11 @@ beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "front-"));
   // the front finds static/ next to its own folder
   fs.mkdirSync(path.join(dir, "teamstats"));
-  fs.copyFileSync(
-    path.join(root, "teamstats/front.cjs"),
-    path.join(dir, "teamstats/front.cjs"),
-  );
+  for (const file of ["front.cjs", "trainer.cjs"])
+    fs.copyFileSync(
+      path.join(root, "teamstats", file),
+      path.join(dir, "teamstats", file),
+    );
   fs.mkdirSync(path.join(dir, "static/_assets/maps"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "static/_assets/maps/map.abc.bin.br"),

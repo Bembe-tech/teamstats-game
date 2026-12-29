@@ -124,6 +124,21 @@ export class WinCheckExecution implements Execution {
       }
     }
 
+    // 1v1 Trainer: over the moment the player or our bot is gone, however many
+    // tribes are left. A player who never spawned has not lost: they get to
+    // keep looking until they leave.
+    if (this.mg.config().gameConfig().trainerBotName !== undefined) {
+      const sides = this.mg
+        .allPlayers()
+        .filter((p) => p.type() !== PlayerType.Bot && p.hasSpawned());
+      const alive = sides.filter((p) => p.isAlive());
+      if (sides.length === 2 && alive.length === 1) {
+        this.mg.setWinner(alive[0], this.mg.stats().stats());
+        this.active = false;
+        return;
+      }
+    }
+
     // A bot can't win ranked FFA: the API only rates a winner who was in the
     // match, so the largest human takes the threshold or the timer. Ranked 1v1
     // keeps the old rule so archived 1v1 replays still resolve the same way.

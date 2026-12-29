@@ -14,11 +14,19 @@ import "../ReturnToGame";
 import { clanWaiting } from "../TspClans";
 import "../TspLastGames";
 import "../TspPublicLobbies";
+import { trainerInfo, type TrainerInfo } from "../TspTrainer";
 import { getCurrentLanguage, translateText } from "../Utils";
 import "./TspGraphics";
 import "./TspHomeLook";
 
-type Panel = "create" | "lobbies" | "clans" | "look" | "games" | "graphics";
+type Panel =
+  | "create"
+  | "lobbies"
+  | "clans"
+  | "look"
+  | "games"
+  | "graphics"
+  | "trainer";
 
 // Asked at every render: the language arrives after the first one.
 const modes = () => [
@@ -93,7 +101,9 @@ ${HOME} .ts-stream-note{display:block;color:#f6cf6b;font-weight:600}
   .tsm-top{column-gap:12px;align-items:center;margin-bottom:clamp(6px,2dvh,16px)}
   .tsm-top .tsm-sub{margin:0;font-size:15px}
   .tsm-lang{gap:0}
-  .tsm-item{padding:.75dvh 0;font-size:clamp(20px,4.1dvh,44px)}.tsm-item.main{font-size:clamp(30px,6dvh,64px)}
+  .tsm-item{padding:.75dvh 0;font-size:clamp(20px,4.1dvh,44px)}
+  .tsm-menu.more .tsm-item:not(.main){padding:.35dvh 0}
+  .tsm-item.main{font-size:clamp(30px,6dvh,64px)}
   ${HOME} page-footer footer{padding:2px 0 max(6px,env(safe-area-inset-bottom))}
   ${HOME} page-footer footer *{font-size:10px;line-height:1.35}
   ${HOME} .ts-stream-note{padding:0 16px;text-align:center}
@@ -166,6 +176,8 @@ export class TspHomeMenu extends LitElement {
   @state() private panel: Panel = "create";
   /** Applications to the player's clan that wait for their answer. */
   @state() private waiting = 0;
+  /** The 1v1 bot training, for players with the permission TRAINER. */
+  @state() private trainer: TrainerInfo = { trainer: false };
   private waitingTimer: ReturnType<typeof setInterval> | undefined;
 
   createRenderRoot() {
@@ -180,6 +192,7 @@ export class TspHomeMenu extends LitElement {
 
   private show(panel: Panel) {
     this.panel = panel;
+    this.querySelector(".tsm-scroll")?.scrollTo(0, 0);
     if (panel === "create") backStack.remove(this.backLayer);
     else backStack.open(this.backLayer);
   }
@@ -199,6 +212,7 @@ export class TspHomeMenu extends LitElement {
     window.addEventListener("tsp-home-panel", this.onPanel);
     window.addEventListener("tsp-clan-changed", this.askWaiting);
     void clanWaiting().then((n) => (this.waiting = n));
+    void trainerInfo().then((t) => (this.trainer = t));
     this.waitingTimer = setInterval(this.askWaiting, 60_000);
   }
 
@@ -273,7 +287,18 @@ export class TspHomeMenu extends LitElement {
         return html`<tsp-last-games></tsp-last-games>`;
       case "graphics":
         return html`<tsp-graphics></tsp-graphics>`;
+      case "trainer":
+        return html`<tsp-trainer
+          .full=${true}
+          .info=${this.trainer}
+        ></tsp-trainer>`;
       case "create":
+        // their window instead of the list of modes; Create Lobby stays in the menu
+        if (this.trainer.trainer)
+          return html`<tsp-trainer
+            .info=${this.trainer}
+            .onMore=${() => this.show("trainer")}
+          ></tsp-trainer>`;
         return html`<h2>${translateText("tsp_home.modes")}</h2>
           <p>${translateText("tsp_home.modes_desc")}</p>
           <ul class="tsm-modes">
@@ -300,7 +325,7 @@ export class TspHomeMenu extends LitElement {
             ${this.languages()}
           </div>
           <nav
-            class="tsm-menu"
+            class="tsm-menu ${this.trainer.trainer ? "more" : ""}"
             aria-label=${translateText("tsp_home.main_menu")}
           >
             <button type="button" class="tsm-item main" @click=${this.onCreate}>
@@ -314,6 +339,11 @@ export class TspHomeMenu extends LitElement {
               >
             </button>
             ${this.actionItem(translateText("main.join"), this.onJoin)}
+            ${
+              this.trainer.trainer
+                ? this.panelItem("trainer", translateText("tsp_trainer.menu"))
+                : nothing
+            }
             ${this.panelItem("lobbies", translateText("tsp_home.public_lobbies"))}
             ${this.panelItem("clans", translateText("tsp_home.clans"), "", this.waiting)}
             ${this.panelItem("look", translateText("tsp_look.skin_effects"))}

@@ -46,7 +46,15 @@ import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
 import { tutorialSilo, tutorialWarship } from "./nation/TutorialSilo";
+import {
+  isTrainerGame,
+  learnedAttackRate,
+  learnedRatio,
+  TRAINER_HYDRO_GOLD,
+  trainerPolicy,
+} from "./nation/TrainerPolicy";
 import { SpawnExecution } from "./SpawnExecution";
+import { getSpawnTiles } from "./Util";
 import { PirateBehavior } from "./nation/PirateBehavior";
 import {
   isStrongNation,
@@ -64,11 +72,21 @@ const NATION_ECHO_LOOKBACK_S = 8;
 const NATION_ECHO_LOSS_SHARE = 0.2;
 const NATION_ECHO_MIN_LAND = 400;
 
+// TRAINER.PRO spawn choice (trainerBestSpawn): how much a spawn far from the ocean and one near
+// the human cost, against the tribes' land per troop around it
+const TRAINER_SPAWN_SEA_WEIGHT = 2;
+const TRAINER_SPAWN_HUMAN_WEIGHT = 3;
+
 export class NationExecution implements Execution {
   private active = true;
   private random: PseudoRandom;
   private behaviorsInitialized = false;
   private spawnExecAdded = false;
+  // TRAINER.PRO: tick our SpawnExecution was queued. It can find its tile taken by then
+  // (another spawn landed there the same tick) and give up: then we pick again.
+  private spawnExecTick: number | null = null;
+  // TRAINER.PRO: the human spawn tile our spot was picked against (we move when theirs does)
+  private pickedAgainst: TileRef | undefined = undefined;
   private emojiBehavior!: NationEmojiBehavior;
   private mirvBehavior!: NationMIRVBehavior;
   private attackBehavior!: NationAttackBehavior;
@@ -127,6 +145,23 @@ export class NationExecution implements Execution {
   init(mg: Game) {
     this.mg = mg;
     this.attackRate = this.getAttackRate();
+    // TRAINER.PRO: trained numbers replace the random ones.
+    const learned = trainerPolicy(mg, this.nation.playerInfo.name)?.attack;
+    if (learned) {
+      this.triggerRatio =
+        learnedRatio(learned.triggerRatio) ?? this.triggerRatio;
+      this.reserveRatio =
+        learnedRatio(learned.reserveRatio) ?? this.reserveRatio;
+      this.expandRatio = learnedRatio(learned.expandRatio) ?? this.expandRatio;
+      const rate = learnedAttackRate(learned.attackRate);
+      if (rate !== undefined) {
+        // Difficulty still sets the reaction speed around the learned pace.
+        const speed = { Easy: 1.6, Medium: 1.2, Hard: 1, Impossible: 0.8 }[
+          mg.config().gameConfig().difficulty
+        ];
+        this.attackRate = Math.max(10, Math.round(rate * speed));
+      }
+    }
     this.attackTick = this.random.nextInt(0, this.attackRate);
 
     if (!this.mg.hasPlayer(this.nation.playerInfo.id)) {
@@ -213,6 +248,47 @@ export class NationExecution implements Execution {
       return;
     }
 
+    // TRAINER.PRO (Bembe, 2026-11-01): the bot spawns after the human, at the spot that suits
+    // it best against theirs (trainerBestSpawn), and moves at once whenever they move theirs
+    // during the spawn phase. If the phase is already over, it spawns right after it.
+    if (this.waitsForHuman()) {
+      if (this.mg.inSpawnPhase()) {
+        const theirs = this.mg
+          .allPlayers()
+          .find((p) => p.type() === PlayerType.Human)
+          ?.spawnTile();
+        if (theirs === undefined || theirs === this.pickedAgainst) return;
+        if (
+          this.spawnExecAdded &&
+          !this.player.hasSpawned() &&
+          !this.spawnFailed(ticks)
+        )
+          return;
+        const tile = this.trainerBestSpawn();
+        if (tile === null) return;
+        this.pickedAgainst = theirs;
+        this.mg.addExecution(
+          new SpawnExecution(this.gameID, this.nation.playerInfo, tile),
+        );
+        this.spawnExecAdded = true;
+        this.spawnExecTick = ticks;
+        return;
+      }
+      if (!this.spawnExecAdded && !this.player.hasSpawned()) {
+        const tile = this.trainerBestSpawn();
+        this.mg.addExecution(
+          new SpawnExecution(
+            this.gameID,
+            this.nation.playerInfo,
+            tile ?? undefined,
+          ),
+        );
+        this.spawnExecAdded = true;
+        this.spawnExecTick = ticks;
+        return;
+      }
+    }
+
     if (this.mg.inSpawnPhase()) {
       if (this.player.hasSpawned()) {
         // Already on the map — periodically re-spawn so the nation
@@ -222,7 +298,8 @@ export class NationExecution implements Execution {
         }
       } else if (this.spawnExecAdded) {
         // First SpawnExecution already queued, wait for it to land.
-        return;
+        if (!isTrainerGame(this.mg) || !this.spawnFailed(ticks)) return;
+        this.spawnExecAdded = false;
       }
       // Place nations without a spawn cell (Dynamically created for HumansVsNations) randomly by SpawnExecution
       if (this.nation.spawnCell === undefined) {
@@ -275,11 +352,20 @@ export class NationExecution implements Execution {
         new SpawnExecution(this.gameID, this.nation.playerInfo, rl),
       );
       this.spawnExecAdded = true;
+      if (isTrainerGame(this.mg)) this.spawnExecTick = ticks;
       return;
     }
 
     // Spawn phase already ended but our SpawnExecution hasn't fired yet — wait.
     if (this.spawnExecAdded && !this.player.hasSpawned()) {
+      // TRAINER.PRO: it failed and the phase is over: without this the bot never showed up
+      // (1 in ~300 self-play games). A spawn anywhere free instead.
+      if (isTrainerGame(this.mg) && this.spawnFailed(ticks)) {
+        this.mg.addExecution(
+          new SpawnExecution(this.gameID, this.nation.playerInfo),
+        );
+        this.spawnExecTick = null;
+      }
       return;
     }
 
@@ -322,8 +408,33 @@ export class NationExecution implements Execution {
     if (this.mg.config().timeWarp() && ticks % 10 === this.attackTick % 10) {
       this.maybeTimeEcho(ticks);
     }
+    // TRAINER.PRO: keep a silo while the opponent has one (to nuke it) or once we
+    // can afford the hydrogen bomb; a silo they destroy gets rebuilt. It also goes up
+    // early, with siloCities cities: one built only after theirs loses the race to nuke
+    // the other silo first (Bembe, 2026-10-13, after Kris's 4 atom bombs).
+    const opponent = this.nukeBehavior.trainerOpponent();
+    const siloCities = Math.round(
+      Math.min(
+        10,
+        Math.max(
+          1,
+          trainerPolicy(this.mg, this.nation.playerInfo.name)?.structures
+            ?.siloCities ?? 3,
+        ),
+      ),
+    );
+    if (
+      opponent !== null &&
+      (opponent.units(UnitType.MissileSilo).length > 0 ||
+        this.player.gold() >= TRAINER_HYDRO_GOLD ||
+        this.player.unitsOwned(UnitType.City) >= siloCities)
+    ) {
+      this.structureBehavior.buildSiloIfMissing();
+    }
 
     this.attackBehavior.followUpLandings();
+    this.attackBehavior.endTrainerRaid();
+    this.attackBehavior.noteStackBoats();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
     this.structureBehavior.upgradeSamsAgainstHydros();
@@ -452,6 +563,99 @@ export class NationExecution implements Execution {
     this.behaviorsInitialized = true;
   }
 
+  /** A TRAINER.PRO game with a human opponent: we spawn after them. */
+  private waitsForHuman(): boolean {
+    return (
+      isTrainerGame(this.mg) &&
+      this.mg.allPlayers().some((p) => p.type() === PlayerType.Human)
+    );
+  }
+
+  /**
+   * TRAINER.PRO: where to spawn once the human has. Candidates: a spread
+   * of free land. Each scores the tribes within reach by land per troop
+   * (cheap land, quick to wall in and annex), wants the ocean within reach (an inland
+   * spawn got ringed and annexed by Bembe, 2026-11-01) and stays away from the human.
+   */
+  private trainerBestSpawn(): TileRef | null {
+    const mg = this.mg;
+    const human = mg
+      .allPlayers()
+      .find(
+        (p) => p.type() === PlayerType.Human && p.spawnTile() !== undefined,
+      );
+    const humanTile = human?.spawnTile();
+    const tribes = mg
+      .allPlayers()
+      .filter(
+        (p) =>
+          p.type() === PlayerType.Bot &&
+          p.isAlive() &&
+          p.spawnTile() !== undefined,
+      );
+    const candidates: TileRef[] = [];
+    for (let i = 0; i < 300; i++) {
+      candidates.push(
+        mg.ref(
+          this.random.nextInt(0, mg.width()),
+          this.random.nextInt(0, mg.height()),
+        ),
+      );
+    }
+    // Ocean shore, sampled on a coarse grid, to measure how far the sea is
+    const shore: TileRef[] = [];
+    for (let y = 0; y < mg.height(); y += 6) {
+      for (let x = 0; x < mg.width(); x += 6) {
+        const t = mg.ref(x, y);
+        if (mg.isLand(t) && mg.isOceanShore(t)) shore.push(t);
+      }
+    }
+    const reach = Math.max(
+      40,
+      Math.round(Math.min(mg.width(), mg.height()) / 12),
+    );
+    let best: TileRef | null = null;
+    let bestScore = -Infinity;
+    for (const c of candidates) {
+      if (!mg.isLand(c) || mg.hasOwner(c) || mg.isImpassable(c)) continue;
+      if (getSpawnTiles(mg, c, false).length < 10) continue;
+      let land = 0;
+      for (const b of tribes) {
+        const d = Math.sqrt(mg.euclideanDistSquared(c, b.spawnTile()!));
+        if (d <= reach * 2)
+          land +=
+            (b.numTilesOwned() / Math.max(1, b.troops())) *
+            (1 - d / (reach * 2));
+      }
+      let sea = Infinity;
+      for (const t of shore) sea = Math.min(sea, mg.manhattanDist(c, t));
+      const toHuman =
+        humanTile === undefined
+          ? Infinity
+          : Math.sqrt(mg.euclideanDistSquared(c, humanTile));
+      const score =
+        land -
+        (sea > reach ? (sea - reach) / reach : 0) * TRAINER_SPAWN_SEA_WEIGHT -
+        (toHuman < reach * 2 ? (reach * 2 - toHuman) / reach : 0) *
+          TRAINER_SPAWN_HUMAN_WEIGHT;
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** Our queued SpawnExecution ran (it runs the next tick) and we are still not on the map. */
+  private spawnFailed(ticks: number): boolean {
+    return (
+      this.spawnExecTick !== null &&
+      ticks - this.spawnExecTick >= 3 &&
+      this.player !== null &&
+      !this.player.hasSpawned()
+    );
+  }
+
   private randomSpawnLand(delta = 25): TileRef | null {
     if (this.nation.spawnCell === undefined) throw new Error("not initialized");
 
@@ -562,8 +766,12 @@ export class NationExecution implements Execution {
   }
 
   snapshot(w: SnapshotWriter): ExecRecord {
-    // TeamStats.Pro strong nations / pirates keep state that is not saved.
-    if (this.strongBehavior !== null || this.pirateBehavior !== null) {
+    // TeamStats.Pro strong nations / pirates / the 1v1 Trainer bot keep state that is not saved.
+    if (
+      this.strongBehavior !== null ||
+      this.pirateBehavior !== null ||
+      (this.mg !== undefined && isTrainerGame(this.mg))
+    ) {
       return tspSnapshotUnsupported(this);
     }
     // The nation is normally one of the game's own; store it by index so
@@ -626,6 +834,8 @@ export class NationExecution implements Execution {
     this.spawnExecAdded = s.spawnExecAdded;
     this.strongBehavior = null;
     this.pirateBehavior = null;
+    this.spawnExecTick = null;
+    this.pickedAgainst = undefined;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (this as any).landSamples = [...(s.landSamples ?? [])];
     this.decisions = s.decisions ?? 0;

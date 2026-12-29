@@ -1,0 +1,24 @@
+[Unit]
+Description=Nocny trening bota 1v1 (TeamStats Game)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=trening
+ExecStart=/bin/sh /opt/trening-bota/app/home-server/trening-bota.sh
+# strona i Ashen Descent zawsze mają pierwszeństwo
+Nice=19
+CPUWeight=5
+CPUQuota=350%
+IOSchedulingClass=idle
+MemoryMax=4G
+MemorySwapMax=0
+OOMScoreAdjust=900
+# trening z testem kończy się sam; to tylko na wypadek zawieszenia
+TimeoutStartSec=8h
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/trening-bota

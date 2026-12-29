@@ -1,0 +1,150 @@
+{
+  "version": "2.01",
+  "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
+  "trainings": 1,
+  "round": 6,
+  "games": 96,
+  "maps": {
+    "Australia": {
+      "v": 1,
+      "attack": {
+        "triggerRatio": 0.5,
+        "reserveRatio": 0.3,
+        "expandRatio": 0.1,
+        "attackRate": 40,
+        "homeShare": 0.35,
+        "growthRatio": 0.42,
+        "punchRatio": 0.07,
+        "crushRatio": 2,
+        "raidEvery": 0,
+        "raidTicks": 30,
+        "cutoffWeight": 0,
+        "breakOut": 0.3,
+        "pressRatio": 1.2,
+        "stackEvery": 0,
+        "stackRatio": 0.4,
+        "snipeTiles": 400,
+        "botRamp": 900,
+        "lookahead": 0.5,
+        "braceTicks": 150,
+        "atomGold": 0,
+        "defend": 1
+      },
+      "boats": {
+        "every": 300
+      },
+      "structures": {
+        "ratioPerCity": {
+          "port": 0.75
+        },
+        "siloCities": 3
+      }
+    },
+    "Iceland": {
+      "v": 1,
+      "attack": {
+        "triggerRatio": 0.5,
+        "reserveRatio": 0.3,
+        "expandRatio": 0.1,
+        "attackRate": 40,
+        "homeShare": 0.35,
+        "growthRatio": 0.42,
+        "punchRatio": 0.07,
+        "crushRatio": 2,
+        "raidEvery": 0,
+        "raidTicks": 30,
+        "cutoffWeight": 0,
+        "breakOut": 0.3,
+        "pressRatio": 1.2,
+        "stackEvery": 0,
+        "stackRatio": 0.4,
+        "snipeTiles": 400,
+        "botRamp": 900,
+        "lookahead": 0.5,
+        "braceTicks": 150,
+        "atomGold": 0,
+        "defend": 1
+      },
+      "boats": {
+        "every": 300
+      },
+      "structures": {
+        "ratioPerCity": {
+          "port": 0.75
+        },
+        "siloCities": 3
+      }
+    },
+    "Asia": {
+      "v": 1,
+      "attack": {
+        "triggerRatio": 0.5,
+        "reserveRatio": 0.3,
+        "expandRatio": 0.1,
+        "attackRate": 40,
+        "homeShare": 0.35,
+        "growthRatio": 0.42,
+        "punchRatio": 0.07,
+        "crushRatio": 2,
+        "raidEvery": 0,
+        "raidTicks": 30,
+        "cutoffWeight": 0,
+        "breakOut": 0.3,
+        "pressRatio": 1.2,
+        "stackEvery": 0,
+        "stackRatio": 0.4,
+        "snipeTiles": 400,
+        "botRamp": 900,
+        "lookahead": 0.5,
+        "braceTicks": 150,
+        "atomGold": 0,
+        "defend": 1
+      },
+      "boats": {
+        "every": 300
+      },
+      "structures": {
+        "ratioPerCity": {
+          "port": 0.75
+        },
+        "siloCities": 3
+      }
+    },
+    "Europe Classic": {
+      "v": 1,
+      "attack": {
+        "triggerRatio": 0.5,
+        "reserveRatio": 0.3,
+        "expandRatio": 0.1,
+        "attackRate": 40,
+        "homeShare": 0.35,
+        "growthRatio": 0.42,
+        "punchRatio": 0.07,
+        "crushRatio": 2,
+        "raidEvery": 0,
+        "raidTicks": 30,
+        "cutoffWeight": 0,
+        "breakOut": 0.3,
+        "pressRatio": 1.2,
+        "stackEvery": 0,
+        "stackRatio": 0.4,
+        "snipeTiles": 400,
+        "botRamp": 900,
+        "lookahead": 0.5,
+        "braceTicks": 150,
+        "atomGold": 0,
+        "defend": 1
+      },
+      "boats": {
+        "every": 300
+      },
+      "structures": {
+        "ratioPerCity": {
+          "port": 0.75
+        },
+        "siloCities": 3
+      }
+    }
+  },
+  "pool": {}
+}

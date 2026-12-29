@@ -46,6 +46,7 @@ import {
   savedLooks,
 } from "../../components/card/SavedLooks";
 import "../../components/OfIcon";
+import "../../TspTrainer";
 import "./EndCardSection";
 import { cosmeticSelectionLabel } from "../../components/CosmeticPresentation";
 import {
@@ -781,6 +782,17 @@ export class WinModal extends LitElement implements Controller {
   }
 
   innerHtml() {
+    // TeamStats.Pro 1v1 Trainer: the player tells what the bot did wrong
+    const config = this.game?.config();
+    if (
+      config?.gameConfig().trainerBotName !== undefined &&
+      !config.isReplay() &&
+      this.game.myPlayer()
+    )
+      return html`<tsp-trainer-comment
+        class="mt-3 block"
+        .gameID=${this.game.gameID()}
+      ></tsp-trainer-comment>`;
     // TeamStats.Pro: no OpenFront promos (video, Steam, Discord, store)
     return nothing;
     // Poki doesn't allow promoting other platforms (see SteamWishlist), and

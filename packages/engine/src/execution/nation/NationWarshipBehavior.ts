@@ -26,6 +26,11 @@ import {
   NationEmojiBehavior,
 } from "./NationEmojiBehavior";
 import type { NukeFund } from "./NationUtils";
+import {
+  isCompactMap,
+  isTrainerGame,
+  trainerOpponentOf,
+} from "./TrainerPolicy";
 
 export class NationWarshipBehavior {
   // Track our transport ships we currently own
@@ -76,6 +81,7 @@ export class NationWarshipBehavior {
     this.trackedTradeShips = units(s.trackedTradeShips);
     this.trackedIncomingTransportShips = units(s.trackedIncomingTransportShips);
     this.dealtWithTransportShip = units(s.dealtWithTransportShip);
+    this.trainerIntercepted = new Set();
   }
 
   maybeSpawnWarship(): boolean {
@@ -83,6 +89,7 @@ export class NationWarshipBehavior {
     if (this.game.config().isUnitDisabled(UnitType.Warship)) {
       return false;
     }
+    if (isTrainerGame(this.game)) return this.trainerInterceptBoats();
     if (!this.random.chance(50)) {
       return false;
     }
@@ -139,9 +146,82 @@ export class NationWarshipBehavior {
   }
 
   trackShipsAndRetaliate(): void {
+    // TRAINER.PRO: warships don't pay off on compact maps (Bembe)
+    if (isTrainerGame(this.game) && isCompactMap(this.game)) return;
     this.trackTransportShipsAndRetaliate();
     this.trackTradeShipsAndRetaliate();
     this.trackIncomingTransportsAndRetaliate();
+  }
+
+  // TRAINER.PRO, normal maps (Bembe): the opponent boats round us to take bots or free
+  // land behind our back -> a port near its landing (if we have none) and a warship there.
+  private trainerIntercepted: Set<Unit> = new Set();
+  private trainerInterceptBoats(): boolean {
+    if (isCompactMap(this.game)) return false;
+    const opponent = trainerOpponentOf(this.game, this.player);
+    if (opponent === null) return false;
+    for (const boat of opponent.units(UnitType.TransportShip)) {
+      if (this.trainerIntercepted.has(boat)) continue;
+      const target = boat.targetTile();
+      if (
+        target === undefined ||
+        !boat.isActive() ||
+        boat.transportShipState().isRetreating
+      ) {
+        continue;
+      }
+      const owner = this.game.owner(target);
+      if (owner.isPlayer() && owner.type() !== PlayerType.Bot) continue;
+      if (this.game.manhattanDist(boat.tile(), target) < 30) continue;
+      const shore = this.nearestShore(target, 120);
+      if (shore === null) continue; // not behind us
+      if (this.warshipsCovering(target).length > 0) {
+        this.trainerIntercepted.add(boat);
+        continue;
+      }
+      if (this.player.units(UnitType.Port).length === 0) {
+        if (
+          this.player.gold() >= this.cost(UnitType.Port) &&
+          this.player.canBuild(UnitType.Port, shore) !== false
+        ) {
+          this.game.addExecution(
+            new ConstructionExecution(this.player, UnitType.Port, shore),
+          );
+        }
+        return false; // the warship follows once the port stands
+      }
+      if (this.player.gold() < this.cost(UnitType.Warship)) return false;
+      const water = this.warshipSpawnTile(target, 30);
+      if (
+        water === null ||
+        this.player.canBuild(UnitType.Warship, water) === false
+      )
+        continue;
+      this.game.addExecution(
+        new ConstructionExecution(this.player, UnitType.Warship, water),
+      );
+      this.trainerIntercepted.add(boat);
+      return true;
+    }
+    for (const boat of this.trainerIntercepted) {
+      if (!boat.isActive()) this.trainerIntercepted.delete(boat);
+    }
+    return false;
+  }
+
+  // Our shore tile closest to `tile`, within `range`
+  private nearestShore(tile: TileRef, range: number): TileRef | null {
+    let best: TileRef | null = null;
+    let bestDist = range;
+    this.player.borderTiles().forEach((t) => {
+      if (!this.game.isShore(t)) return;
+      const d = this.game.manhattanDist(t, tile);
+      if (d <= bestDist) {
+        best = t;
+        bestDist = d;
+      }
+    });
+    return best;
   }
 
   // Send out a warship if our transport ship got captured

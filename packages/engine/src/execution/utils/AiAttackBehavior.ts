@@ -251,8 +251,15 @@ export abstract class AiAttackBehavior {
       target.type() === PlayerType.Bot &&
       target.units().some((u) => Structures.has(u.type()));
     const useReserve = target.isPlayer() && !botWithStructures;
-    const reserveRatio = useReserve ? this.reserveRatio : this.expandRatio;
+    const reserveRatio = useReserve
+      ? this.botReserveRatio(target)
+      : this.expandRatio;
     return maxTroops * reserveRatio;
+  }
+
+  /** The reserve ratio against `target`; the trainer bot keeps less at home against bots. */
+  protected botReserveRatio(target: Player | TerraNullius): number {
+    return this.reserveRatio;
   }
 
   // Whether we border nuked land, which costs several times the troops to take
@@ -311,7 +318,7 @@ export abstract class AiAttackBehavior {
     return true;
   }
 
-  private hasLandBorderWithTerraNullius(): boolean {
+  protected hasLandBorderWithTerraNullius(): boolean {
     // Allocation-free (neighbors() built an array per border tile and this
     // runs on every terra-nullius attack decision of every nation) — but
     // through for...of, not forEach: the dominant caller path answers true,

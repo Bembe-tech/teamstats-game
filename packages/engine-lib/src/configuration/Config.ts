@@ -392,6 +392,8 @@ export class Config {
     const g = this._gameConfig;
     // Improved Teams: smart team bots get the same troops as humans
     if (g.improvedTeams === true) return Difficulty.Hard;
+    // 1v1 Trainer: Impossible tactics with the same troops as the player (ranked 1v1 rules)
+    if (g.trainerBotName !== undefined) return Difficulty.Hard;
     if (g.strongNations === true) {
       return g.strongNationsBonus === true
         ? Difficulty.Impossible

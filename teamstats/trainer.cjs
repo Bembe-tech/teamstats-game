@@ -1,0 +1,383 @@
+// 1v1 training against our bot (Bembe 2026-12-28), used by front.cjs. Players with the permission
+// TRAINER on teamstats.pro (admins always) get a window on the home page (src/client/TspTrainer.ts):
+// pick a 1v1 map and Normal or Compact, play the bot, then write what it did wrong.
+//   GET  /api/tsp/trainer          may I see it, the maps, my games (an admin: everybody's)
+//   POST /api/tsp/trainer/start    { map, compact } -> { gameID }; the lobby starts when the player is in
+//   POST /api/tsp/trainer/comment  { gameID, text }
+//   GET  /api/tsp/trainer/report   ?what=new|all, admin only: one .zip with the games and the comments
+// The games are kept apart from "Last games": <dir>/index.json and <dir>/<gameID>.json.gz. A report's
+// games are watched again by the bot's developer with scripts/trainer/ReplayTrainerGame.ts.
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+
+const BOT_NAME = "Teamstats.PRO";
+// the maps of OpenFront's ranked 1v1 (src/server/MapPlaylist.ts get1v1Config)
+const MAPS = ["Australia", "Iceland", "Asia", "Europe Classic"];
+const MAX_KEPT = Number(process.env.MAX_TRAINER_GAMES || 1000);
+const MAX_AT_ONCE = Number(process.env.MAX_TRAINER_GAMES_AT_ONCE || 15);
+const STARTS_PER_HOUR = 30;
+const MAX_COMMENT = 3000;
+// a game without a record after this long was never played (or an update cut it off)
+const UNPLAYED_MS = 4 * 3600 * 1000;
+
+// The bot's numbers, made by scripts/trainer/train.ts.
+let bot = { version: "2.00", maps: {} };
+try {
+  bot = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "trainer-bot.json"), "utf8"),
+  );
+} catch {
+  // the defaults of the engine's TrainerPolicy.ts
+}
+
+// The same rules as ranked 1v1; the second player is one nation, which the engine turns into our bot.
+function gameConfig(map, compact) {
+  const numbers = bot.maps?.[map];
+  return {
+    gameMap: map,
+    gameMapSize: compact ? "Compact" : "Normal",
+    gameType: "Private",
+    gameMode: "Free For All",
+    difficulty: "Impossible",
+    maxPlayers: 1,
+    nations: 1,
+    bots: compact ? 100 : 400,
+    maxTimerValue: compact ? 10 : 15,
+    spawnImmunityDuration: 30 * 10,
+    infiniteGold: false,
+    infiniteTroops: false,
+    donateGold: false,
+    donateTroops: false,
+    instantBuild: false,
+    randomSpawn: false,
+    disabledUnits: [],
+    trainerBotName: BOT_NAME,
+    ...(numbers ? { trainerPolicy: JSON.stringify(numbers) } : {}),
+  };
+}
+
+// A .zip of files that are not packed again (the records are gzip already).
+function zip(files) {
+  const parts = [];
+  const list = [];
+  let at = 0;
+  const now = new Date();
+  const time =
+    (now.getUTCHours() << 11) |
+    (now.getUTCMinutes() << 5) |
+    (now.getUTCSeconds() >> 1);
+  const date =
+    ((now.getUTCFullYear() - 1980) << 9) |
+    ((now.getUTCMonth() + 1) << 5) |
+    now.getUTCDate();
+  for (const { name, data } of files) {
+    const n = Buffer.from(name, "utf8");
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt16LE(0x800, 2); // names in UTF-8
+    common.writeUInt16LE(0, 4); // stored
+    common.writeUInt16LE(time, 6);
+    common.writeUInt16LE(date, 8);
+    common.writeUInt32LE(zlib.crc32(data), 10);
+    common.writeUInt32LE(data.length, 14);
+    common.writeUInt32LE(data.length, 18);
+    common.writeUInt16LE(n.length, 22);
+    parts.push(Buffer.from("PK\x03\x04", "latin1"), common, n, data);
+    const tail = Buffer.alloc(14);
+    tail.writeUInt32LE(at, 10);
+    list.push(Buffer.from("PK\x01\x02\x14\x00", "latin1"), common, tail, n);
+    at += 30 + n.length + data.length;
+  }
+  const dir = Buffer.concat(list);
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", 0, "latin1");
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const RESULT = {
+  win: "gracz wygrał",
+  loss: "bot wygrał",
+  left: "gracz wyszedł przed końcem",
+};
+
+/** The report for Bembe: readable summary, the same as data, and the games. */
+function report(games, readRecord) {
+  const rows = [];
+  const files = [];
+  const md = [
+    "# Raport z treningu 1v1 z botem",
+    "",
+    `Zrobiony: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+    `Gry: ${games.length} (gracz wygrał ${games.filter((g) => g.result === "win").length}, bot wygrał ${games.filter((g) => g.result === "loss").length}), z komentarzem: ${games.filter((g) => g.comment).length}`,
+    "",
+    "Wrzuć cały ten plik .zip do projektu, żeby poprawić bota. W folderze `gry` są zapisy meczów, w `gry.json` te same dane co niżej.",
+    "",
+  ];
+  for (const g of games) {
+    const data = readRecord(g.gameID);
+    const file = data ? `gry/${g.gameID}.json.gz` : null;
+    if (data) files.push({ name: file, data });
+    const { user, ...row } = g;
+    rows.push({ ...row, file });
+    md.push(
+      `## ${g.gameID}: ${g.map}${g.compact ? " (compact)" : ""}, ${g.player}`,
+      "",
+      `- Kiedy: ${new Date(g.start).toISOString().slice(0, 16).replace("T", " ")} UTC, długość ${clock(g.duration)}`,
+      `- Wynik: ${RESULT[g.result]}`,
+      `- Wersja bota: ${g.bot}, wersja gry: ${g.commit}`,
+      "",
+      g.comment
+        ? g.comment
+            .split("\n")
+            .map((l) => "> " + l)
+            .join("\n")
+        : "(bez komentarza)",
+      "",
+    );
+  }
+  return zip([
+    { name: "raport.md", data: Buffer.from(md.join("\n")) },
+    { name: "gry.json", data: Buffer.from(JSON.stringify(rows, null, 2)) },
+    ...files,
+  ]);
+}
+
+/**
+ * front.cjs gives its own tools:
+ * userId(req), siteCall(path, body), readJson(req, max), sendJson(res, code, body), createGame(config).
+ */
+module.exports = function trainer({ dir, build, ...front }) {
+  let index = []; // newest first
+  let lastReport = 0;
+  const indexFile = dir && path.join(dir, "index.json");
+  if (dir) {
+    fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(indexFile)) {
+      try {
+        const d = JSON.parse(fs.readFileSync(indexFile, "utf8"));
+        index = d.games;
+        lastReport = d.lastReport || 0;
+      } catch (e) {
+        // never written over: the comments in it can still be saved by hand
+        fs.renameSync(indexFile, `${indexFile}.broken-${Date.now()}`);
+        console.error("Trainer games: the index was damaged:", e.message);
+      }
+    }
+  }
+  const recordFile = (id) => path.join(dir, `${id}.json.gz`);
+  let writing = Promise.resolve();
+  function save() {
+    const data = JSON.stringify({ lastReport, games: index });
+    writing = writing.then(async () => {
+      try {
+        await fs.promises.writeFile(indexFile + ".tmp", data);
+        await fs.promises.rename(indexFile + ".tmp", indexFile);
+      } catch (e) {
+        console.error("Cannot save the trainer index:", e.message);
+      }
+    });
+    return writing;
+  }
+
+  // What the site says about an account, for a minute: a permission taken away ends soon after.
+  const rights = new Map();
+  async function rightsOf(uid) {
+    if (!dir || !/^\d{5,25}$/.test(uid))
+      return { trainer: false, admin: false };
+    const old = rights.get(uid);
+    if (old && Date.now() - old.at < 60 * 1000) return old;
+    const r = await front.siteCall("/api/play/trainer", { user: uid });
+    // the site is down or restarts: what it said last still holds for a while
+    if (r.status !== 200)
+      return old && Date.now() - old.at < 30 * 60 * 1000
+        ? old
+        : { trainer: false, admin: false };
+    const now = {
+      trainer: r.body.trainer === true,
+      admin: r.body.admin === true,
+      at: Date.now(),
+    };
+    if (rights.size > 2000) rights.clear();
+    rights.set(uid, now);
+    return now;
+  }
+
+  const starts = new Map(); // account -> times of its starts in the last hour
+  const finished = () => index.filter((g) => g.end);
+  const replays = (g) =>
+    build === "DEV" || g.commit === "DEV" || g.commit === build;
+
+  async function start(uid, req, res) {
+    const b = await front.readJson(req, 2000);
+    if (!b || !MAPS.includes(b.map))
+      return front.sendJson(res, 400, { error: "Unknown map." });
+    const now = Date.now();
+    const mine = (starts.get(uid) || []).filter((t) => t > now - 3600 * 1000);
+    if (mine.length >= STARTS_PER_HOUR)
+      return front.sendJson(res, 429, {
+        error: "Too many games in an hour. Try again a bit later.",
+      });
+    const running = index.filter(
+      (g) => !g.end && now - g.start < 20 * 60 * 1000,
+    ).length;
+    if (running >= MAX_AT_ONCE)
+      return front.sendJson(res, 503, {
+        error:
+          "All lobby slots are in use right now. Join a friend's lobby or try again in a few minutes.",
+      });
+    starts.set(uid, [...mine, now]);
+    const compact = b.compact === true;
+    const gameID = await front.createGame(gameConfig(b.map, compact));
+    if (!gameID)
+      return front.sendJson(res, 502, {
+        error: "The game did not start. Try again.",
+      });
+    index = index.filter(
+      (g) => g.end || g.comment || now - g.start < UNPLAYED_MS,
+    );
+    index.unshift({
+      gameID,
+      user: uid,
+      map: b.map,
+      compact,
+      bot: String(bot.version),
+      start: now,
+      end: 0,
+    });
+    void save();
+    return front.sendJson(res, 200, { gameID });
+  }
+
+  async function comment(uid, req, res) {
+    const b = await front.readJson(req, 20000);
+    const g = b && index.find((x) => x.gameID === b.gameID && x.user === uid);
+    if (!g || typeof b.text !== "string")
+      return front.sendJson(res, 404, { error: "No such game." });
+    const text = b.text
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0009\u000b-\u001f]/g, " ")
+      .trim()
+      .slice(0, MAX_COMMENT);
+    if (text) {
+      g.comment = text;
+      g.commentAt = Date.now();
+    } else {
+      delete g.comment;
+      delete g.commentAt;
+    }
+    await save();
+    return front.sendJson(res, 200, { ok: true, comment: text });
+  }
+
+  const isNew = (g) => Math.max(g.end, g.commentAt || 0) > lastReport;
+
+  async function download(what, res) {
+    const upTo = Date.now();
+    const games = finished().filter((g) => what === "all" || isNew(g));
+    const body = report(games, (id) => {
+      try {
+        return fs.readFileSync(recordFile(id));
+      } catch {
+        return null;
+      }
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    res.writeHead(200, {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="trening-1v1-${day}.zip"`,
+      "Content-Length": body.length,
+      "Cache-Control": "no-store",
+    });
+    // "new" starts again only once the whole file is out
+    res.end(body, () => {
+      lastReport = upTo;
+      void save();
+    });
+  }
+
+  return {
+    isTrainerRecord: (rec) => rec?.info?.config?.trainerBotName !== undefined,
+
+    /** The finished game from the worker; persistent ids and reports are already gone. */
+    async store(rec) {
+      const id = String(rec.info.gameID);
+      if (!dir || !/^[A-Za-z0-9]{4,16}$/.test(id)) return false;
+      const g = index.find((x) => x.gameID === id);
+      // Started through here or not at all: without an owner nobody could see it.
+      if (!g) return false;
+      const w = Array.isArray(rec.info.winner) ? rec.info.winner : null;
+      const p = (rec.info.players || [])[0];
+      const data = zlib.gzipSync(JSON.stringify(rec));
+      await fs.promises.writeFile(recordFile(id), data);
+      Object.assign(g, {
+        player: String(p?.username || "?").slice(0, 30),
+        start: Number(rec.info.start) || g.start,
+        end: Date.now(),
+        duration: Number(rec.info.duration) || 0,
+        result: w === null ? "left" : w[0] === "player" ? "win" : "loss",
+        commit: String(rec.gitCommit || "").slice(0, 40),
+        size: data.length,
+      });
+      for (const old of finished().slice(MAX_KEPT)) {
+        index.splice(index.indexOf(old), 1);
+        fs.promises.unlink(recordFile(old.gameID)).catch(() => {});
+      }
+      await save();
+      return true;
+    },
+
+    /** The packed record for its player or an admin, else null. */
+    async read(id, req) {
+      const g = dir && index.find((x) => x.gameID === id && x.end);
+      const uid = front.userId(req);
+      if (!g || !uid) return null;
+      if (g.user !== uid && !(await rightsOf(uid)).admin) return null;
+      return fs.promises.readFile(recordFile(id)).catch(() => null);
+    },
+
+    /** Answers /api/tsp/trainer...; false when the address is not one of these. */
+    async handle(req, res, u) {
+      if (!/^\/api\/tsp\/trainer(\/|$)/.test(u.pathname)) return false;
+      const uid = front.userId(req);
+      const me = await rightsOf(uid);
+      const op = `${req.method} ${u.pathname.slice("/api/tsp/trainer".length)}`;
+      if (!me.trainer) {
+        // everybody's home page asks this one
+        if (op === "GET ") front.sendJson(res, 200, { trainer: false });
+        else front.sendJson(res, 403, { error: "No permission." });
+        return true;
+      }
+      if (op === "GET ") {
+        const games = finished().filter((g) => me.admin || g.user === uid);
+        front.sendJson(res, 200, {
+          trainer: true,
+          admin: me.admin,
+          bot: String(bot.version),
+          maps: MAPS,
+          games: games.slice(0, 200).map(({ user, commit, size, ...g }) => ({
+            ...g,
+            mine: user === uid,
+            replay: replays({ commit }),
+          })),
+          ...(me.admin
+            ? {
+                all: games.length,
+                fresh: games.filter(isNew).length,
+              }
+            : {}),
+        });
+      } else if (op === "POST /start") await start(uid, req, res);
+      else if (op === "POST /comment") await comment(uid, req, res);
+      else if (op === "GET /report" && me.admin)
+        await download(u.searchParams.get("what"), res);
+      else front.sendJson(res, 404, { error: "not found" });
+      return true;
+    },
+  };
+};

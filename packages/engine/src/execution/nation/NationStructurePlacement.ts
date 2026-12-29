@@ -10,6 +10,7 @@ import { Game, Player, Unit } from "../../game/Game";
 import { Cluster } from "../../game/TrainStation";
 import { nearestTileDist, nearestTileDistCapped } from "../Util";
 import { randTerritoryTileArray } from "./NationUtils";
+import { isTrainerGame } from "./TrainerPolicy";
 
 /**
  * Minimum number of full-map water tiles a water body must have for the AI to
@@ -54,14 +55,44 @@ export class NationStructurePlacement {
 
   /** `coverLand`: a SAM also values land no SAM covers yet, not just structures. */
   spawnTile(type: UnitType, coverLand = false): TileRef | null {
-    const tiles =
+    // TRAINER.PRO: a new city only out of reach of one atom bomb that also hits another
+    // city (Bembe); with no such spot left, maybeSpawnStructure upgrades one instead.
+    const spacedCities = type === UnitType.City && isTrainerGame(this.game);
+    let tiles =
       type === UnitType.Port && !this.game.config().airports()
         ? this.randCoastalTileArray(25)
-        : randTerritoryTileArray(this.random, this.game, this.player, 25);
+        : randTerritoryTileArray(
+            this.random,
+            this.game,
+            this.player,
+            spacedCities ? 80 : 25,
+          );
+    if (spacedCities) {
+      tiles = tiles.filter((t) => this.outOfNukeReachOfCities(t));
+    }
     if (tiles.length === 0) return null;
     const valueFunction = this.structureSpawnTileValue(type, coverLand);
     if (valueFunction === null) return null;
     return this.bestTile(type, tiles, valueFunction);
+  }
+
+  // No atom bomb can hit this tile and one of our cities, ports or silos at once: they
+  // are more than twice its outer radius apart (strong players saw cities stacked).
+  private outOfNukeReachOfCities(tile: TileRef): boolean {
+    const reach =
+      2 * this.game.config().nukeMagnitudes(UnitType.AtomBomb).outer;
+    const x = this.game.x(tile);
+    const y = this.game.y(tile);
+    for (const city of this.player.units(
+      UnitType.City,
+      UnitType.Port,
+      UnitType.MissileSilo,
+    )) {
+      const dx = this.game.x(city.tile()) - x;
+      const dy = this.game.y(city.tile()) - y;
+      if (dx * dx + dy * dy <= reach * reach) return false;
+    }
+    return true;
   }
 
   /** The best SAM spot among tiles we own within `radius` of one of `anchors`. */

@@ -2370,6 +2370,17 @@ export class GameServer {
     }
     const now = Date.now();
 
+    // TeamStats.Pro 1v1 Trainer: a lobby without a host whose player never came
+    // (or left before it started) waits for nobody.
+    if (
+      this.gameConfig.trainerBotName !== undefined &&
+      !this.hasStarted() &&
+      this.clients.active().length === 0 &&
+      now > this.createdAt + 60_000
+    ) {
+      return GamePhase.Finished;
+    }
+
     const lessThanLifetime = this.startsAt ? Date.now() < this.startsAt : true;
     if (
       lessThanLifetime &&

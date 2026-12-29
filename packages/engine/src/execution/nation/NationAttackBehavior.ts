@@ -23,7 +23,11 @@ import {
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
-import { boatsInUse, targetTransportTile } from "../../game/TransportShipUtils";
+import {
+  boatsInUse,
+  canBuildTransportShip,
+  targetTransportTile,
+} from "../../game/TransportShipUtils";
 import { PathFinding } from "../../pathfinding/PathFinder";
 import type {
   SnapshotReader,
@@ -34,7 +38,10 @@ import {
   troopTransportExecution,
 } from "../AirTransport";
 import { AttackExecution, INSTANT_CONQUEST_TILES } from "../AttackExecution";
+import { BoatRetreatExecution } from "../BoatRetreatExecution";
 import { DonateTroopsExecution } from "../DonateTroopExecution";
+import { RetreatExecution } from "../RetreatExecution";
+import { TransportShipExecution } from "../TransportShipExecution";
 import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { NationAllianceBehavior } from "./NationAllianceBehavior";
@@ -52,6 +59,14 @@ import {
   startsInTeamSpawnArea,
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
+import {
+  TRAINER_RAID_EDGE,
+  TRAINER_RING_BREAK,
+  type TrainerAttackPlan,
+  trainerAttackPlan,
+  trainerBoatPlan,
+  trainerOpponentOf,
+} from "./TrainerPolicy";
 
 // Reusable neighbor buffer for hot loops; the simulation is single-threaded.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -78,6 +93,16 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
+// TRAINER.PRO defense (trainerDefend): home share kept when answering an attack, and the
+// incoming share of our army from which our attacks on bots are called back.
+const TRAINER_DEFEND_KEEP = 0.05;
+// Share of our land border still on bots or free land below which an inland bot is about to be
+// walled in and annexed (trainerBreakOut)
+const TRAINER_RING_LAST = 0.35;
+const TRAINER_RECALL_SHARE = 0.5;
+// Share of our troop cap from which we press the opponent even without more troops than them
+const TRAINER_FULL = 0.9;
+
 
 /** Share of a runaway leader's home troops our stack and the attacks already on it must reach for Hard & Impossible to go after it */
 const CROWN_ATTACK_SHARE = 0.5;
@@ -150,9 +175,25 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.landNeighbors = null;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
     this.followedLandings = s.followedLandings.map((i) => r.attack(i));
+    // TRAINER.PRO: games against our bot are never saved, so in a restored one
+    // these are as they start.
+    this.lastFarBoat = -Infinity;
+    this.behindBoat = null;
+    this.lastBehindBoat = -Infinity;
+    this.hydros = new Map();
+    this.oppLastActive = 0;
+    this.lastRingBreak = -Infinity;
+    this.borderMix = null;
+    this.stack = null;
+    this.lastStack = -Infinity;
+    this.pendingStack = null;
+    this.lastRaid = -Infinity;
+    this.raid = null;
   }
 
   maybeAttack() {
+    this.maybeFarBoat();
+    this.maybeBehindBoat();
     const routes = new Map<Player, BoatRoute | null>();
     this.boatRoutes = routes;
     let landFront = false;
@@ -164,6 +205,162 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.boatRoutes = null;
     }
     this.clearBlockedLane(routes, landFront);
+  }
+
+  // TRAINER.PRO: into bots, keep no more at home than homeShare of the cap. Training once drove
+  // the reserve to 43%: the bot sat at 2/3 of its cap, grew at half the player's pace and
+  // fell to one strike from twice its army.
+  protected override botReserveRatio(target: Player | TerraNullius): number {
+    const plan =
+      target.isPlayer() && target.type() === PlayerType.Bot
+        ? trainerAttackPlan(this.game, this.player.name())
+        : null;
+    return plan === null
+      ? this.reserveRatio
+      : Math.min(this.reserveRatio, plan.homeShare);
+  }
+
+  // TRAINER.PRO: boat far across the map now and then to take bots
+  // (or free land) there. Not snapshotted: after a restore the next boat just comes sooner.
+  private lastFarBoat = -Infinity;
+  private maybeFarBoat(): void {
+    const plan = trainerBoatPlan(this.game, this.player.name());
+    if (plan === null || this.player.type() !== PlayerType.Nation) return;
+    const now = this.game.ticks();
+    // Walled off from bots and free land: boat out three times as often
+    const every = this.isCutOff() ? Math.round(plan.every / 3) : plan.every;
+    if (now - this.lastFarBoat < every) return;
+    if (
+      this.game.config().isUnitDisabled(UnitType.TransportShip) ||
+      this.player.unitCount(UnitType.TransportShip) >=
+        this.game.config().boatMaxNumber() ||
+      this.findIncomingAttackPlayer() !== null
+    ) {
+      return;
+    }
+    const troops = Math.max(1, Math.floor(this.player.troops() * plan.ratio));
+    this.lastFarBoat = now; // also when nothing is found: try again next period
+    let best: { tile: TileRef; launch: TileRef; dist: number } | null = null;
+    let checked = 0;
+    for (let i = 0; i < 300 && checked < 12; i++) {
+      const x = this.random.nextInt(0, this.game.width());
+      const y = this.random.nextInt(0, this.game.height());
+      if (!this.game.isValidCoord(x, y)) continue;
+      const tile = this.game.ref(x, y);
+      if (!this.game.isLand(tile) || this.game.isImpassable(tile)) continue;
+      const owner = this.game.owner(tile);
+      if (owner === this.player) continue;
+      if (owner.isPlayer() && owner.type() !== PlayerType.Bot) continue;
+      checked++;
+      const launch = canBuildTransportShip(this.game, this.player, tile);
+      if (launch === false) continue;
+      const dist = this.game.manhattanDist(launch, tile);
+      if (best === null || dist > best.dist) best = { tile, launch, dist };
+    }
+    if (best === null || this.sail(best.launch, best.tile).blocker !== null) {
+      return;
+    }
+    this.game.addExecution(
+      new TransportShipExecution(this.player, best.tile, troops),
+    );
+  }
+
+  // TRAINER.PRO (Bembe, 2026-10-14): top players send a boat far behind the enemy's lines
+  // the moment they first touch them, to take the bots there before the enemy gets to them.
+  // 1% of our troops; the beachhead then takes the bot it landed on (followUpLandings).
+  // Not snapshotted, like far boats.
+  private behindBoat: { exec: TransportShipExecution; tile: TileRef } | null =
+    null;
+  private lastBehindBoat = -Infinity;
+  private maybeBehindBoat(): void {
+    if (
+      trainerBoatPlan(this.game, this.player.name()) === null ||
+      this.player.type() !== PlayerType.Nation
+    ) {
+      return;
+    }
+    const opponent = trainerOpponentOf(this.game, this.player);
+    if (opponent === null || !this.player.sharesBorderWith(opponent)) return;
+    // Top players keep sending them, one every 15-30 s (Nvr_Kn: 2:29, 3:24, 3:36, 3:46,
+    // 3:58, 4:27, ...), one at sea at a time
+    if (this.behindBoat?.exec.isActive()) return;
+    const now = this.game.ticks();
+    if (now - this.lastBehindBoat < 200) return;
+    if (
+      this.game.config().isUnitDisabled(UnitType.TransportShip) ||
+      this.player.unitCount(UnitType.TransportShip) >=
+        this.game.config().boatMaxNumber()
+    ) {
+      return;
+    }
+    const ours = this.player.spawnTile();
+    const theirs = opponent.spawnTile();
+    if (ours === undefined || theirs === undefined) return;
+    this.lastBehindBoat = now; // also when nothing is found: try again later
+    // Their side of the map: a bot's coast nearer their spawn than ours (inland bots
+    // can't be boated to), the farther behind them the better
+    let best: { tile: TileRef; score: number } | null = null;
+    let tried = 0;
+    const all = this.game.players();
+    const from = this.random.nextInt(0, Math.max(1, all.length));
+    for (let i = 0; i < all.length && tried < 25; i++) {
+      const bot = all[(from + i) % all.length];
+      if (bot.type() !== PlayerType.Bot || !bot.isAlive()) continue;
+      const home = bot.spawnTile();
+      if (home === undefined) continue;
+      if (
+        this.game.manhattanDist(theirs, home) >=
+        this.game.manhattanDist(ours, home)
+      ) {
+        continue;
+      }
+      tried++;
+      const coast = targetTransportTile(this.game, this.player, home);
+      if (coast === null) continue;
+      const score =
+        this.game.manhattanDist(ours, coast) -
+        this.game.manhattanDist(theirs, coast);
+      if (score <= 0 || (best !== null && score <= best.score)) continue;
+      if (canBuildTransportShip(this.game, this.player, coast) === false) {
+        continue;
+      }
+      best = { tile: coast, score };
+    }
+    if (best === null) return;
+    const exec = new TransportShipExecution(
+      this.player,
+      best.tile,
+      Math.max(1, Math.floor(this.player.troops() / 100)),
+    );
+    this.game.addExecution(exec);
+    this.behindBoat = { exec, tile: best.tile };
+  }
+
+  // TRAINER.PRO (Bembe, 2026-10-14): when our hydrogen bomb lands on the opponent and kills
+  // their troops there, attack them right away with nearly everything. Not snapshotted.
+  private hydros = new Map<Unit, TileRef>();
+  private trainerHydroFollowUp(opponent: Player): boolean {
+    for (const u of this.player.units(UnitType.HydrogenBomb)) {
+      const target = u.targetTile();
+      if (target !== undefined && !this.hydros.has(u))
+        this.hydros.set(u, target);
+    }
+    let landed = false;
+    for (const [u, tile] of this.hydros) {
+      if (u.isActive()) continue;
+      this.hydros.delete(u);
+      // Shot down by a SAM: no fallout where it was going
+      if (this.game.hasFallout(tile)) landed = true;
+    }
+    if (!landed || !this.bordersByLand(opponent)) return false;
+    const keep =
+      this.game.config().maxTroops(this.player) * this.expandRatio * 0.5;
+    const troops = Math.floor(this.player.troops() - keep);
+    if (troops <= 0) return false;
+    this.game.addExecution(
+      new AttackExecution(troops, this.player, opponent.id()),
+    );
+    return true;
   }
 
   // Called every tick. Hard & Impossible boats are beachheads: the moment one lands
@@ -180,6 +377,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (landing === null || this.followedLandings.includes(attack)) continue;
       this.followedLandings.push(attack);
       const target = attack.target();
+      // TRAINER.PRO: a punch at the opponent stays a punch, no follow-up along the border
+      if (
+        target.isPlayer() &&
+        target.type() !== PlayerType.Bot &&
+        trainerAttackPlan(this.game, this.player.name()) !== null
+      ) {
+        continue;
+      }
       if (!this.holdsLandNextTo(target, landing)) continue;
       this.sendLandAttack(
         target,
@@ -245,6 +450,19 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const hasNonNukedTerraNullius =
       borderHasNonNukedTerraNullius ||
       playerNeighbors.some((n) => !n.isPlayer());
+
+    const trainer =
+      this.player.type() === PlayerType.Nation
+        ? trainerAttackPlan(this.game, this.player.name())
+        : null;
+    if (trainer !== null) {
+      this.trainerChooseAttack(
+        borderingEnemies,
+        hasNonNukedTerraNullius,
+        trainer,
+      );
+      return;
+    }
     if (hasNonNukedTerraNullius) {
       if (this.sendAttack(this.game.terraNullius())) return;
     }
@@ -264,6 +482,520 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     this.attackBestTarget(borderingFriends, borderingEnemies);
+  }
+
+  // TRAINER.PRO, like pros in 1v1 (Bembe): answer attacks, then take free land and bots
+  // first (those near the opponent first, to cut it off from them). The opponent only gets
+  // the troops above the fastest-growth level, in small boats at its coast instead of
+  // along the whole border; when we are walled off, boats land next to bots behind it.
+  private trainerChooseAttack(
+    enemies: Player[],
+    freeLand: boolean,
+    plan: TrainerAttackPlan,
+  ): void {
+    if (this.retaliate()) return;
+    this.annexWalledInBots();
+    const opponent =
+      enemies.find((e) => e.type() !== PlayerType.Bot) ??
+      trainerOpponentOf(this.game, this.player);
+    if (opponent !== null && this.trainerHydroFollowUp(opponent)) return;
+    if (opponent !== null && this.trainerSnipe(opponent, plan)) return;
+    if (opponent !== null && this.trainerBreakOut(opponent, plan)) return;
+    if (opponent !== null && this.trainerBrace(opponent, plan)) {
+      // Troops stay home, but top players never stop eating bots: what is above ~45% of
+      // the cap still goes into bots
+      const share =
+        this.player.troops() / this.game.config().maxTroops(this.player);
+      if (share > plan.homeShare + 0.13) this.attackBots();
+      return;
+    }
+    if (freeLand && this.sendAttack(this.game.terraNullius())) return;
+    // Far stronger: hit it with (nearly) everything, even with bots left (the bots used
+    // to come first and the crush never fired: in mztdxHKv we sat on 2.6x their army)
+    if (
+      opponent !== null &&
+      this.game.ticks() - this.game.config().numSpawnPhaseTurns() > 900 &&
+      this.bordersByLand(opponent) &&
+      this.player.troops() >= opponent.troops() * plan.crush &&
+      !this.player.outgoingAttacks().some((a) => a.target() === opponent)
+    ) {
+      const keep = this.game.config().maxTroops(this.player) * this.expandRatio;
+      const troops = Math.floor(this.player.troops() - keep);
+      if (troops > 0) {
+        this.game.addExecution(
+          new AttackExecution(troops, this.player, opponent.id()),
+        );
+        return;
+      }
+    }
+    if (this.attackBots()) return;
+    if (opponent === null) return;
+    // Bots first, always (Bembe and DougyJr, 2026-10-14): self-play taught the bot to poke
+    // the opponent while bots were left, which works against itself but just feeds a
+    // human. While we still border a bot, only the crush above touches the opponent.
+    if (this.neighboringBots().length > 0) return;
+    if (this.trainerStack(opponent, plan)) return;
+    if (this.trainerRaid(opponent, plan)) return;
+    const max = this.game.config().maxTroops(this.player);
+    const spare = this.player.troops() - max * plan.growth;
+    if (spare < max * 0.02) return;
+    // Small attacks into a player who defends at once only burn our troops (Bembe,
+    // 2026-10-13): press only with more troops than them, or while they are busy
+    // attacking someone else with a big part of their army
+    const busy =
+      opponent.outgoingAttacks().reduce((sum, a) => sum + a.troops(), 0) >=
+      opponent.troops() * 0.3;
+    // The troop cap decides 1v1s (Bembe, 2026-10-13): take bots and land first, and
+    // press the player only once our cap is at least theirs
+    const capped = max < this.game.config().maxTroops(opponent);
+    if (
+      (this.player.troops() < opponent.troops() * plan.press || capped) &&
+      !busy &&
+      // At the cap nothing grows any more: two careful bots sat there for the last
+      // five minutes of a compact game, so what is above the growth level goes in
+      this.player.troops() < max * TRAINER_FULL
+    ) {
+      return;
+    }
+    // Defense posts make a land attack along the whole border expensive: land a short
+    // hop away instead, so the boat is there before they can answer
+    const posts = opponent.units(UnitType.DefensePost).length > 0;
+    if (
+      this.trainerPunches(
+        opponent,
+        spare,
+        posts ? Math.max(plan.punch, 0.15) : plan.punch,
+        !freeLand,
+        posts ? "short" : "any",
+      )
+    ) {
+      return;
+    }
+    if (this.bordersByLand(opponent)) {
+      this.game.addExecution(
+        new AttackExecution(Math.floor(spare), this.player, opponent.id()),
+      );
+    }
+  }
+
+  // Gold sniping (Bembe, 2026-10-13): only the attack that takes a bot under 100 tiles gets
+  // all its gold. When the opponent is eating a bot next to us and it is down to
+  // snipeTiles, we jump in with one strong attack (big attacks take tiles faster) to grab
+  // the last ones first.
+  private trainerSnipe(opponent: Player, plan: TrainerAttackPlan): boolean {
+    if (plan.snipeTiles <= 0) return false;
+    const max = this.game.config().maxTroops(this.player);
+    let sent = false;
+    for (const attack of opponent.outgoingAttacks()) {
+      const bot = attack.target();
+      if (!bot.isPlayer() || bot.type() !== PlayerType.Bot) continue;
+      if (bot.numTilesOwned() > plan.snipeTiles || bot.gold() <= 0n) continue;
+      if (!this.player.sharesBorderWith(bot)) continue;
+      if (this.player.outgoingAttacks().some((a) => a.target() === bot)) {
+        continue;
+      }
+      // At least as strong as their attack, and well above what the bot still has
+      const want = Math.max(attack.troops(), bot.troops() * 3, max * 0.05);
+      const troops = Math.floor(
+        Math.min(want, this.player.troops() - max * this.reserveRatio),
+      );
+      if (troops < bot.troops() * 1.5 + 1) continue;
+      this.game.addExecution(
+        new AttackExecution(troops, this.player, bot.id()),
+      );
+      sent = true;
+    }
+    return sent;
+  }
+
+  // Bracing (Bembe, 2026-10-13): a strong player who stops attacking for braceTicks is
+  // saving up for one big strike at us (0.7-3M troops in his and Kris's wins). Then we
+  // start nothing new and keep our army home, until it matches theirs.
+  private oppLastActive = 0;
+  private trainerBrace(opponent: Player, plan: TrainerAttackPlan): boolean {
+    const now = this.game.ticks();
+    if (
+      opponent.outgoingAttacks().length > 0 ||
+      opponent.units(UnitType.TransportShip).length > 0
+    ) {
+      this.oppLastActive = now;
+      return false;
+    }
+    if (plan.braceTicks <= 0 || now - this.oppLastActive < plan.braceTicks) {
+      return false;
+    }
+    if (!this.bordersByLand(opponent)) return false;
+    return this.player.troops() < opponent.troops();
+  }
+
+  // Being walled in (Bembe, 2026-10-13): when the opponent holds most of our land border
+  // and only a little still touches bots / free land, break through to the bots that are
+  // left right away, with everything above the reserve. Fully walled in = annexed.
+  private lastRingBreak = -Infinity;
+  private borderMix: {
+    tick: number;
+    open: number;
+    bots: Map<Player, number>;
+    shore: boolean;
+  } | null = null;
+  private trainerBreakOut(opponent: Player, plan: TrainerAttackPlan): boolean {
+    const now = this.game.ticks();
+    if (this.borderMix === null || now - this.borderMix.tick >= 30) {
+      this.borderMix = { tick: now, ...this.measureBorder(opponent) };
+    }
+    const { open, bots, shore } = this.borderMix;
+    if (open >= plan.breakOut) return false;
+    const max = this.game.config().maxTroops(this.player);
+    // Inland and walled in (Jr_Bambi's win mztdxHKv, 2026-10-15): eating the bots that are
+    // left only closes the ring, and once the opponent is our only neighbour the engine
+    // hands it all our land and troops (we lost 1.3M troops that way, twice their army).
+    // Without a coast of our own, break through the opponent while we can.
+    // Nearly closed (Bembe's win 4ui2Nwwo, 2026-11-01: 98% of our border on him, then the
+    // last bot fell and we were annexed with 1M troops): annexation costs everything, so we
+    // break through then whatever their army, and a small attack already on them no longer
+    // blocks it (a 3k poke did there).
+    // One such strike per 30 s: thrown again at every decision it kept the army at 5% while
+    // theirs grew 10x (ghost of 4ui2Nwwo)
+    const closing = open < TRAINER_RING_LAST;
+    const trapped = closing && now - this.lastRingBreak >= 300;
+    if (
+      !shore &&
+      this.bordersByLand(opponent) &&
+      (trapped ||
+        this.player.troops() >= opponent.troops() * TRAINER_RING_BREAK)
+    ) {
+      const keep = trapped ? TRAINER_DEFEND_KEEP : this.expandRatio;
+      const troops = Math.floor(this.player.troops() - max * keep);
+      const sending = this.player
+        .outgoingAttacks()
+        .filter((a) => a.target() === opponent)
+        .reduce((sum, a) => sum + a.troops(), 0);
+      if (troops > 0 && sending < troops * 0.5) {
+        if (trapped) this.lastRingBreak = now;
+        this.game.addExecution(
+          new AttackExecution(troops, this.player, opponent.id()),
+        );
+        return true;
+      }
+    }
+    // Eating the last bots around us only closes the ring
+    if (bots.size === 0 || (closing && !shore)) return false;
+    const targets = [...bots.entries()]
+      .filter(([b]) => b.isAlive())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([b]) => b);
+    let sent = false;
+    for (const bot of targets) {
+      if (this.player.outgoingAttacks().some((a) => a.target() === bot)) {
+        continue;
+      }
+      const troops = Math.floor(
+        (this.player.troops() - max * this.reserveRatio) / targets.length,
+      );
+      if (troops < bot.troops() + 1) continue;
+      this.game.addExecution(
+        new AttackExecution(troops, this.player, bot.id()),
+      );
+      sent = true;
+    }
+    return sent;
+  }
+
+  /**
+   * Our land border: the share of border tiles that touch a bot or free land rather
+   * than the opponent (1 when the opponent isn't a neighbour), and per bot how many.
+   */
+  private measureBorder(opponent: Player): {
+    open: number;
+    bots: Map<Player, number>;
+    shore: boolean;
+  } {
+    const map = this.game.map();
+    const nbuf = this.nbuf;
+    const bots = new Map<Player, number>();
+    let open = 0;
+    let shut = 0;
+    let shore = false;
+    for (const t of this.player.borderTiles()) {
+      if (map.isOceanShore(t)) shore = true;
+      const n = map.neighbors4(t, nbuf);
+      let toOpen = false;
+      let toOpponent = false;
+      for (let i = 0; i < n; i++) {
+        const nb = nbuf[i];
+        if (!map.isLand(nb) || map.isImpassable(nb)) continue;
+        if (!map.hasOwner(nb)) {
+          toOpen = true;
+          continue;
+        }
+        const owner = this.game.owner(nb);
+        if (owner === this.player || !owner.isPlayer()) continue;
+        if (owner === opponent) toOpponent = true;
+        else if (owner.type() === PlayerType.Bot) {
+          toOpen = true;
+          bots.set(owner, (bots.get(owner) ?? 0) + 1);
+        }
+      }
+      if (toOpen) open++;
+      else if (toOpponent) shut++;
+    }
+    return {
+      open: open + shut === 0 ? 1 : open / (open + shut),
+      bots,
+      shore,
+    };
+  }
+
+  // Boat stacking (Bembe, 2026-10-13): troops on boats don't count against our troop cap,
+  // so near the cap we send up to 3 boats of `stack.ratio` of our troops on a long trip at
+  // the opponent and let the army at home grow back each time. Then we attack them with
+  // nearly everything and turn the boats around: they bring their troops home (minus the
+  // 25% a retreat costs), so we are not left empty. Not snapshotted, like the raids.
+  private stack: { boats: number[]; since: number } | null = null;
+  private lastStack = -Infinity;
+  private trainerStack(opponent: Player, plan: TrainerAttackPlan): boolean {
+    if (plan.stackEvery === null) return false;
+    const now = this.game.ticks();
+    const max = this.game.config().maxTroops(this.player);
+    if (this.stack !== null && this.stack.boats.length === 0) {
+      // The first boat never got on the water (no route): give up this time
+      if (now - this.stack.since > 30) {
+        this.stack = null;
+        this.pendingStack = null;
+        this.lastStack = now;
+        return false;
+      }
+      return true;
+    }
+    if (this.stack !== null) {
+      const boats = this.player
+        .units(UnitType.TransportShip)
+        .filter(
+          (u) =>
+            this.stack!.boats.includes(u.id()) &&
+            !u.transportShipState().isRetreating,
+        );
+      const landing = boats.some((u) => {
+        const to = u.targetTile();
+        return to !== undefined && this.game.manhattanDist(u.tile(), to) < 25;
+      });
+      const full = this.stack.boats.length >= 3;
+      if (
+        boats.length === 0 ||
+        landing ||
+        (full && this.player.troops() >= max * 0.8) ||
+        now - this.stack.since > 900 ||
+        this.findIncomingAttackPlayer() !== null
+      ) {
+        // Release: everything at them, the boats home
+        const keep = max * this.expandRatio;
+        const troops = Math.floor(this.player.troops() - keep);
+        if (troops > 0 && this.bordersByLand(opponent)) {
+          this.game.addExecution(
+            new AttackExecution(troops, this.player, opponent.id()),
+          );
+        }
+        for (const u of boats) {
+          this.game.addExecution(new BoatRetreatExecution(this.player, u.id()));
+        }
+        this.stack = null;
+        this.lastStack = now;
+        return true;
+      }
+      if (!full && this.player.troops() >= max * 0.8) {
+        this.sendStackBoat(opponent, plan.stackRatio);
+      }
+      return true;
+    }
+    if (
+      now - this.lastStack < plan.stackEvery ||
+      this.player.troops() < max * 0.8 ||
+      !this.bordersByLand(opponent) ||
+      this.findIncomingAttackPlayer() !== null ||
+      this.game.config().boatMaxNumber() -
+        this.player.unitCount(UnitType.TransportShip) <
+        3
+    ) {
+      return false;
+    }
+    this.stack = { boats: [], since: now };
+    if (!this.sendStackBoat(opponent, plan.stackRatio)) {
+      this.stack = null;
+      this.lastStack = now;
+      return false;
+    }
+    return true;
+  }
+
+  private sendStackBoat(opponent: Player, ratio: number): boolean {
+    if (this.stack === null) return false;
+    const landing = this.trainerPunchTile(opponent, false, "long");
+    if (landing === null) return false;
+    const before = new Set(
+      this.player.units(UnitType.TransportShip).map((u) => u.id()),
+    );
+    const exec = new TransportShipExecution(
+      this.player,
+      landing,
+      Math.floor(this.player.troops() * ratio),
+    );
+    this.game.addExecution(exec);
+    this.pendingStack = before;
+    return true;
+  }
+
+  // The boat id is known a tick after the execution starts: picked up then
+  private pendingStack: Set<number> | null = null;
+  /** Called every tick: notes the id of a stacked boat once it is on the water. */
+  noteStackBoats(): void {
+    if (this.pendingStack === null || this.stack === null) return;
+    for (const u of this.player.units(UnitType.TransportShip)) {
+      if (
+        !this.pendingStack.has(u.id()) &&
+        !this.stack.boats.includes(u.id())
+      ) {
+        this.stack.boats.push(u.id());
+        this.pendingStack = null;
+        return;
+      }
+    }
+  }
+
+  // A fast raid: 90% of our troops in along the border (big attacks move faster), pulled
+  // back raidTicks later by endTrainerRaid. Not snapshotted, like the far boats.
+  private lastRaid = -Infinity;
+  private raid: { target: Player; until: number } | null = null;
+  private trainerRaid(opponent: Player, plan: TrainerAttackPlan): boolean {
+    if (plan.raidEvery === null || this.raid !== null) return false;
+    const now = this.game.ticks();
+    if (now - this.lastRaid < plan.raidEvery) return false;
+    if (
+      !this.bordersByLand(opponent) ||
+      this.findIncomingAttackPlayer() !== null
+    )
+      return false;
+    const max = this.game.config().maxTroops(this.player);
+    if (this.player.troops() < max * plan.growth) return false;
+    // A human answers a raid with an attack of his own, which cancels ours troop for troop,
+    // then strikes our empty land (oJigeZzD: 2.0M raid into 1.4M + 0.6M out at bots, his
+    // 1.5M counter left 133k of it, his 1.3M strike took 34k tiles). Raid only well above
+    // his whole army, troops out at bots included, and keep half of it home.
+    const army =
+      opponent.troops() +
+      opponent.outgoingAttacks().reduce((sum, a) => sum + a.troops(), 0);
+    if (this.player.troops() < army * TRAINER_RAID_EDGE) return false;
+    const troops = Math.floor(
+      Math.min(this.player.troops() * 0.9, this.player.troops() - army * 0.5),
+    );
+    this.lastRaid = now;
+    this.raid = { target: opponent, until: now + plan.raidTicks };
+    this.game.addExecution(
+      new AttackExecution(troops, this.player, opponent.id()),
+    );
+    return true;
+  }
+
+  /** Called every tick: pulls a raid back once its time is up. */
+  endTrainerRaid(): void {
+    if (this.raid === null || this.game.ticks() < this.raid.until) return;
+    for (const attack of this.player.outgoingAttacks()) {
+      if (
+        attack.target() === this.raid.target &&
+        attack.sourceTile() === null &&
+        !attack.retreating()
+      ) {
+        this.game.addExecution(new RetreatExecution(this.player, attack.id()));
+      }
+    }
+    this.raid = null;
+  }
+
+  // Boats of `punch` of our troops at the opponent's coast, while `spare` lasts (max 3 now)
+  private trainerPunches(
+    opponent: Player,
+    spare: number,
+    punch: number,
+    walledOff: boolean,
+    prefer: "short" | "long" | "any" = "any",
+  ): boolean {
+    if (this.game.config().isUnitDisabled(UnitType.TransportShip)) return false;
+    const per = Math.max(1, Math.floor(this.player.troops() * punch));
+    let free =
+      this.game.config().boatMaxNumber() -
+      this.player.unitCount(UnitType.TransportShip);
+    let budget = spare;
+    let sent = 0;
+    while (sent < 3 && free > 0 && budget >= per) {
+      const landing = this.trainerPunchTile(opponent, walledOff, prefer);
+      if (landing === null) break;
+      this.game.addExecution(
+        new TransportShipExecution(this.player, landing, per),
+      );
+      budget -= per;
+      free--;
+      sent++;
+    }
+    return sent > 0;
+  }
+
+  // A coast tile of the opponent we can boat to safely. Walled off: one next to a bot or
+  // free land if any, so the landing breaks through to them. "short": the shortest trip of
+  // those sampled (lands before they can react, Bembe 2026-10-13); "long": the longest
+  // (stacked boats stay out of the troop cap for longer).
+  private trainerPunchTile(
+    opponent: Player,
+    walledOff: boolean,
+    prefer: "short" | "long" | "any" = "any",
+  ): TileRef | null {
+    const shore: TileRef[] = [];
+    opponent.borderTiles().forEach((t) => {
+      if (this.game.isShore(t)) shore.push(t);
+    });
+    if (shore.length === 0) return null;
+    let best: TileRef | null = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const tile = this.random.randElement(shore);
+      const launch = canBuildTransportShip(this.game, this.player, tile);
+      if (launch === false || this.sail(launch, tile).blocker !== null) {
+        continue;
+      }
+      const near = !walledOff || this.nearBotOrFreeLand(tile);
+      if (prefer === "any" && near) return tile;
+      const dist = this.game.manhattanDist(launch, tile);
+      const score =
+        (near ? 1e6 : 0) +
+        (prefer === "short" ? -dist : prefer === "long" ? dist : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = tile;
+      }
+    }
+    return best;
+  }
+
+  private nearBotOrFreeLand(tile: TileRef): boolean {
+    const x = this.game.x(tile);
+    const y = this.game.y(tile);
+    for (let dx = -8; dx <= 8; dx += 4) {
+      for (let dy = -8; dy <= 8; dy += 4) {
+        if (!this.game.isValidCoord(x + dx, y + dy)) continue;
+        const t = this.game.ref(x + dx, y + dy);
+        if (!this.game.isLand(t) || this.game.isImpassable(t)) continue;
+        const owner = this.game.owner(t);
+        if (!owner.isPlayer() || owner.type() === PlayerType.Bot) return true;
+      }
+    }
+    return false;
+  }
+
+  // No bot and no free land next to us by land
+  private isCutOff(): boolean {
+    return (
+      this.neighboringBots().length === 0 &&
+      !this.hasLandBorderWithTerraNullius()
+    );
   }
 
   private attackWithRandomBoat(borderingEnemies: Player[] = []) {
@@ -748,6 +1480,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
     for (const attack of this.player.outgoingAttacks()) {
       if (attack.target() === attacker) pressing += attack.troops();
     }
+    if (
+      this.player.type() === PlayerType.Nation &&
+      trainerAttackPlan(this.game, this.player.name())?.defend === true
+    ) {
+      return this.trainerDefend(attacker, incoming, pressing);
+    }
     const troops = this.homeTroops();
     const maxTroops = this.game.config().troopCap(this.player);
     const spare = Math.min(
@@ -761,6 +1499,43 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? Math.max(counter, Math.min(aboveReserve, spare))
         : Math.min(incoming, Math.max(spare, aboveReserve));
     return this.sendLandAttack(attacker, () => send, attacker);
+  }
+
+  // TRAINER.PRO (27 replays of games humans won, 2026-11-01): humans throw nearly their
+  // whole army at the bot, often with less than the bot has at home, and leave their own
+  // land empty. Our reserve ratio (63% of the cap on Australia, more than the bot ever
+  // has) let the bot answer with a few % and it fell within a minute. Now like a player:
+  // with a big attack coming our attacks on bots come home, our army cancels theirs, and
+  // when we have more than that plus their home army, everything goes into their land.
+  private trainerDefend(
+    attacker: Player,
+    incoming: number,
+    pressing: number,
+  ): boolean {
+    const need = incoming - pressing;
+    if (need <= 0) return false;
+    const troops = this.player.troops();
+    if (incoming >= troops * TRAINER_RECALL_SHARE) {
+      for (const attack of this.player.outgoingAttacks()) {
+        const target = attack.target();
+        if (
+          target.isPlayer() &&
+          target.type() === PlayerType.Bot &&
+          !attack.retreating()
+        ) {
+          attack.orderRetreat();
+        }
+      }
+    }
+    const max = this.game.config().maxTroops(this.player);
+    const spare = troops - max * TRAINER_DEFEND_KEEP;
+    if (spare < 1) return false;
+    const send =
+      spare >= need + attacker.troops() ? spare : Math.min(spare, need * 1.1);
+    this.game.addExecution(
+      new AttackExecution(Math.floor(send), this.player, attacker.id()),
+    );
+    return true;
   }
 
   /** Troops a strike on target could send now: above the reserve, and within troopSendCap without target. */
@@ -868,6 +1643,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private attackBots(): boolean {
     this.botAttackTroopsSent = 0;
     const bots = this.neighboringBots();
+    // TRAINER.PRO: a tribe that took a city used to be left alone until we had rebuilt one
+    // cheaper; tribes now tear a taken city down within ~10 s (Bembe lost his opponent's
+    // city that way, 2026-11-01), so it is taken back at once (ranked first below).
     if (bots.length === 0) {
       if (this.hasLandFront()) return false;
       return this.overseasBots().some(
@@ -877,16 +1655,61 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     let ordered: Player[];
     if (this.annexesBots()) {
-      ordered = planBotAttacks(this.game, this.player, bots);
+      ordered = planBotAttacks(
+        this.game,
+        this.player,
+        bots,
+        trainerAttackPlan(this.game, this.player.name())?.lookahead ?? 0,
+      );
     } else {
       const density = (p: Player) => p.troops() / p.numTilesOwned();
       ordered = bots.slice().sort((a, b) => density(a) - density(b));
     }
     const ownsStructures = (p: Player) =>
       p.units().some((u) => Structures.has(u.type()));
-    const sortedBots = ordered.sort(
-      (a, b) => Number(ownsStructures(b)) - Number(ownsStructures(a)),
-    );
+    // TRAINER.PRO: bots we already wrap around (half their border or more) come first, so
+    // our land stays round and the border with the opponent short; the pull toward bots it
+    // borders is learned. Within a group the order above stays (most land per troop first):
+    // ranking by the exact wrap share put a big cheap bot we only touch, like one reached
+    // by boat, last for good (Bembe, 2026-10-13).
+    const opponent = trainerOpponentOf(this.game, this.player);
+    const plan = trainerAttackPlan(this.game, this.player.name());
+    // Inland (no coast of our own): bots on the coast or the map edge come first, a way out the
+    // opponent can't wall shut (Bembe's win 4ui2Nwwo, 2026-11-01: a centre spawn got ringed and
+    // annexed at 3:07 with 1M troops)
+    const map = this.game.map();
+    const inland =
+      plan !== null && this.borderMix !== null && !this.borderMix.shore;
+    const outward = (p: Player) => {
+      let out = false;
+      p.borderTiles().forEach((t) => {
+        if (!out && (map.isOceanShore(t) || map.isOnEdgeOfMap(t))) out = true;
+      });
+      return out;
+    };
+    // Being ringed (Bembe, 2026-11-01: "the bot grew instead of cutting me off"): once the
+    // opponent holds 40% of an inland bot's border, the bots it borders come first, so its
+    // ring stays open and it is the one cut off from bots
+    const ringing = inland && this.borderMix!.open < 0.6;
+    const ranks = new Map<Player, number>();
+    for (const p of ordered) {
+      ranks.set(
+        p,
+        (plan !== null && p.units(UnitType.City).length > 0 ? 8 : 0) +
+          (inland && outward(p) ? 4 : 0) +
+          Number(ownsStructures(p)) * 2 +
+          (plan === null
+            ? Number(opponent !== null && opponent.sharesBorderWith(p))
+            : Number(this.wrapShare(p) >= 0.5) +
+              (opponent !== null && opponent.sharesBorderWith(p)
+                ? ringing
+                  ? Math.max(plan.cutoff, 3)
+                  : plan.cutoff
+                : 0)),
+      );
+    }
+    const rank = (p: Player) => ranks.get(p) ?? 0;
+    const sortedBots = ordered.sort((a, b) => rank(b) - rank(a));
     const reducedBots = sortedBots.slice(0, this.getBotAttackMaxParallelism());
 
     for (const bot of reducedBots) {
@@ -903,6 +1726,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
           .outgoingAttacks()
           .some((attack) => reducedBots.some((bot) => bot === attack.target())))
     );
+  }
+
+  /** Share of the bot's border tiles that touch our land (0..1). */
+  private wrapShare(bot: Player): number {
+    const border = bot.borderTiles();
+    let total = 0;
+    let ours = 0;
+    for (const t of border) {
+      total++;
+      if (
+        this.game.neighbors(t).some((n) => this.game.owner(n) === this.player)
+      ) {
+        ours++;
+      }
+    }
+    return total === 0 ? 0 : ours / total;
   }
 
   private neighboringBots(): Player[] {
@@ -984,6 +1823,25 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   private getBotAttackMaxParallelism(): number {
+    // TRAINER.PRO (feedback from strong players): early on, take one bot, then one more
+    // every botRamp ticks, for the gold, instead of spreading over many at once. One bot
+    // for 3 minutes was too slow (Kris, 2026-10-13: "plays too safe"; he takes 2-5 bots at
+    // once from minute 2)
+    const trainerPlan = trainerAttackPlan(this.game, this.player.name());
+    if (trainerPlan !== null) {
+      const played =
+        this.game.ticks() - this.game.config().numSpawnPhaseTurns();
+      const ramp = 1 + Math.floor(Math.max(0, played) / trainerPlan.botRamp);
+      // Troops piling up above homeShare open more bots at once: a bot that sat at
+      // 50-60% of its cap ended minute 3 with half the land.
+      const share =
+        this.player.troops() / this.game.config().maxTroops(this.player);
+      const surplus = Math.max(
+        0,
+        Math.floor((share - trainerPlan.homeShare) / 0.06),
+      );
+      if (ramp < 6) return Math.min(6, ramp + surplus);
+    }
     const { difficulty } = this.game.config().gameConfig();
     switch (difficulty) {
       case Difficulty.Easy:
@@ -1795,6 +2653,21 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
       case Difficulty.Hard:
       case Difficulty.Impossible: {
+        // TRAINER.PRO troop saving (Bembe, 2026-11-01), off by default: start at 95% of what the
+        // bot needs and top up in 10% steps up to 115%. Measured: 29k tiles at 2 min instead of
+        // 37k (75%/15% steps: 26k), under-stacked attacks lose more per tile
+        if (
+          this.player.type() === PlayerType.Nation &&
+          trainerAttackPlan(this.game, this.player.name())?.trickle === true
+        ) {
+          const need = this.botAttackTroopsNeeded(target);
+          const stack = this.ourStackAgainst(target);
+          const want =
+            stack === 0
+              ? need * 0.95
+              : Math.min(need * 0.1, need * 1.15 - stack);
+          return want > 0 && want <= maxTroops ? want : 0;
+        }
         // Top up what already attacks the bot, or wait until we can send it all
         const troops =
           this.botAttackTroopsNeeded(target) * 1.3 -

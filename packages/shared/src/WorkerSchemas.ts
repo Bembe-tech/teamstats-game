@@ -9,6 +9,9 @@ import { z } from "zod";
 export const CreateGameInputSchema = GameConfigSchema.omit({
   pool: true,
   customMap: true,
+  // TeamStats.Pro 1v1 Trainer: only teamstats/trainer.cjs makes these games
+  trainerBotName: true,
+  trainerPolicy: true,
 })
   .extend({ gameMap: z.enum(GameMapType) })
   .or(

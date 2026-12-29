@@ -57,6 +57,18 @@ describe("GameServer.phase()", () => {
     expect(game.phase()).toBe(GamePhase.Active);
   });
 
+  it("gives up a bot training lobby whose player never came", () => {
+    const config = { maxPlayers: 1, trainerBotName: "Bot" };
+    const empty = makeGame({ config });
+    const played = makeGame({ config });
+    played.joinClient(makeClient());
+    expect(played.phase()).toBe(GamePhase.Active);
+    vi.advanceTimersByTime(59_000);
+    expect(empty.phase()).toBe(GamePhase.Lobby);
+    vi.advanceTimersByTime(2_000);
+    expect(empty.phase()).toBe(GamePhase.Finished);
+  });
+
   it("finishes an unattended game 30s after its start time", () => {
     // Nobody ever connected: Active through the warm-up window (clients may
     // still be loading), Finished once it passes with no pings received.

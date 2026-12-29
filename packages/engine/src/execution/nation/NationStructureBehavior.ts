@@ -42,6 +42,12 @@ import {
   runawayLeaderToNuke,
   startsInTeamSpawnArea,
 } from "./NationUtils";
+import {
+  isCompactMap,
+  isTrainerGame,
+  POLICY_UNIT,
+  trainerPolicy,
+} from "./TrainerPolicy";
 
 /**
  * Configuration for how many structures of each type a nation should build
@@ -71,6 +77,28 @@ const TEAM_PORT_RATIO = 1;
  * When cities are disabled, we use TILES_PER_CITY_EQUIVALENT. That's not ideal, nations won't properly upgrade structures, but it's better than nothing. Probably 99.9% of players won't disable cities anyway.
  */
 function getStructureRatios(
+  difficulty: Difficulty,
+  gameMode: GameMode,
+  game?: Game,
+  playerName?: string,
+): Partial<Record<UnitType, StructureRatioConfig>> {
+  const ratios = defaultStructureRatios(difficulty, gameMode);
+  // TRAINER.PRO: learned structures per city.
+  const learned = game
+    ? trainerPolicy(game, playerName)?.structures?.ratioPerCity
+    : undefined;
+  if (learned) {
+    for (const [key, value] of Object.entries(learned)) {
+      const type = POLICY_UNIT[key];
+      const cfg = type === undefined ? undefined : ratios[type];
+      if (cfg && typeof value === "number" && Number.isFinite(value))
+        cfg.ratioPerCity = Math.min(3, Math.max(0, value));
+    }
+  }
+  return ratios;
+}
+
+function defaultStructureRatios(
   difficulty: Difficulty,
   gameMode: GameMode,
 ): Partial<Record<UnitType, StructureRatioConfig>> {
@@ -563,6 +591,62 @@ export class NationStructureBehavior implements NukeFund {
     return false;
   }
 
+  // Our name for per-player trainer policies (self-play); outside TRAINER.PRO not needed
+  private trainerName(): string | undefined {
+    return isTrainerGame(this.game) ? this.player.name() : undefined;
+  }
+
+  // TRAINER.PRO, like pros in 1v1 (Bembe): no factories and no SAMs, and on compact maps
+  // no missile silo either: that gold goes into cities.
+  private trainerSkips(type: UnitType): boolean {
+    if (!isTrainerGame(this.game)) return false;
+    return (
+      type === UnitType.Factory ||
+      type === UnitType.SAMLauncher ||
+      (type === UnitType.MissileSilo && isCompactMap(this.game))
+    );
+  }
+
+  /** A nuke of someone else's is on its way to one of our missile silos. */
+  private siloUnderNuke(): boolean {
+    const silos = this.player.units(UnitType.MissileSilo);
+    if (silos.length === 0) return false;
+    const reach = this.game
+      .config()
+      .nukeMagnitudes(UnitType.HydrogenBomb).outer;
+    return this.game
+      .units(UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRVWarhead)
+      .some((nuke) => {
+        const to = nuke.targetTile();
+        return (
+          nuke.owner() !== this.player &&
+          to !== undefined &&
+          silos.some(
+            (silo) =>
+              this.game.euclideanDistSquared(silo.tile(), to) <= reach * reach,
+          )
+        );
+      });
+  }
+
+  /** TRAINER.PRO: builds a missile silo when we have none (none left after a nuke, too). */
+  buildSiloIfMissing(): boolean {
+    const type = UnitType.MissileSilo;
+    if (this.game.config().isUnitDisabled(type) || this.trainerSkips(type))
+      return false;
+    if (this.player.units(type).length > 0) return false;
+    if (
+      this.player.gold() < this.game.unitInfo(type).cost(this.game, this.player)
+    ) {
+      return false;
+    }
+    const tile = this.placement.spawnTile(type);
+    if (tile === null || this.player.canBuild(type, tile) === false)
+      return false;
+    this.game.addExecution(new ConstructionExecution(this.player, type, tile));
+    return true;
+  }
+
   handleStructures(): boolean {
     this.updateNukeFund();
 
@@ -570,6 +654,8 @@ export class NationStructureBehavior implements NukeFund {
     // they don't increment placementsCount or lastStructureTick, and they
     // are never built as the very first structure.
     if (
+      // TRAINER.PRO: no defense posts (strong players saw them land in random spots)
+      !isTrainerGame(this.game) &&
       this.placementsCount > 0 &&
       !this.game.config().isUnitDisabled(UnitType.DefensePost)
     ) {
@@ -941,6 +1027,10 @@ export class NationStructureBehavior implements NukeFund {
       !richStart &&
       !this.builtCrowdedMapFirstStructure &&
       (this.isHighNationDensity() ||
+        // TRAINER.PRO: learned opening with a port/factory instead of a city
+        ["port", "fac"].includes(
+          trainerPolicy(this.game, this.trainerName())?.structures?.first ?? "",
+        ) ||
         (difficulty !== Difficulty.Easy &&
           startsInTeamSpawnArea(this.game, this.player)))
     ) {
@@ -948,7 +1038,10 @@ export class NationStructureBehavior implements NukeFund {
         hasCoastalTiles && !config.isUnitDisabled(UnitType.Port)
           ? UnitType.Port
           : UnitType.Factory;
-      if (config.isUnitDisabled(preferredFirst)) {
+      if (
+        config.isUnitDisabled(preferredFirst) ||
+        this.trainerSkips(preferredFirst)
+      ) {
         this.builtCrowdedMapFirstStructure = true;
       } else if (this.maybeSpawnStructure(preferredFirst)) {
         this.builtCrowdedMapFirstStructure = true;
@@ -970,7 +1063,7 @@ export class NationStructureBehavior implements NukeFund {
       if (this.maybeSpawnStructure(UnitType.Factory)) return true;
     }
 
-    if (this.maybeBuildProactiveDefensePost()) {
+    if (!isTrainerGame(this.game) && this.maybeBuildProactiveDefensePost()) {
       return true;
     }
 
@@ -1131,7 +1224,7 @@ export class NationStructureBehavior implements NukeFund {
   /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
   private usesStructure(type: UnitType, hasCoastalTiles: boolean): boolean {
     const config = this.game.config();
-    if (config.isUnitDisabled(type)) return false;
+    if (config.isUnitDisabled(type) || this.trainerSkips(type)) return false;
     const nukesEnabled = NUKE_TYPES.some((t) => !config.isUnitDisabled(t));
     switch (type) {
       case UnitType.Port:
@@ -1193,9 +1286,14 @@ export class NationStructureBehavior implements NukeFund {
   ): number {
     const gameConfig = this.game.config();
     const { difficulty, gameMode } = gameConfig.gameConfig();
-    const ratios = getStructureRatios(difficulty, gameMode);
+    const ratios = getStructureRatios(
+      difficulty,
+      gameMode,
+      this.game,
+      this.trainerName(),
+    );
     const config = ratios[type];
-    if (config === undefined) {
+    if (config === undefined || this.trainerSkips(type)) {
       return 0;
     }
 
@@ -1212,6 +1310,11 @@ export class NationStructureBehavior implements NukeFund {
 
     const owned = this.player.unitsOwned(type);
     let targetCount: number;
+    if (type === UnitType.MissileSilo && isTrainerGame(this.game)) {
+      // TRAINER.PRO (Bembe, 2026-10-13): one silo a game is enough; a second only while a
+      // nuke is flying at the one we have
+      return (this.siloUnderNuke() ? 2 : 1) - owned;
+    }
     if (type === UnitType.MissileSilo) {
       // First missile silo uses a higher ratio so nations can start nuking earlier
       if (owned === 0) {
@@ -1335,7 +1438,12 @@ export class NationStructureBehavior implements NukeFund {
     if (type === UnitType.City) {
       increasePerOwned = CITY_PERCEIVED_COST_INCREASE_PER_OWNED;
     } else {
-      const ratios = getStructureRatios(difficulty, gameMode);
+      const ratios = getStructureRatios(
+        difficulty,
+        gameMode,
+        this.game,
+        this.trainerName(),
+      );
       const config = ratios[type];
       increasePerOwned = config?.perceivedCostIncreasePerOwned ?? 0.1;
     }

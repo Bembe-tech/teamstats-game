@@ -440,6 +440,10 @@ export const GameConfigSchema = z.compile(
     // TeamStats.Pro: up to an hour, so a streamer can schedule the start
     startDelay: zb.uint({ max: 3600 }).nullable().optional(), // In seconds
     spawnImmunityDuration: zb.uint().nullable().optional(), // In ticks
+    // TeamStats.Pro 1v1 Trainer (teamstats/trainer.cjs): one nation = our bot, with this name...
+    trainerBotName: z.string().max(40).optional(),
+    // ...and these numbers (JSON, engine execution/nation/TrainerPolicy.ts)
+    trainerPolicy: z.string().max(20000).optional(),
     disabledUnits: z.enum(UnitType).array().optional(),
     playerTeams: TeamCountConfigSchema.optional(),
     goldMultiplier: zb.float({ min: 0.1, max: 1000 }).nullable().optional(),

@@ -1,0 +1,197 @@
+// TRAINER.PRO self-play: one headless ranked-1v1-like game between two trainer bots
+// ("A" and "B", each with its own policy) among the map's bots. Run by scripts/trainer/train.ts.
+// Only our own engine: no games of OpenFront's players are used anywhere here.
+import {
+  Cell,
+  Difficulty,
+  GameMapSize,
+  GameMapType,
+  GameMode,
+  GameType,
+  Nation,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
+import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { simpleHash } from "@openfront/engine-lib/Util";
+import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { Executor } from "@openfront/engine/execution/ExecutionManager";
+import {
+  setTrainerPolicyFor,
+  TrainerPolicy,
+} from "@openfront/engine/execution/nation/TrainerPolicy";
+import { createGame } from "@openfront/engine/game/GameImpl";
+import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+import { GameRunner } from "@openfront/engine/GameRunner";
+import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import path from "path";
+import { NodeGameMapLoader } from "../../tests/perf/fullgame/NodeGameMapLoader";
+
+const MAPS_DIR = path.join(import.meta.dirname, "../../resources/maps");
+
+export interface SelfPlayGame {
+  map: string; // GameMapType value, e.g. "Australia"
+  compact: boolean;
+  seed: string;
+  a: TrainerPolicy | null; // null = the defaults of TrainerPolicy.ts
+  b: TrainerPolicy | null;
+  // Only this many ticks of play (after the spawn phase); the whole game when unset.
+  stopAfter?: number;
+}
+
+export interface SelfPlayResult {
+  winner: "A" | "B" | "draw";
+  tilesA: number;
+  tilesB: number;
+  ticks: number;
+  ms: number;
+  // What each side owned at the end (checks the bot's rules)
+  units: Record<"A" | "B", Record<string, number>>;
+  troopShare: Record<"A" | "B", number>; // average troops / max troops
+  land: Record<"A" | "B", number[]>; // tiles every 30 s of play
+}
+
+export async function runSelfPlayGame(
+  g: SelfPlayGame,
+): Promise<SelfPlayResult> {
+  const t0 = Date.now();
+  console.debug = () => {};
+  const config: GameConfig = {
+    gameMap: g.map as GameMapType,
+    gameMapSize: g.compact ? GameMapSize.Compact : GameMapSize.Normal,
+    gameType: GameType.Public,
+    gameMode: GameMode.FFA,
+    difficulty: Difficulty.Impossible,
+    maxTimerValue: g.compact ? 10 : 15,
+    bots: g.compact ? 100 : 400,
+    nations: 2,
+    infiniteGold: false,
+    infiniteTroops: false,
+    donateGold: false,
+    donateTroops: false,
+    instantBuild: false,
+    randomSpawn: false,
+    spawnImmunityDuration: 30 * 10,
+    disabledUnits: [],
+    trainerBotName: "Teamstats.PRO",
+  };
+  const start: GameStartInfo = {
+    gameID: g.seed,
+    lobbyCreatedAt: 0,
+    config,
+    players: [],
+  };
+  setTrainerPolicyFor("A", g.a);
+  setTrainerPolicyFor("B", g.b);
+  const terrain = await loadTerrainMap(
+    await loadMapFiles(
+      new NodeGameMapLoader(MAPS_DIR),
+      config.gameMap,
+      config.gameMapSize,
+    ),
+  );
+  const random = new PseudoRandom(simpleHash(g.seed));
+  const nations = createNationsForGame(
+    start,
+    terrain.nations,
+    terrain.additionalNations,
+    0,
+    random,
+  ).map(
+    (n, i) =>
+      new Nation(
+        n.spawnCell === undefined
+          ? undefined
+          : new Cell(n.spawnCell.x, n.spawnCell.y),
+        new PlayerInfo(
+          i === 0 ? "A" : "B",
+          PlayerType.Nation,
+          null,
+          n.playerInfo.id,
+        ),
+      ),
+  );
+  const game = createGame(
+    [],
+    nations,
+    terrain.gameMap,
+    terrain.miniGameMap,
+    new EngineConfig(config, false),
+    terrain.teamGameSpawnAreas,
+  );
+  let error = "";
+  const runner = new GameRunner(
+    game,
+    new Executor(game, g.seed, undefined),
+    (u) => {
+      if ("errMsg" in u) error = u.errMsg;
+    },
+  );
+  runner.init();
+  let turn = 0;
+  const step = () => {
+    runner.addTurn({ turnNumber: turn++, intents: [] });
+    runner.executeNextTick();
+    if (error) throw new Error(error);
+  };
+  while (game.inSpawnPhase()) step();
+  // A nation whose spawn failed lands a few ticks after the spawn phase (NationExecution)
+  const named = (n: string) => game.players().find((p) => p.name() === n);
+  for (
+    let i = 0;
+    i < 50 && (named("A") === undefined || named("B") === undefined);
+    i++
+  )
+    step();
+  const a = named("A");
+  const b = named("B");
+  if (a === undefined || b === undefined)
+    throw new Error("a nation did not spawn");
+  const playStart = game.ticks();
+  const end =
+    playStart + Math.min(config.maxTimerValue! * 600, g.stopAfter ?? Infinity);
+  const share: Record<"A" | "B", number[]> = { A: [], B: [] };
+  const land: Record<"A" | "B", number[]> = { A: [], B: [] };
+  while (game.ticks() < end && a.isAlive() && b.isAlive()) {
+    step();
+    if (game.ticks() % 300 === 0) {
+      for (const [k, p] of [
+        ["A", a],
+        ["B", b],
+      ] as const) {
+        share[k].push(p.troops() / game.config().maxTroops(p));
+      }
+    }
+    if ((game.ticks() - playStart) % 300 === 0) {
+      land.A.push(a.isAlive() ? a.numTilesOwned() : 0);
+      land.B.push(b.isAlive() ? b.numTilesOwned() : 0);
+    }
+  }
+  const avg = (x: number[]) =>
+    x.length
+      ? Math.round((x.reduce((s, v) => s + v, 0) / x.length) * 100) / 100
+      : 0;
+  const tilesA = a.isAlive() ? a.numTilesOwned() : 0;
+  const tilesB = b.isAlive() ? b.numTilesOwned() : 0;
+  const owned = (p: typeof a) => ({
+    city: p.unitsOwned(UnitType.City),
+    port: p.unitsOwned(UnitType.Port),
+    factory: p.unitsOwned(UnitType.Factory),
+    sam: p.unitsOwned(UnitType.SAMLauncher),
+    silo: p.unitsOwned(UnitType.MissileSilo),
+    warship: p.unitsOwned(UnitType.Warship),
+  });
+  return {
+    winner: tilesA > tilesB ? "A" : tilesB > tilesA ? "B" : "draw",
+    tilesA,
+    tilesB,
+    ticks: game.ticks(),
+    ms: Date.now() - t0,
+    units: { A: owned(a), B: owned(b) },
+    troopShare: { A: avg(share.A), B: avg(share.B) },
+    land,
+  };
+}

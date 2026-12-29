@@ -63,6 +63,12 @@ const KNOWN = new Map<string, () => string>(
     "That text is not allowed.": () => translateText("tsp_server.text_refused"),
     "Use a Discord invite link, like https://discord.gg/abc123.": () =>
       translateText("tsp_server.discord_link"),
+    "No permission.": () => translateText("tsp_server.no_permission"),
+    "Too many games in an hour. Try again a bit later.": () =>
+      translateText("tsp_server.too_many_games"),
+    "The game did not start. Try again.": () =>
+      translateText("tsp_server.game_not_started"),
+    "No such game.": () => translateText("tsp_server.no_such_game"),
     "Slow down a little, then try again.": () =>
       translateText("tsp_server.slow_down"),
     "The clans did not answer. Try again in a moment.": () =>

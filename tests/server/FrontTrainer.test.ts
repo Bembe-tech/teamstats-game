@@ -1,0 +1,244 @@
+// 1v1 training against our bot: the front (teamstats/trainer.cjs) between the site and a worker.
+import { GameConfigSchema } from "@openfront/engine-api/Schemas";
+import { CreateGameInputSchema } from "@openfront/shared/WorkerSchemas";
+import { ChildProcess, execFileSync, spawn } from "child_process";
+import crypto from "crypto";
+import fs from "fs";
+import http from "http";
+import { AddressInfo } from "net";
+import os from "os";
+import path from "path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const PLAYER = "100000000000000001";
+const OTHER = "100000000000000002";
+const ADMIN = "100000000000000003";
+const NOBODY = "100000000000000004";
+
+const keys = crypto.generateKeyPairSync("ed25519");
+const created: Record<string, unknown>[] = [];
+let front: ChildProcess;
+let base = "";
+let dir = "";
+const servers: http.Server[] = [];
+
+const body = async (req: http.IncomingMessage) => {
+  let s = "";
+  for await (const c of req) s += c;
+  return JSON.parse(s);
+};
+async function serve(on: http.RequestListener): Promise<number> {
+  const s = http.createServer(on);
+  servers.push(s);
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  return (s.address() as AddressInfo).port;
+}
+
+const cookies = new Map<string, string>();
+async function logIn(id: string): Promise<void> {
+  const b = Buffer.from(
+    JSON.stringify({
+      id,
+      name: "Player",
+      aud: "teamstats-game",
+      exp: Date.now() + 60_000,
+    }),
+  ).toString("base64url");
+  const sig = crypto
+    .sign(null, Buffer.from(b), keys.privateKey)
+    .toString("base64url");
+  const r = await fetch(`${base}/?ticket=${b}.${sig}`, { redirect: "manual" });
+  cookies.set(
+    id,
+    r.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; "),
+  );
+}
+const ask = (id: string, url: string, json?: object) =>
+  fetch(base + url, {
+    headers: {
+      cookie: cookies.get(id) ?? "",
+      "Content-Type": "application/json",
+    },
+    ...(json && { method: "POST", body: JSON.stringify(json) }),
+  });
+const finish = (gameID: string, winner: unknown) =>
+  fetch(base + "/internal/game-record", {
+    method: "POST",
+    headers: { "x-tsp-internal": "inner" },
+    body: JSON.stringify({
+      gitCommit: "DEV",
+      info: {
+        gameID,
+        winner,
+        duration: 300,
+        start: Date.now(),
+        config: created[0],
+        players: [
+          { clientID: "AAAA1111", username: "Tester", persistentID: "secret" },
+        ],
+      },
+      turns: [],
+    }),
+  });
+
+beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "front-trainer-"));
+  const site = await serve(async (req, res) => {
+    if (req.url === "/api/play/pubkey")
+      return res.end(keys.publicKey.export({ type: "spki", format: "pem" }));
+    if (req.url !== "/api/play/trainer") return res.end("{}");
+    const { body: b } = await body(req);
+    const { user } = JSON.parse(Buffer.from(b, "base64url").toString());
+    res.end(
+      JSON.stringify({
+        trainer: [PLAYER, OTHER, ADMIN].includes(user),
+        admin: user === ADMIN,
+      }),
+    );
+  });
+  const worker = await serve(async (req, res) => {
+    if (
+      req.url !== "/api/adminbot/create_game" ||
+      req.headers["x-admin-bot-key"] !== "inner"
+    ) {
+      res.writeHead(404);
+      return res.end("{}");
+    }
+    created.push(await body(req));
+    res.end(JSON.stringify({ gameID: `TRAIN${created.length}` }));
+  });
+  const probe = http.createServer();
+  await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise((r) => probe.close(r));
+  front = spawn(
+    process.execPath,
+    [path.join(__dirname, "../../teamstats/front.cjs")],
+    {
+      env: {
+        PATH: process.env.PATH,
+        PORT: String(port),
+        TSP_TEST_MASTER_PORT: "9",
+        TSP_TEST_WORKER_PORT: String(worker),
+        PLAY_SITE: `http://127.0.0.1:${site}`,
+        SKIN_GALLERY_SITE: "off",
+        API_KEY: "inner",
+        GIT_COMMIT: "DEV",
+        GAME_RECORDS_DIR: path.join(dir, "records"),
+        TSP_MAPS_DIR: dir,
+      },
+      stdio: "ignore",
+    },
+  );
+  base = `http://127.0.0.1:${port}`;
+  await vi.waitFor(
+    async () => expect((await fetch(base + "/tsp-move")).status).toBe(200),
+    { timeout: 10_000 },
+  );
+  for (const id of [PLAYER, OTHER, ADMIN, NOBODY]) await logIn(id);
+}, 20_000);
+afterAll(() => {
+  front?.kill();
+  for (const s of servers) s.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the 1v1 bot training", () => {
+  it("is only for accounts with the permission", async () => {
+    for (const id of [NOBODY, "guest"]) {
+      const r = await ask(id, "/api/tsp/trainer");
+      expect(await r.json()).toEqual({ trainer: false });
+      const start = { map: "Australia", compact: false };
+      expect((await ask(id, "/api/tsp/trainer/start", start)).status).toBe(403);
+      expect((await ask(id, "/api/tsp/trainer/report")).status).toBe(403);
+    }
+    expect(created).toEqual([]);
+  });
+
+  it("makes a ranked 1v1 game with one bot", async () => {
+    const r = await ask(PLAYER, "/api/tsp/trainer/start", {
+      map: "Iceland",
+      compact: true,
+    });
+    expect(await r.json()).toEqual({ gameID: "TRAIN1" });
+    expect(created[0]).toMatchObject({
+      gameMap: "Iceland",
+      gameMapSize: "Compact",
+      gameMode: "Free For All",
+      nations: 1,
+      maxPlayers: 1,
+      bots: 100,
+      maxTimerValue: 10,
+      trainerBotName: "Teamstats.PRO",
+    });
+    expect(GameConfigSchema.safeParse(created[0]).success).toBe(true);
+    const wrong = await ask(PLAYER, "/api/tsp/trainer/start", { map: "World" });
+    expect(wrong.status).toBe(400);
+  });
+
+  it("keeps the replay for its player and the admin", async () => {
+    await finish("TRAIN1", ["nation", "Teamstats.PRO"]);
+    for (const id of [PLAYER, ADMIN]) {
+      const r = await ask(id, "/api/tsp/game/TRAIN1");
+      expect(r.status).toBe(200);
+      expect(r.headers.get("cache-control")).toContain("no-store");
+      expect(await r.text()).not.toContain("secret");
+    }
+    for (const id of [OTHER, NOBODY, "guest"])
+      expect((await ask(id, "/api/tsp/game/TRAIN1")).status).toBe(404);
+    const last = await (await fetch(base + "/api/tsp/last-games")).text();
+    expect(last).not.toContain("TRAIN1");
+  });
+
+  it("takes a comment from the player of the game only", async () => {
+    const c = { gameID: "TRAIN1", text: "Bot nie bronił się w 4. minucie" };
+    const url = "/api/tsp/trainer/comment";
+    expect((await ask(OTHER, url, c)).status).toBe(404);
+    expect((await ask(PLAYER, url, c)).status).toBe(200);
+    const mine = await (await ask(PLAYER, "/api/tsp/trainer")).json();
+    expect(mine.games).toHaveLength(1);
+    expect(mine.games[0]).toMatchObject({
+      gameID: "TRAIN1",
+      player: "Tester",
+      result: "loss",
+      comment: c.text,
+      replay: true,
+    });
+    const others = await (await ask(OTHER, "/api/tsp/trainer")).json();
+    expect(others.games).toEqual([]);
+  });
+
+  it("gives the admin a report that opens as a zip", async () => {
+    expect((await ask(PLAYER, "/api/tsp/trainer/report")).status).toBe(404);
+    const info = async () => (await ask(ADMIN, "/api/tsp/trainer")).json();
+    expect(await info()).toMatchObject({ all: 1, fresh: 1 });
+    const r = await ask(ADMIN, "/api/tsp/trainer/report?what=new");
+    const file = path.join(dir, "report.zip");
+    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    const out = path.join(dir, "report");
+    execFileSync("python3", ["-m", "zipfile", "-e", file, out]);
+    const md = fs.readFileSync(path.join(out, "raport.md"), "utf8");
+    expect(md).toContain("> Bot nie bronił się w 4. minucie");
+    const json = fs.readFileSync(path.join(out, "gry.json"), "utf8");
+    expect(JSON.parse(json)[0].file).toBe("gry/TRAIN1.json.gz");
+    expect(md + json).not.toContain(PLAYER);
+    expect(fs.existsSync(path.join(out, "gry/TRAIN1.json.gz"))).toBe(true);
+    await vi.waitFor(async () =>
+      expect(await info()).toMatchObject({ all: 1, fresh: 0 }),
+    );
+  });
+});
+
+describe("a normal lobby", () => {
+  it("cannot be made with the training bot", () => {
+    const parsed = CreateGameInputSchema.parse({
+      ...created[0],
+      gameType: "Private",
+    });
+    expect(parsed).not.toHaveProperty("trainerBotName");
+    expect(parsed).not.toHaveProperty("trainerPolicy");
+  });
+});

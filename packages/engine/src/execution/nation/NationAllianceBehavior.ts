@@ -65,6 +65,11 @@ export class NationAllianceBehavior {
     if (this.game.config().disableAlliances()) return;
 
     for (const req of this.player.incomingAllianceRequests()) {
+      // TRAINER.PRO: the bot plays ranked 1v1, where nobody allies
+      if (this.isTrainerBot()) {
+        req.reject();
+        continue;
+      }
       // Alliance Request intents created during the spawn phase are executed on
       // the first tick post-spawn phase. With the following condition we reject
       // all requests created during the spawn phase.
@@ -86,7 +91,7 @@ export class NationAllianceBehavior {
     for (const alliance of this.player.alliances()) {
       // Alliance expiration tracked by Events Panel, only human ally can click Request to Renew
       // Skip if no expiration yet/ ally didn't request extension yet / nation already agreed to extend
-      if (!alliance.onlyOneAgreedToExtend()) continue;
+      if (!alliance.onlyOneAgreedToExtend() || this.isTrainerBot()) continue;
 
       const human = alliance.other(this.player);
       if (!this.getAllianceDecision(human, true, true)) continue;
@@ -97,8 +102,12 @@ export class NationAllianceBehavior {
     }
   }
 
+  private isTrainerBot(): boolean {
+    return this.game.config().gameConfig().trainerBotName !== undefined;
+  }
+
   maybeSendAllianceRequests(borderingEnemies: Player[]) {
-    if (this.game.config().disableAlliances()) return;
+    if (this.game.config().disableAlliances() || this.isTrainerBot()) return;
 
     // Only easy nations are allowed to send alliance requests to bots
     const isAcceptablePlayerType = (p: Player) =>
