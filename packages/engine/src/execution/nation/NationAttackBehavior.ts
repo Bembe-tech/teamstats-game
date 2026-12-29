@@ -59,6 +59,7 @@ import {
   startsInTeamSpawnArea,
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
+import { speedrunPlan, speedrunShare } from "./SpeedrunFinish";
 import {
   TRAINER_RAID_EDGE,
   TRAINER_RING_BREAK,
@@ -242,6 +243,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const free = this.game.terraNullius();
       this.send(new AttackExecution(troops, this.player, free.id()), troops);
     }
+    if (played >= opening.tribes) this.trainerTribes();
     return true;
   }
   private openingOver = false;
@@ -273,6 +275,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? trainerAttackPlan(this.game, this.player.name())
         : null;
     if (plan === null) return this.reserveRatio;
+    const speedrun = speedrunPlan(this.game, this.player.name());
+    if (
+      speedrun !== null &&
+      speedrunShare(this.game, this.player) >= speedrun.finishShare
+    ) {
+      return speedrun.finishHome;
+    }
     if (plan.contactRatio !== null && this.trainerContact()) {
       // Bane (2026-12-29): "stayed too high on troops early". Enough against what they
       // have at home, never more than contactShare; the rest goes into tribes
@@ -1668,6 +1677,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
           !attack.retreating()
         ) {
           attack.orderRetreat();
+          // Brings the troops home: without it they stood there for the rest of the game
+          this.game.addExecution(
+            new RetreatExecution(this.player, attack.id()),
+          );
         }
       }
     }
@@ -1838,7 +1851,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // ring stays open and it is the one cut off from bots
     const ringing = inland && this.borderMix!.open < 0.6;
     const ranks = new Map<Player, number>();
+    // Most land for the troops and nothing else (landFirst), unless we are being ringed: 12%
+    // more land at 3:00 (self-play 2026-12-29)
+    const landFirst = plan !== null && plan.landFirst && !ringing;
     for (const p of ordered) {
+      if (landFirst) break;
       ranks.set(
         p,
         (plan !== null && p.units(UnitType.City).length > 0 ? 8 : 0) +

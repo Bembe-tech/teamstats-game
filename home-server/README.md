@@ -1,7 +1,7 @@
 # Nocny trening bota 1v1 na domowym serwerze
 
 Co noc o 1:00 bot gra sam ze sobą ok. 5 godzin i zostawia tylko zmiany, które wygrywają. Na końcu gra z wersją, która jest
-teraz w grze. Używa najwyżej 3,5 rdzenia i 4 GB RAM, z najniższym priorytetem.
+teraz w grze. Potem przez 1,5 godziny skraca swoje speedruny na Australii. Używa najwyżej 3,5 rdzenia i 4 GB RAM, z najniższym priorytetem.
 
 Wynik: `/opt/trening-bota/stan/trainer-bot.json.wynik.md` (procent wygranych na każdej mapie), liczby bota obok w
 `trainer-bot.json`. Do gry trafiają dopiero po skopiowaniu do `teamstats/trainer-bot.json` i wypchnięciu gry.

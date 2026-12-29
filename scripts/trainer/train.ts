@@ -37,6 +37,7 @@ interface Saved {
   games: number;
   maps: Record<string, TrainerPolicy>;
   pool: Record<string, Numbers[]>;
+  speedrun?: TrainerPolicy; // train-speedrun.ts looks after these
 }
 
 // The numbers training may change: [name, lowest, highest, start, whole number]
@@ -45,7 +46,7 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.reserveRatio", 0.02, 0.9, 0.3],
   ["attack.expandRatio", 0.02, 0.8, 0.1],
   ["attack.attackRate", 15, 150, 40, true],
-  ["attack.homeShare", 0.15, 0.6, 0.33],
+  ["attack.homeShare", 0.15, 0.6, 0.3],
   ["attack.growthRatio", 0.2, 0.7, 0.42],
   ["attack.punchRatio", 0.02, 0.2, 0.07],
   ["attack.crushRatio", 1.2, 5, 2],
@@ -58,16 +59,18 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.stackRatio", 0.2, 0.6, 0.4],
   ["attack.snipeTiles", 0, 1000, 400, true],
   ["attack.botRamp", 100, 3000, 100, true],
-  ["attack.lookahead", 0, 2, 0.5],
+  ["attack.lookahead", 0, 2, 0],
   ["attack.braceTicks", 0, 600, 150, true],
   ["attack.atomGold", 0, 5_000_000, 0, true],
   ["attack.defend", 0, 1, 1, true],
   ["attack.tribeEvery", 5, 40, 10, true],
   ["attack.tribeRatio", 1.2, 3, 2.2],
-  ["attack.tribeTopUp", 0, 2, 1],
+  ["attack.tribeTopUp", 0, 2, 1.5],
   ["attack.opening", 0.02, 0.15, 0.03],
   ["attack.openingTicks", 0, 600, 180, true],
   ["attack.openingLate", 0.02, 0.3, 0.03],
+  ["attack.openingTribes", 0, 600, 250, true],
+  ["attack.landFirst", 1, 1, 1],
   ["attack.contactShare", 0.2, 0.7, 0.4],
   ["attack.compactShare", 0.2, 0.7, 0.5],
   ["attack.holdForHydro", 0, 1, 1, true],
@@ -81,6 +84,7 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["structures.ratioPerCity.port", 0, 0, 0],
   ["structures.maxCities", 2, 8, 3, true],
   ["spawn", 2, 2, 2],
+  ["spawnRoom", 0.8, 2, 1.3],
   ["structures.siloCities", 1, 10, 2, true],
   ["structures.siloWar", 1, 1, 1],
   ["structures.spread", 1, 1, 1],
@@ -128,8 +132,15 @@ const STYLES: Record<string, Numbers> = {
   },
 };
 
-function toPolicy(n: Numbers): TrainerPolicy {
-  const out: Record<string, unknown> = { v: 1 };
+// `spawnReplies` come from spawns.ts, training only passes them on
+function toPolicy(
+  n: Numbers,
+  spawnReplies?: TrainerPolicy["spawnReplies"],
+): TrainerPolicy {
+  const out: Record<string, unknown> = {
+    v: 1,
+    ...(spawnReplies && { spawnReplies }),
+  };
   for (const [k] of PARAMS) {
     const parts = k.split(".");
     let x = out;
@@ -208,6 +219,7 @@ async function main() {
       : null;
   const inGame = load(FILE);
   const saved = load(state) ?? inGame;
+  const replies = (map: string) => (inGame ?? saved)?.maps[map]?.spawnReplies;
   const champions: Record<string, Numbers> = {};
   for (const m of MAPS) champions[m] = toNumbers(saved?.maps[m]);
   const pool = saved?.pool ?? {};
@@ -221,8 +233,11 @@ async function main() {
       trainings,
       round,
       games,
-      maps: Object.fromEntries(MAPS.map((m) => [m, toPolicy(champions[m])])),
+      maps: Object.fromEntries(
+        MAPS.map((m) => [m, toPolicy(champions[m], replies(m))]),
+      ),
       pool,
+      speedrun: saved?.speedrun ?? inGame?.speedrun,
     };
     fs.writeFileSync(state + ".tmp", JSON.stringify(out, null, 2) + "\n");
     fs.renameSync(state + ".tmp", state);
@@ -288,8 +303,8 @@ async function main() {
           const other = old
             ? sparring[Math.floor(Math.random() * sparring.length)]
             : champion;
-          const us = toPolicy(challenger);
-          const them = other === null ? null : toPolicy(other);
+          const us = toPolicy(challenger, replies(map));
+          const them = other === null ? null : toPolicy(other, replies(map));
           const first = i % 2 === 0;
           const a = await play({
             map,
@@ -342,7 +357,7 @@ async function main() {
     for (const map of maps) {
       let won = 0;
       let played = 0;
-      const trained = toPolicy(champions[map]);
+      const trained = toPolicy(champions[map], replies(map));
       const old = inGame?.maps[map] ?? null;
       await Promise.all(
         Array.from({ length: check }, async (_, i) => {

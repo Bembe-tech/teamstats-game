@@ -96,6 +96,7 @@ describe("TRAINER.PRO: policy per map and pro attack plan", () => {
       tribeRatio: null,
       tribeTopUp: 0,
       opening: null,
+      landFirst: false,
       contactShare: null,
       holdForHydro: false,
       contactRatio: null,

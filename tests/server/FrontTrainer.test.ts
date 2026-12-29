@@ -1,6 +1,9 @@
 // 1v1 training against our bot: the front (teamstats/trainer.cjs) between the site and a worker.
 import { GameConfigSchema } from "@openfront/engine-api/Schemas";
-import { PlayerPatternSchema } from "@openfront/shared/WireSchemas";
+import {
+  GameRecordSchema,
+  PlayerPatternSchema,
+} from "@openfront/shared/WireSchemas";
 import { CreateGameInputSchema } from "@openfront/shared/WorkerSchemas";
 import { ChildProcess, execFileSync, spawn } from "child_process";
 import crypto from "crypto";
@@ -232,6 +235,32 @@ describe("the 1v1 bot training", () => {
     await vi.waitFor(async () =>
       expect(await info()).toMatchObject({ all: 1, fresh: 0 }),
     );
+  });
+});
+
+describe("the bot's speedruns", () => {
+  it("shows the recorded runs and opens the best one", async () => {
+    const { version, runs } = JSON.parse(
+      fs.readFileSync("teamstats/bot-speedruns.json", "utf8"),
+    ) as { version: string; runs: { id: string; time: number }[] };
+    const times = runs.map((r) => r.time);
+    const { speedruns } = await (await ask(PLAYER, "/api/tsp/trainer")).json();
+    expect(speedruns).toMatchObject({
+      map: "Australia",
+      version,
+      runs: runs.length,
+      best: Math.min(...times),
+    });
+    expect(speedruns.average).toBeCloseTo(
+      times.reduce((a, b) => a + b, 0) / times.length,
+    );
+    const url = `/api/tsp/game/${speedruns.replay}`;
+    const r = await ask(PLAYER, url);
+    expect(r.status).toBe(200);
+    const record = GameRecordSchema.parse(await r.json());
+    expect(record.info.players).toEqual([]);
+    for (const id of [NOBODY, "guest"])
+      expect((await ask(id, url)).status).toBe(404);
   });
 });
 

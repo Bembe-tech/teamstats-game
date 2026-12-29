@@ -4,6 +4,7 @@
 //   GET  /api/tsp/trainer          may I see it, the maps, my games (an admin: everybody's)
 //   POST /api/tsp/trainer/start    { map, compact } -> { gameID }; the lobby starts when the player is in
 //   POST /api/tsp/trainer/comment  { gameID, text }
+//   GET  /api/tsp/trainer also tells how fast the bot is in speedruns (bot-speedruns.json, below)
 //   GET  /api/tsp/trainer/report   ?what=new|all, admin only: one .zip with the games and the comments
 // The games are kept apart from "Last games": <dir>/index.json and <dir>/<gameID>.json.gz. A report's
 // games are watched again by the bot's developer with scripts/trainer/ReplayTrainerGame.ts.
@@ -66,6 +67,83 @@ function gameConfig(map, compact) {
     ...(numbers ? { trainerPolicy: JSON.stringify(numbers) } : {}),
     ...(botPattern ? { trainerBotPattern: botPattern } : {}),
   };
+}
+
+// The bot alone against 400 tribes, by the rules of Speedruns Solo on teamstats.pro. Nobody plays
+// these games on the server: scripts/trainer/speedrun.ts did, and a replay plays them again.
+function speedrunConfig() {
+  return {
+    gameMap: "Australia",
+    gameMapSize: "Normal",
+    gameType: "Private",
+    gameMode: "Free For All",
+    difficulty: "Impossible",
+    nations: 1,
+    bots: 400,
+    infiniteGold: false,
+    infiniteTroops: false,
+    donateGold: false,
+    donateTroops: false,
+    instantBuild: false,
+    randomSpawn: false,
+    disabledUnits: [],
+    trainerBotName: BOT_NAME,
+    trainerPolicy: JSON.stringify(bot.speedrun ?? { v: 1 }),
+    ...(botPattern ? { trainerBotPattern: botPattern } : {}),
+  };
+}
+
+// The runs of this version of the bot: { version, made, runs: [{ id, time, turns }] }
+let speedruns = null;
+try {
+  const d = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "bot-speedruns.json"), "utf8"),
+  );
+  if (d.version === String(bot.version) && d.runs.length > 0) speedruns = d;
+} catch {
+  // none recorded
+}
+
+function speedrunStats() {
+  if (!speedruns) return null;
+  const { runs, version, made } = speedruns;
+  const best = runs.reduce((a, b) => (b.time < a.time ? b : a));
+  return {
+    map: "Australia",
+    version,
+    made,
+    runs: runs.length,
+    average: runs.reduce((sum, r) => sum + r.time, 0) / runs.length,
+    best: best.time,
+    replay: best.id,
+  };
+}
+
+/** The record of one of those runs: nobody gives an order in it, so its turns are empty. */
+function speedrunRecord(id, build) {
+  const run = speedruns?.runs.find((r) => r.id === id);
+  if (!run) return null;
+  const start = Date.parse(speedruns.made);
+  const duration = Math.round(run.turns / 10);
+  return zlib.gzipSync(
+    JSON.stringify({
+      version: "v0.0.2",
+      gitCommit: build,
+      info: {
+        gameID: id,
+        lobbyCreatedAt: start,
+        lobbyFillTime: 0,
+        config: speedrunConfig(),
+        players: [],
+        start,
+        end: start + duration * 1000,
+        duration,
+        num_turns: run.turns,
+        winner: ["nation", BOT_NAME],
+      },
+      turns: [],
+    }),
+  );
 }
 
 // A .zip of files that are not packed again (the records are gzip already).
@@ -345,6 +423,10 @@ module.exports = function trainer({ dir, build, ...front }) {
 
     /** The packed record for its player or an admin, else null. */
     async read(id, req) {
+      if (speedruns?.runs.some((r) => r.id === id)) {
+        const { trainer } = await rightsOf(front.userId(req));
+        return trainer ? speedrunRecord(id, build || "DEV") : null;
+      }
       const g = dir && index.find((x) => x.gameID === id && x.end);
       const uid = front.userId(req);
       if (!g || !uid) return null;
@@ -370,6 +452,7 @@ module.exports = function trainer({ dir, build, ...front }) {
           trainer: true,
           admin: me.admin,
           bot: String(bot.version),
+          speedruns: speedrunStats(),
           maps: MAPS,
           games: games.slice(0, 200).map(({ user, commit, size, ...g }) => ({
             ...g,
@@ -392,3 +475,6 @@ module.exports = function trainer({ dir, build, ...front }) {
     },
   };
 };
+
+module.exports.speedrunConfig = speedrunConfig;
+module.exports.BOT_VERSION = String(bot.version);

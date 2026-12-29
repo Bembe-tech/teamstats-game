@@ -1,0 +1,126 @@
+import {
+  Difficulty,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import {
+  SpeedrunFinish,
+  speedrunPlan,
+  speedrunShare,
+  speedrunTarget,
+} from "@openfront/engine/execution/nation/SpeedrunFinish";
+import { nearestFreeLand } from "@openfront/engine/execution/nation/TrainerPolicy";
+import fs from "fs";
+import { runSpeedrun } from "../scripts/trainer/speedrun";
+import { setup } from "./util/Setup";
+import { TestConfig } from "./util/TestConfig";
+
+// The bot for solo speedruns (Bembe, 2026-12-29)
+async function solo(speedrun?: object) {
+  const game = await setup(
+    "giantworldmap",
+    {
+      difficulty: Difficulty.Impossible,
+      trainerBotName: "bot",
+      trainerPolicy: JSON.stringify({ v: 1, speedrun }),
+    },
+    [
+      new PlayerInfo("bot", PlayerType.Nation, null, "bot_id"),
+      new PlayerInfo("tribe", PlayerType.Bot, null, "tribe_id"),
+    ],
+    undefined,
+    TestConfig,
+  );
+  const [bot, tribe] = ["bot_id", "tribe_id"].map((id) => game.player(id));
+  // The bot in the west, the tribe on the rest of the land
+  const line = Math.floor(game.width() / 4);
+  game.map().forEachTile((t) => {
+    if (!game.isLand(t)) return;
+    (game.x(t) < line ? bot : tribe).conquer(t);
+  });
+  return { game, bot, tribe, line };
+}
+
+describe("speedrun bot", () => {
+  test("only plays that way with the numbers for it", async () => {
+    const { game } = await solo();
+    expect(speedrunPlan(game, "bot")).toBeNull();
+    const { game: run } = await solo({ bombs: 3 });
+    expect(speedrunPlan(run, "bot")).toMatchObject({ bombs: 3, silos: 2 });
+  });
+
+  test("the 1v1 bot has no speedrun numbers", () => {
+    const { maps } = JSON.parse(
+      fs.readFileSync("teamstats/trainer-bot.json", "utf8"),
+    );
+    for (const policy of Object.values(maps)) {
+      expect(policy).not.toHaveProperty("speedrun");
+    }
+  });
+
+  test("aims at tribe land, never within reach of ours or of another bomb", async () => {
+    const { game, bot, tribe, line } = await solo({});
+    const first = speedrunTarget(game, bot, []);
+    expect(first).not.toBeNull();
+    expect(game.x(first!)).toBeGreaterThan(line + 90);
+    expect(tribe.numTilesOwned()).toBeGreaterThan(0);
+    const second = speedrunTarget(game, bot, [first!]);
+    expect(second).not.toBeNull();
+    expect(game.euclideanDistSquared(first!, second!)).toBeGreaterThan(
+      160 ** 2,
+    );
+  });
+
+  test("saves from stopShare on, builds the silos, fires once per target", async () => {
+    const { game, bot } = await solo({ stopShare: 0.05, silos: 1, bombs: 1 });
+    expect(speedrunShare(game, bot)).toBeGreaterThan(0.05);
+    const finish = new SpeedrunFinish(new PseudoRandom(1), game, bot);
+    expect(finish.saving()).toBe(true);
+    bot.addGold(20_000_000n);
+    for (let i = 0; i < 300 && finish.saving(); i++) {
+      if (i % 10 === 0) finish.tick();
+      game.executeNextTick();
+    }
+    expect(bot.units(UnitType.MissileSilo).length).toBe(1);
+    // The bomb is on its way: the gold goes into cities again
+    expect(finish.saving()).toBe(false);
+  });
+
+  test("without speedrun numbers it never saves", async () => {
+    const { game, bot } = await solo();
+    const finish = new SpeedrunFinish(new PseudoRandom(1), game, bot);
+    expect(finish.saving()).toBe(false);
+  });
+
+  test("finds the free land nearest to a spot", async () => {
+    const { game, tribe } = await solo();
+    const spot = [...tribe.tiles()].find((t) =>
+      game.neighbors(t).every((n) => game.isLand(n)),
+    )!;
+    const at = { x: game.x(spot), y: game.y(spot) };
+    // All of the land around it is taken
+    expect(nearestFreeLand(game, at)).toBeNull();
+    const free = game.neighbors(spot)[0];
+    tribe.relinquish(free);
+    expect(nearestFreeLand(game, at)).toBe(free);
+  });
+
+  // When this fails after a change of the engine or the numbers, record the runs again:
+  //   node --import tsx scripts/trainer/speedrun.ts --record
+  test("the best run in the BOT window plays the same again", async () => {
+    const read = (file: string) =>
+      JSON.parse(fs.readFileSync(`teamstats/${file}`, "utf8"));
+    const { version, runs } = read("bot-speedruns.json") as {
+      version: string;
+      runs: { id: string; time: number; turns: number }[];
+    };
+    expect(version).toBe(read("trainer-bot.json").version);
+    const best = runs.reduce((a, b) => (b.time < a.time ? b : a));
+    expect(await runSpeedrun(best.id)).toEqual({
+      time: best.time,
+      turns: best.turns,
+    });
+  }, 120_000);
+});

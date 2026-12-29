@@ -3,6 +3,7 @@
 // GameConfig.trainerPolicy as JSON). Nothing here comes from OpenFront's game data.
 // The nation keeps its own AI machinery; these values replace its hand-picked numbers: how
 // much army to keep when attacking, how often to act, and which structures to build per city.
+import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   GameMapSize,
   PlayerType,
@@ -43,9 +44,11 @@ export interface TrainerPolicy {
     strike?: number; // 1 = with no tribes left, one big attack on a weaker opponent; 0 = small ones all the time
     holdForHydro?: number; // 1 = no new attacks on tribes while a hydrogen bomb is close (ours or theirs); 0 = off
     tribeRatio?: number; // an attack on a tribe carries this many times its troops; under 1 = worked out per tile
+    landFirst?: number; // 1 = tribes only in the order of land per troop; 0 = coast, wrapped and contested ones first
     tribeTopUp?: number; // more troops into an attack on a tribe only once it is down to this many times the tribe's; 0 = always
     opening?: number; // share of our troops sent into free land each second of the opening, so the army grows; 0 = off
     openingTicks?: number; // that long after the spawn phase, then openingLate
+    openingTribes?: number; // tribes are attacked too from this many ticks after the spawn phase on; 600 = only once the free land is gone
     openingLate?: number; // the same share for the rest of the free land
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
   };
@@ -61,7 +64,20 @@ export interface TrainerPolicy {
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
   };
+  // Solo speedruns only (SpeedrunFinish.ts): hydrogen bombs on far tribes at the end
+  speedrun?: {
+    stopShare?: number;
+    finishShare?: number;
+    finishHome?: number;
+    silos?: number;
+    bombs?: number;
+  };
   spawn?: number; // 2 = most good land nearer to us than to them; 1 = the middle with plains around; 0 = the first choice
+  spawnRoom?: number; // how close to the opponent spawn 2 may be: times the reach (a twelfth of the map); 2 by default
+  // [their x, y, our x, y]: where to spawn when the opponent stands within a reach of their spot,
+  // found by playing dozens of spots against it (scripts/trainer/spawns.ts); before spawn 2
+  spawnReplies?: number[][];
+  firstSpawn?: number[]; // [x, y] where to spawn when nobody has yet (self-play)
   // Each map plays a bit differently (Bembe): what training found per map, over the rest
   maps?: Record<string, Pick<TrainerPolicy, "attack" | "boats" | "structures">>;
 }
@@ -196,6 +212,64 @@ export function trainerMaxCities(
   return max >= 1 ? Math.round(max) : null;
 }
 
+/** The policy's spawnRoom. */
+export function trainerSpawnRoom(game: Game, playerName?: string): number {
+  return clamp(trainerPolicy(game, playerName)?.spawnRoom, 0.5, 4) ?? 2;
+}
+
+/** The policy's answer to where the opponent spawned (spawnReplies), null without one. */
+export function trainerSpawnReply(
+  game: Game,
+  theirs: TileRef | undefined,
+  playerName?: string,
+): { x: number; y: number } | null {
+  const policy = trainerPolicy(game, playerName);
+  if (theirs === undefined) {
+    const [x, y] = Array.isArray(policy?.firstSpawn) ? policy.firstSpawn : [];
+    return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
+  }
+  const replies = policy?.spawnReplies;
+  if (!Array.isArray(replies)) return null;
+  // The spots are of the normal size map; half of it on a compact one
+  const size = isCompactMap(game) ? 2 : 1;
+  const tx = game.x(theirs) * size;
+  const ty = game.y(theirs) * size;
+  const reach = (Math.min(game.width(), game.height()) * size) / 12;
+  let best: { x: number; y: number } | null = null;
+  let near = reach * reach;
+  for (const reply of replies) {
+    if (!Array.isArray(reply) || !reply.every(Number.isInteger)) continue;
+    const [rx, ry, x, y] = reply;
+    if (y === undefined) continue;
+    const d = (rx - tx) * (rx - tx) + (ry - ty) * (ry - ty);
+    if (d > near) continue;
+    near = d;
+    best = { x: Math.floor(x / size), y: Math.floor(y / size) };
+  }
+  return best;
+}
+
+/** The free land nearest to a spot, null without any within 40 tiles. */
+export function nearestFreeLand(
+  game: Game,
+  { x, y }: { x: number; y: number },
+): TileRef | null {
+  let best: TileRef | null = null;
+  let near = Infinity;
+  for (let dy = -40; dy <= 40; dy++) {
+    for (let dx = -40; dx <= 40; dx++) {
+      const d = dx * dx + dy * dy;
+      if (d >= near || !game.isValidCoord(x + dx, y + dy)) continue;
+      const tile = game.ref(x + dx, y + dy);
+      if (!game.isLand(tile) || game.isImpassable(tile) || game.hasOwner(tile))
+        continue;
+      near = d;
+      best = tile;
+    }
+  }
+  return best;
+}
+
 /** Cities a player keeps cheap: 125k, 250k and 500k; from the fourth on each costs 1M (Bembe). */
 export const TRAINER_CHEAP_CITIES = 3;
 
@@ -290,8 +364,14 @@ export interface TrainerAttackPlan {
   trickle: boolean;
   tribeEvery: number | null;
   tribeRatio: number | null;
+  landFirst: boolean;
   tribeTopUp: number;
-  opening: { share: number; ticks: number; late: number } | null;
+  opening: {
+    share: number;
+    ticks: number;
+    late: number;
+    tribes: number;
+  } | null;
   contactShare: number | null;
   holdForHydro: boolean;
   contactRatio: number | null;
@@ -347,7 +427,9 @@ export function trainerAttackPlan(
             share: opening,
             ticks: Math.round(clamp(learned?.openingTicks, 0, 600) ?? 180),
             late: clamp(learned?.openingLate, 0.02, 0.8) ?? 0.25,
+            tribes: clamp(learned?.openingTribes, 0, 600) ?? 600,
           },
+    landFirst: (learned?.landFirst ?? 0) >= 0.5,
     tribeTopUp: clamp(learned?.tribeTopUp, 0, 5) ?? 0,
     contactShare: contactShare < 0.1 ? null : contactShare,
     holdForHydro: (learned?.holdForHydro ?? 0) >= 0.5,

@@ -14,5 +14,8 @@ if [ ! -d node_modules ] || [ "$STARY" != "$(git rev-parse HEAD)" ]; then
 fi
 mkdir -p "$DOM/stan"
 [ ! -f "$STAN" ] || cp "$STAN" "$STAN.wczoraj"
-exec node --import tsx scripts/trainer/train.ts \
+node --import tsx scripts/trainer/train.ts \
   --state "$STAN" --workers "${RDZENIE:-3}" --minutes "${MINUTY:-300}" --check "${GRY_TESTU:-40}"
+# Potem speedruny na tych samych rdzeniach
+exec node --import tsx scripts/trainer/train-speedrun.ts \
+  --state "$STAN" --workers "${RDZENIE:-3}" --minutes "${MINUTY_SPEEDRUN:-90}"

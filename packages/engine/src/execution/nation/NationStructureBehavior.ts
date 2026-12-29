@@ -42,6 +42,7 @@ import {
   runawayLeaderToNuke,
   startsInTeamSpawnArea,
 } from "./NationUtils";
+import { speedrunPlan } from "./SpeedrunFinish";
 import {
   isCompactMap,
   isTrainerGame,
@@ -382,6 +383,8 @@ interface SamMiss {
 export class NationStructureBehavior implements NukeFund {
   private placement: NationStructurePlacement;
   private lastStructureTick: number | null = null;
+  // TRAINER.PRO: when we last ordered a building, see trainerBuilding
+  private trainerOrderTick: number | null = null;
   private placementsCount = 0;
   private builtCrowdedMapFirstStructure = false;
   private _hasHighStartingGold: boolean | null = null;
@@ -409,6 +412,7 @@ export class NationStructureBehavior implements NukeFund {
   snapshot(w: SnapshotWriter): Versioned {
     return w.versioned(NationStructureBehaviorSnapshot, {
       lastStructureTick: this.lastStructureTick,
+      trainerOrderTick: this.trainerOrderTick,
       placementsCount: this.placementsCount,
       builtCrowdedMapFirstStructure: this.builtCrowdedMapFirstStructure,
       hasHighStartingGold: this._hasHighStartingGold,
@@ -433,6 +437,7 @@ export class NationStructureBehavior implements NukeFund {
     this.mirvWorthSavingMemo = null;
     this.samMisses = new WeakMap();
     this.lastStructureTick = s.lastStructureTick;
+    this.trainerOrderTick = s.trainerOrderTick;
     this.placementsCount = s.placementsCount;
     this.builtCrowdedMapFirstStructure = s.builtCrowdedMapFirstStructure;
     this._hasHighStartingGold = s.hasHighStartingGold;
@@ -608,7 +613,22 @@ export class NationStructureBehavior implements NukeFund {
     return (
       type === UnitType.Factory ||
       type === UnitType.SAMLauncher ||
-      (type === UnitType.MissileSilo && isCompactMap(this.game))
+      (type === UnitType.MissileSilo &&
+        // In a speedrun SpeedrunFinish builds them, at the end
+        (isCompactMap(this.game) ||
+          speedrunPlan(this.game, this.trainerName()) !== null))
+    );
+  }
+
+  /**
+   * TRAINER.PRO: a building we just ordered is not on the map yet. Its gold and its spot don't
+   * count until then, so the next tick ordered a second silo, any distance from the first
+   * (Bembe, 2026-12-29: two side by side, one atom bomb for both).
+   */
+  private trainerBuilding(): boolean {
+    return (
+      this.trainerOrderTick !== null &&
+      this.game.ticks() - this.trainerOrderTick <= 2
     );
   }
 
@@ -673,7 +693,7 @@ export class NationStructureBehavior implements NukeFund {
     const type = UnitType.MissileSilo;
     if (this.game.config().isUnitDisabled(type) || this.trainerSkips(type))
       return false;
-    if (!this.trainerSiloAllowed()) return false;
+    if (this.trainerBuilding() || !this.trainerSiloAllowed()) return false;
     if (this.player.units(type).length > 0) return false;
     if (
       this.player.gold() < this.game.unitInfo(type).cost(this.game, this.player)
@@ -684,6 +704,7 @@ export class NationStructureBehavior implements NukeFund {
     if (tile === null || this.player.canBuild(type, tile) === false)
       return false;
     this.game.addExecution(new ConstructionExecution(this.player, type, tile));
+    this.trainerOrderTick = this.game.ticks();
     return true;
   }
 
@@ -1411,6 +1432,7 @@ export class NationStructureBehavior implements NukeFund {
 
   private maybeSpawnStructure(type: UnitType): boolean {
     const game = this.game;
+    if (this.trainerBuilding()) return false;
     const perceivedCost = this.getPerceivedCost(type);
     if (this.spendableGold() < perceivedCost) {
       return false;
@@ -1462,6 +1484,7 @@ export class NationStructureBehavior implements NukeFund {
       return false;
     }
     game.addExecution(new ConstructionExecution(this.player, type, tile));
+    if (isTrainerGame(game)) this.trainerOrderTick = game.ticks();
     return true;
   }
 
@@ -2008,9 +2031,10 @@ export class NationStructureBehavior implements NukeFund {
 
 export const NationStructureBehaviorSnapshot = snapshotType({
   name: "NationStructureBehavior",
-  version: 2,
+  version: 3,
   schema: z.object({
     lastStructureTick: zInt().nullable(),
+    trainerOrderTick: zInt().nullable(),
     placementsCount: zInt(),
     builtCrowdedMapFirstStructure: z.boolean(),
     hasHighStartingGold: z.boolean().nullable(),
@@ -2021,5 +2045,6 @@ export const NationStructureBehaviorSnapshot = snapshotType({
   migrations: {
     // v1 nations set nothing aside for a runaway leader
     1: (d) => ({ ...d, nukeFund: 0n, nukeFundEarned: null }),
+    2: (d) => ({ ...d, trainerOrderTick: null }),
   },
 });

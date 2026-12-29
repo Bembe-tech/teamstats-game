@@ -8,7 +8,10 @@ import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
 import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
 import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
-import { trainerTribesGone } from "@openfront/engine/execution/nation/TrainerPolicy";
+import {
+  trainerSpawnReply,
+  trainerTribesGone,
+} from "@openfront/engine/execution/nation/TrainerPolicy";
 import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -146,4 +149,39 @@ test("1v1 Trainer bot: no new silo while theirs can bomb it", async () => {
     }
     expect(bot.units(UnitType.MissileSilo)).toHaveLength(siloWar === 1 ? 0 : 1);
   }
+});
+
+test("1v1 Trainer bot: one silo at a time, however much gold it has", async () => {
+  const { game, bot } = await match({
+    structures: { siloWar: 1, siloCities: 1, spread: 1 },
+  });
+  bot.units(UnitType.MissileSilo)[0].delete(false);
+  bot.addGold(10_000_000n);
+  const structures = new NationStructureBehavior(
+    new PseudoRandom(1),
+    game,
+    bot,
+  );
+  for (let i = 0; i < 10; i++) {
+    structures.buildSiloIfMissing();
+    structures.handleStructures();
+    game.executeNextTick();
+  }
+  expect(bot.units(UnitType.MissileSilo)).toHaveLength(1);
+});
+
+test("1v1 Trainer bot: answers the opponent's spawn from its list", async () => {
+  const { game } = await match({
+    spawnReplies: [
+      [100, 100, 60, 60],
+      [100, 110, 150, 150],
+    ],
+  });
+  const at = (x: number, y: number) =>
+    trainerSpawnReply(game, game.ref(x, y), "bot");
+  expect(at(100, 103)).toEqual({ x: 60, y: 60 });
+  expect(at(100, 109)).toEqual({ x: 150, y: 150 });
+  // Further than a twelfth of the map from every spot of the list
+  expect(at(140, 100)).toBeNull();
+  expect(trainerSpawnReply(game, undefined, "bot")).toBeNull();
 });

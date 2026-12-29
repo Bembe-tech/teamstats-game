@@ -45,6 +45,7 @@ import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { PirateBehavior } from "./nation/PirateBehavior";
+import { SpeedrunFinish, speedrunPlan } from "./nation/SpeedrunFinish";
 import {
   isStrongNation,
   STRONG_AI,
@@ -57,6 +58,9 @@ import {
   learnedRatio,
   TRAINER_HYDRO_GOLD,
   trainerPolicy,
+  nearestFreeLand,
+  trainerSpawnReply,
+  trainerSpawnRoom,
   trainerSiloWar,
 } from "./nation/TrainerPolicy";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
@@ -419,6 +423,7 @@ export class NationExecution implements Execution {
       this.maybeTimeEcho(ticks);
     }
     if (this.attackBehavior.trainerOpening()) return;
+    if (ticks % 10 === this.attackTick % 10) this.speedrun()?.tick();
 
     // TRAINER.PRO: keep a silo while the opponent has one (to nuke it) or once we
     // can afford the hydrogen bomb; a silo they destroy gets rebuilt. It also goes up
@@ -475,7 +480,8 @@ export class NationExecution implements Execution {
           this.attackRate;
         if (
           (offset === oneThird || offset === twoThirds) &&
-          this.strongBehavior?.savingForNuke() !== true
+          this.strongBehavior?.savingForNuke() !== true &&
+          this.speedrun()?.saving() !== true
         ) {
           this.structureBehavior.handleStructures();
         }
@@ -499,7 +505,8 @@ export class NationExecution implements Execution {
     }
     // Strong nations: the nuke fund bomber saves its gold for the H-bomb
     if (this.strongBehavior?.savingForNuke() !== true) {
-      this.structureBehavior.handleStructures();
+      if (this.speedrun()?.saving() !== true)
+        this.structureBehavior.handleStructures();
       this.warshipBehavior.maybeSpawnWarship();
     }
     if (embargoTurn) this.handleEmbargoesToHostileNations();
@@ -514,6 +521,19 @@ export class NationExecution implements Execution {
     } else {
       this.nukeBehavior.maybeSendNuke();
     }
+  }
+
+  // Not snapshotted, like all of the trainer bot's state
+  private speedrunFinish: SpeedrunFinish | null = null;
+  private speedrun(): SpeedrunFinish | null {
+    if (speedrunPlan(this.mg, this.nation.playerInfo.name) === null)
+      return null;
+    this.speedrunFinish ??= new SpeedrunFinish(
+      this.random,
+      this.mg,
+      this.player!,
+    );
+    return this.speedrunFinish;
   }
 
   private initializeBehaviors(): void {
@@ -733,7 +753,13 @@ export class NationExecution implements Execution {
    */
   private trainerBestSpawn(): TileRef | null {
     const mg = this.mg;
+    // Where the simulations went best (scripts/trainer/spawns.ts)
     const humanTile = this.spawnRival()?.spawnTile();
+    const start = trainerSpawnReply(mg, humanTile, this.nation.playerInfo.name);
+    if (start !== null) {
+      const tile = nearestFreeLand(mg, start);
+      if (tile !== null) return tile;
+    }
     const tribes = mg
       .allPlayers()
       .filter(
@@ -765,6 +791,7 @@ export class NationExecution implements Execution {
     );
     const middle = this.spawnsInTheMiddle() ? this.landMiddle() : null;
     const grid = this.spawnsByLand() ? this.landGrid() : null;
+    const room = trainerSpawnRoom(mg, this.nation.playerInfo.name);
     let best: TileRef | null = null;
     let bestScore = -Infinity;
     for (const c of candidates) {
@@ -782,7 +809,7 @@ export class NationExecution implements Execution {
         // Not in their face: closer than this both sides grow slowly (their recorded games, 2026-12-29)
         if (
           humanTile !== undefined &&
-          Math.sqrt(mg.euclideanDistSquared(c, humanTile)) < reach * 2
+          Math.sqrt(mg.euclideanDistSquared(c, humanTile)) < reach * room
         ) {
           continue;
         }
@@ -1008,6 +1035,7 @@ export class NationExecution implements Execution {
   }
 
   restoreSnapshot(s: NationState, r: SnapshotReader): void {
+    this.speedrunFinish = null;
     this.active = s.active;
     this.gameID = s.gameID;
     if (s.nationIndex !== null) {

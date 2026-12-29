@@ -33,11 +33,15 @@ async function allIn(defend: number) {
     [
       new PlayerInfo("bot", PlayerType.Nation, null, "bot_id"),
       new PlayerInfo("human", PlayerType.Human, null, "human_id"),
+      new PlayerInfo("tribe", PlayerType.Bot, null, "tribe_id"),
     ],
   );
   const bot = game.player("bot_id");
   const human = game.player("human_id");
-  conquerRect(game, bot, 0, 100);
+  const tribe = game.player("tribe_id");
+  conquerRect(game, tribe, 0, 30);
+  conquerRect(game, bot, 30, 100);
+  tribe.setTroops(1_000_000);
   conquerRect(game, human, 100, 200);
   bot.addTroops(200_000 - bot.troops());
   human.addTroops(250_000 - human.troops());
@@ -55,6 +59,8 @@ async function allIn(defend: number) {
     emoji,
     {} as never,
   );
+  // The bot is busy with a tribe when the human comes
+  game.addExecution(new AttackExecution(10_000, bot, tribe.id()));
   game.addExecution(new AttackExecution(240_000, human, bot.id()));
   game.executeNextTick();
   game.executeNextTick();
@@ -66,13 +72,24 @@ async function allIn(defend: number) {
   game.executeNextTick();
   game.executeNextTick();
   // Opposite attacks cancel each other: what our answer took off theirs
-  return { before, sent: coming - incoming() };
+  const sent = coming - incoming();
+  const onTribe = () =>
+    bot.outgoingAttacks().filter((a) => a.target() === tribe);
+  const called = onTribe().map((a) => a.retreating());
+  for (let i = 0; i < 25; i++) game.executeNextTick();
+  return { before, sent, called, left: onTribe().length };
 }
 
 describe("TRAINER.PRO bot defense", () => {
   test("cancels an all-in with most of its army", async () => {
     const { before, sent } = await allIn(1);
     expect(sent).toBeGreaterThan(before * 0.7);
+  });
+
+  test("its attack on a tribe comes home and does not stand there", async () => {
+    const { called, left } = await allIn(1);
+    expect(called).toEqual([true]);
+    expect(left).toBe(0);
   });
 
   test("keeps the old small answer without attack.defend", async () => {

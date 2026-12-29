@@ -1,6 +1,6 @@
-// TeamStats.Pro 1v1 training against our bot (Bembe 2026-12-28). teamstats/trainer.cjs answers here; only players with
-// the permission TRAINER on teamstats.pro see any of it.
-//   <tsp-trainer>          the window on the home page: map, Normal or Compact, Play; with .full also the player's
+// TeamStats.Pro: our bot (Bembe 2026-12-28), 1v1 against it and how fast it is in speedruns. teamstats/trainer.cjs
+// answers here; only players with the permission TRAINER on teamstats.pro see any of it.
+//   <tsp-trainer>          the BOT window on the home page, 1v1 or Speedrun; with .full both and also the player's
 //                          games (replay, comment) and, for an admin, everybody's games and the report
 //   <tsp-trainer-comment>  "What did the bot do wrong?" for one game, here and on the end screen
 import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
@@ -25,11 +25,23 @@ interface TrainerGame {
   replay: boolean;
 }
 
+/** The bot's recorded speedruns, all of the version named here. */
+interface BotSpeedruns {
+  map: string;
+  version: string;
+  made: string;
+  runs: number;
+  average: number;
+  best: number;
+  replay: string;
+}
+
 export interface TrainerInfo {
   trainer: boolean;
   admin?: boolean;
   bot?: string;
   maps?: string[];
+  speedruns?: BotSpeedruns | null;
   games?: TrainerGame[];
   all?: number;
   fresh?: number;
@@ -78,10 +90,32 @@ const picture = (map: string) => {
 };
 const clock = (sec: number) =>
   `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+/** 4:42.8, as on Speedruns Solo */
+const runClock = (sec: number) => {
+  const tenths = Math.round(sec * 10);
+  const s = Math.floor(tenths / 10) % 60;
+  return `${Math.floor(tenths / 600)}:${String(s).padStart(2, "0")}.${tenths % 10}`;
+};
 
 const STYLE = `
 .tst{color:#edf2f7;font:400 15px/1.45 "Inter",sans-serif}
 .tst h2{margin:0 0 6px;font:700 26px/1.1 "Rajdhani",sans-serif}
+.tst-bot{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+.tst-bot h2{margin:0;font-size:58px;line-height:.85;letter-spacing:.04em;color:#fff}
+.tst-bot span{color:#57e6ff;font:700 16px/1 "Inter",sans-serif}
+.tst-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tst-tabs button{padding:11px 14px;border:0;border-bottom:3px solid #2b3852;background:none;color:#b9c4d6;font:700 17px/1.2 "Inter",sans-serif;cursor:pointer}
+.tst-tabs button:hover{color:#fff}
+.tst-tabs button[aria-selected="true"]{border-color:#57e6ff;color:#fff}
+.tst-run{position:relative;margin:14px 0 12px;overflow:hidden;border-radius:6px;background:#141d30}
+.tst-run img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.32}
+.tst-run dl{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;margin:0;padding:18px 16px}
+.tst-run dl>div:first-child{grid-column:1/-1}
+.tst-run dt{color:#d5deeb;font-size:14px}
+.tst-run dd{margin:2px 0 0;color:#fff;font:700 28px/1.05 "Rajdhani",sans-serif;font-variant-numeric:tabular-nums}
+.tst-run dl>div:first-child dd{font-size:60px;line-height:.95}
+a.tst-go{display:block;box-sizing:border-box;text-align:center;text-decoration:none}
+.tst-gap{height:30px}
 .tst p{margin:0;color:#b9c4d6}
 .tst-maps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 10px}
 .tst.full .tst-maps{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
@@ -192,6 +226,7 @@ export class TspTrainer extends LitElement {
   @property({ type: Boolean }) full = false;
   @property({ attribute: false }) info: TrainerInfo = { trainer: false };
   @property({ attribute: false }) onMore: () => void = () => {};
+  @state() private tab: "duel" | "speedrun" = "duel";
   @state() private map = "Australia";
   @state() private compact = false;
   @state() private busy = false;
@@ -252,7 +287,7 @@ export class TspTrainer extends LitElement {
         ${translateText(name)}<small>${translateText(text)}</small>
       </button>`;
     return html`<div class="tst-box">
-      <h2>${translateText("tsp_trainer.title")}</h2>
+      ${this.full ? html`<h3>${translateText("tsp_trainer.title")}</h3>` : nothing}
       <p>${translateText("tsp_trainer.desc")}</p>
       <div class="tst-maps" role="group">
         ${maps.map(
@@ -284,6 +319,73 @@ export class TspTrainer extends LitElement {
         this.error
           ? html`<p class="tst-err" role="alert">${this.error}</p>`
           : nothing
+      }
+    </div>`;
+  }
+
+  /** BOT, which version, and what it plays. */
+  private head() {
+    const tab = (name: "duel" | "speedrun", text: string) =>
+      html`<button
+        type="button"
+        role="tab"
+        aria-selected=${this.tab === name ? "true" : "false"}
+        @click=${() => (this.tab = name)}
+      >
+        ${translateText(text)}
+      </button>`;
+    return html`<div class="tst-bot">
+        <h2>${translateText("tsp_trainer.menu")}</h2>
+        ${
+          this.info.bot
+            ? html`<span
+                >${translateText("tsp_trainer.bot_version", {
+                  v: this.info.bot,
+                })}</span
+              >`
+            : nothing
+        }
+      </div>
+      ${
+        this.full
+          ? nothing
+          : html`<div class="tst-tabs" role="tablist">
+              ${tab("duel", "tsp_trainer.tab_duel")}
+              ${tab("speedrun", "tsp_trainer.tab_speedrun")}
+            </div>`
+      }`;
+  }
+
+  private speedruns() {
+    const r = this.info.speedruns;
+    const fact = (name: string, value: string | number) =>
+      html`<div>
+        <dt>${translateText(name)}</dt>
+        <dd>${value}</dd>
+      </div>`;
+    return html`<div class="tst-box">
+      ${
+        this.full
+          ? html`<h3>${translateText("tsp_trainer.speedrun_title")}</h3>`
+          : nothing
+      }
+      <p>${translateText("tsp_trainer.speedrun_desc")}</p>
+      ${
+        r
+          ? html`<div class="tst-run">
+                <img src=${picture(r.map)} alt="" draggable="false" />
+                <dl>
+                  ${fact("tsp_trainer.best_time", runClock(r.best))}
+                  ${fact("tsp_trainer.average_time", runClock(r.average))}
+                  ${fact("tsp_trainer.runs", r.runs)}
+                </dl>
+              </div>
+              <a class="tst-go" href=${"/game/" + r.replay}
+                >${translateText("tsp_trainer.watch_best")}</a
+              >`
+          : html`<p style="margin-top:14px">
+              ${translateText("tsp_trainer.no_runs")}
+            </p>`
       }
     </div>`;
   }
@@ -372,7 +474,16 @@ export class TspTrainer extends LitElement {
         ${STYLE}
       </style>
       <div class="tst ${this.full ? "full" : ""}">
-        ${this.start()}
+        ${this.head()}
+        ${
+          this.full
+            ? html`${this.start()}
+                <div class="tst-gap"></div>
+                ${this.speedruns()}`
+            : this.tab === "duel"
+              ? this.start()
+              : this.speedruns()
+        }
         ${
           this.full
             ? html`${this.info.admin ? this.report() : nothing}
