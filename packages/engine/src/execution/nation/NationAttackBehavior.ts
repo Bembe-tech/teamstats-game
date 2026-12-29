@@ -187,6 +187,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.hydros = new Map();
     this.contact = { tick: -Infinity, on: false };
     this.lastStrike = -Infinity;
+    this.openingOver = false;
     this.holdSince = null;
     this.oppLastActive = 0;
     this.lastRingBreak = -Infinity;
@@ -213,6 +214,37 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
     this.clearBlockedLane(routes, landFront);
   }
+
+  /**
+   * TRAINER.PRO opening, the way Franquito and Bane play it (their games on 2.03, 2026-12-29):
+   * a small part of the army into free land every second. The bot sent all it had, took more
+   * land in the first 20 seconds and had half their troops at 0:30, a third less land at 3:00.
+   * Called every tick; true while it lasts, nothing else is attacked meanwhile.
+   */
+  trainerOpening(): boolean {
+    const opening = trainerAttackPlan(this.game, this.player.name())?.opening;
+    if (!opening || this.openingOver) return false;
+    const now = this.game.ticks();
+    const played = now - this.game.config().numSpawnPhaseTurns();
+    if (
+      played > 600 ||
+      this.player.incomingAttacks().length > 0 ||
+      !this.hasLandBorderWithTerraNullius()
+    ) {
+      this.openingOver = true;
+      return false;
+    }
+    if (now % 10 === 0) {
+      const troops = Math.floor(
+        this.player.troops() *
+          (played < opening.ticks ? opening.share : opening.late),
+      );
+      const free = this.game.terraNullius();
+      this.send(new AttackExecution(troops, this.player, free.id()), troops);
+    }
+    return true;
+  }
+  private openingOver = false;
 
   // TRAINER.PRO (Franquito's wins, 2026-12-29: a new tribe every second from 1:10 on, up to six
   // at once, while the bot looked at them once per decision, every 3 s): called every tick,
@@ -2775,14 +2807,24 @@ export class NationAttackBehavior extends AiAttackBehavior {
               : Math.min(need * 0.1, need * 1.15 - stack);
           return want > 0 && want <= maxTroops ? want : 0;
         }
-        const ratio =
+        const plan =
           this.player.type() === PlayerType.Nation
-            ? (trainerAttackPlan(this.game, this.player.name())?.tribeRatio ??
-              null)
+            ? trainerAttackPlan(this.game, this.player.name())
             : null;
+        const ratio = plan?.tribeRatio ?? null;
         if (ratio !== null) {
           // TRAINER.PRO (Franquito, 2026-12-29): every tribe gets 1.66x its troops
-          const want = target.troops() * ratio - this.ourStackAgainst(target);
+          const stack = this.ourStackAgainst(target);
+          // Every addition starts the attack over: topped up each second it took tribes at
+          // half the human's pace (their games on 2.03, 2026-12-29)
+          if (
+            stack > 0 &&
+            plan!.tribeTopUp > 0 &&
+            stack >= target.troops() * plan!.tribeTopUp
+          ) {
+            return 0;
+          }
+          const want = target.troops() * ratio - stack;
           return want >= 1 && want <= maxTroops ? want : 0;
         }
         // Top up what already attacks the bot, or wait until we can send it all

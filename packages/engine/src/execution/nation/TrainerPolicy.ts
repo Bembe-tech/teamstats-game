@@ -43,6 +43,10 @@ export interface TrainerPolicy {
     strike?: number; // 1 = with no tribes left, one big attack on a weaker opponent; 0 = small ones all the time
     holdForHydro?: number; // 1 = no new attacks on tribes while a hydrogen bomb is close (ours or theirs); 0 = off
     tribeRatio?: number; // an attack on a tribe carries this many times its troops; under 1 = worked out per tile
+    tribeTopUp?: number; // more troops into an attack on a tribe only once it is down to this many times the tribe's; 0 = always
+    opening?: number; // share of our troops sent into free land each second of the opening, so the army grows; 0 = off
+    openingTicks?: number; // that long after the spawn phase, then openingLate
+    openingLate?: number; // the same share for the rest of the free land
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
   };
   boats?: {
@@ -286,6 +290,8 @@ export interface TrainerAttackPlan {
   trickle: boolean;
   tribeEvery: number | null;
   tribeRatio: number | null;
+  tribeTopUp: number;
+  opening: { share: number; ticks: number; late: number } | null;
   contactShare: number | null;
   holdForHydro: boolean;
   contactRatio: number | null;
@@ -310,6 +316,7 @@ export function trainerAttackPlan(
       ? compactShare
       : (clamp(learned?.contactShare, 0, 0.7) ?? 0);
   const contactRatio = clamp(learned?.contactRatio, 0, 2) ?? 0;
+  const opening = clamp(learned?.opening, 0, 0.5) ?? 0;
   const tribeRatio = clamp(learned?.tribeRatio, 0, 5) ?? 0;
   return {
     growth: clamp(learned?.growthRatio, 0.2, 0.7) ?? GROWTH_RATIO,
@@ -333,6 +340,15 @@ export function trainerAttackPlan(
     trickle: (learned?.trickle ?? 0) >= 0.5,
     tribeEvery: tribeEvery < 5 ? null : tribeEvery,
     tribeRatio: tribeRatio < 1 ? null : tribeRatio,
+    opening:
+      opening < 0.01
+        ? null
+        : {
+            share: opening,
+            ticks: Math.round(clamp(learned?.openingTicks, 0, 600) ?? 180),
+            late: clamp(learned?.openingLate, 0.02, 0.8) ?? 0.25,
+          },
+    tribeTopUp: clamp(learned?.tribeTopUp, 0, 5) ?? 0,
     contactShare: contactShare < 0.1 ? null : contactShare,
     holdForHydro: (learned?.holdForHydro ?? 0) >= 0.5,
     contactRatio: contactRatio < 0.1 ? null : contactRatio,

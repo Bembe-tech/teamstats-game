@@ -385,7 +385,10 @@ export class NationExecution implements Execution {
     if (!this.behaviorsInitialized) {
       this.initializeBehaviors();
       // Pirates take their whole island instead (PirateBehavior.takeIsland)
-      if (this.pirateBehavior === null) {
+      if (
+        this.pirateBehavior === null &&
+        !this.attackBehavior.trainerOpening()
+      ) {
         this.attackBehavior.forceSendAttack(this.mg.terraNullius());
       }
       return;
@@ -415,6 +418,8 @@ export class NationExecution implements Execution {
     if (this.mg.config().timeWarp() && ticks % 10 === this.attackTick % 10) {
       this.maybeTimeEcho(ticks);
     }
+    if (this.attackBehavior.trainerOpening()) return;
+
     // TRAINER.PRO: keep a silo while the opponent has one (to nuke it) or once we
     // can afford the hydrogen bomb; a silo they destroy gets rebuilt. It also goes up
     // early, with siloCities cities: one built only after theirs loses the race to nuke
@@ -777,7 +782,7 @@ export class NationExecution implements Execution {
         // Not in their face: closer than this both sides grow slowly (their recorded games, 2026-12-29)
         if (
           humanTile !== undefined &&
-          Math.sqrt(mg.euclideanDistSquared(c, humanTile)) < reach * 3
+          Math.sqrt(mg.euclideanDistSquared(c, humanTile)) < reach * 2
         ) {
           continue;
         }

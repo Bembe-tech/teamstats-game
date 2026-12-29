@@ -7,6 +7,7 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
 import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
 import { trainerMaxCities } from "@openfront/engine/execution/nation/TrainerPolicy";
 import { NationExecution } from "@openfront/engine/execution/NationExecution";
@@ -78,7 +79,7 @@ async function game1v1(attack: object, touching = false) {
     const a = bot.outgoingAttacks().find((x) => x.target() === tribe);
     return a === undefined ? 0 : a.troops() / before;
   };
-  return { game, bot, human, sent };
+  return { game, bot, human, sent, behavior, tribe };
 }
 
 describe("1v1 Trainer bot: tribes", () => {
@@ -116,6 +117,73 @@ describe("1v1 Trainer bot: tribes", () => {
     for (let i = 0; i < 109; i++) game.executeNextTick();
     expect(sent()).toBeGreaterThan(1.3);
   });
+});
+
+// The bot after the games on 2.03 (2026-12-29): it threw its army away in the first 15 seconds
+describe("1v1 Trainer bot: opening", () => {
+  // The first seconds of play, with free land between us and the others
+  async function start(attack: object) {
+    const { game, bot, behavior, human } = await game1v1(attack);
+    game.config().numSpawnPhaseTurns = () => 0;
+    const before = bot.troops();
+    const on = behavior.trainerOpening();
+    game.executeNextTick();
+    const free = bot.outgoingAttacks().find((a) => !a.target().isPlayer());
+    return { game, bot, behavior, human, on, before, free };
+  }
+
+  test("sends a small share of the army into free land and nothing else", async () => {
+    const { on, before, free } = await start({ ...ATTACK, opening: 0.05 });
+    expect(on).toBe(true);
+    expect(free).toBeDefined();
+    expect(free!.troops()).toBeLessThan(before * 0.06);
+    expect(free!.troops()).toBeGreaterThan(before * 0.03);
+  });
+
+  test("older bots have no opening", async () => {
+    expect((await start(ATTACK)).on).toBe(false);
+  });
+
+  test("an attack on us ends it for good", async () => {
+    const { game, bot, behavior, human } = await start({
+      ...ATTACK,
+      opening: 0.05,
+    });
+    for (let x = 119; x < 150; x++) human.conquer(game.ref(x, 5));
+    human.setTroops(100_000);
+    game.addExecution(new AttackExecution(50_000, human, bot.id()));
+    game.executeNextTick();
+    game.executeNextTick();
+    expect(bot.incomingAttacks().length).toBe(1);
+    expect(behavior.trainerOpening()).toBe(false);
+    bot.incomingAttacks()[0].delete();
+    expect(behavior.trainerOpening()).toBe(false);
+  });
+});
+
+test("1v1 Trainer bot: an attack still strong enough is not started over", async () => {
+  const again = async (tribeTopUp: number) => {
+    const { game, bot, tribe, sent, behavior } = await game1v1({
+      ...ATTACK,
+      tribeTopUp,
+    });
+    sent();
+    const stack = () =>
+      bot
+        .outgoingAttacks()
+        .filter((a) => a.target() === tribe)
+        .reduce((sum, a) => sum + a.troops(), 0);
+    while (game.ticks() % 10 !== 0) game.executeNextTick();
+    // Most of it still there, but short of tribeRatio, and an army at home to send more
+    const before = stack();
+    tribe.setTroops(before / 1.3);
+    bot.setTroops(game.config().maxTroops(bot) * 0.6);
+    behavior.trainerTribes();
+    game.executeNextTick();
+    return stack() / before;
+  };
+  expect(await again(0)).toBeGreaterThan(1);
+  expect(await again(1)).toBeLessThanOrEqual(1);
 });
 
 test("1v1 Trainer bot: the city limit counts only on Normal maps of trainer games", () => {
