@@ -8,6 +8,7 @@ import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { tspMe } from "./TspProfile";
+import "./TspTrainerStats";
 import { serverText } from "./utilities/ServerText";
 import { dateLocale, translateText } from "./Utils";
 
@@ -232,6 +233,7 @@ export class TspTrainer extends LitElement {
   @state() private busy = false;
   @state() private error = "";
   @state() private writing = "";
+  @state() private stats = "";
   @state() private shown = PAGE;
 
   createRenderRoot() {
@@ -435,6 +437,19 @@ export class TspTrainer extends LitElement {
                 >${translateText("tsp_home.old_version")}</span
               >`
         }
+        <button
+          type="button"
+          class="tst-btn"
+          style="margin-left:0"
+          aria-expanded=${this.stats === g.gameID ? "true" : "false"}
+          @click=${() => (this.stats = this.stats === g.gameID ? "" : g.gameID)}
+        >
+          ${translateText(
+            this.stats === g.gameID
+              ? "tsp_trainer.stats_hide"
+              : "tsp_trainer.stats_button",
+          )}
+        </button>
         ${
           g.mine && this.writing !== g.gameID
             ? html`<button
@@ -465,6 +480,15 @@ export class TspTrainer extends LitElement {
             ? html`<p class="tst-said">${g.comment}</p>`
             : nothing
       }
+      ${
+        this.stats === g.gameID
+          ? html`<tsp-trainer-stats
+              style="display:block"
+              .gameID=${g.gameID}
+              .player=${g.mine ? "" : g.player}
+            ></tsp-trainer-stats>`
+          : nothing
+      }
     </div>`;
   }
 
@@ -487,6 +511,14 @@ export class TspTrainer extends LitElement {
         ${
           this.full
             ? html`${this.info.admin ? this.report() : nothing}
+                ${
+                  games.some((g) => g.mine)
+                    ? html`<h3>${translateText("tsp_trainer.stats_title")}</h3>
+                        <tsp-trainer-stats
+                          style="display:block;max-width:760px"
+                        ></tsp-trainer-stats>`
+                    : nothing
+                }
                 <h3>
                   ${translateText(
                     this.info.admin

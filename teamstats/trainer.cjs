@@ -5,6 +5,8 @@
 //   POST /api/tsp/trainer/start    { map, compact } -> { gameID }; the lobby starts when the player is in
 //   POST /api/tsp/trainer/comment  { gameID, text }
 //   GET  /api/tsp/trainer also tells how fast the bot is in speedruns (bot-speedruns.json, below)
+//   GET  /api/tsp/trainer/stats    all my games together, or ?game=<gameID> (trainer-analysis.cjs)
+//   GET  /api/tsp/trainer/data/<gameID>   for soothxng tool on teamstats.pro, with a ticket signed by the site
 //   GET  /api/tsp/trainer/report   ?what=new|all, admin only: one .zip with the games and the comments
 // The games are kept apart from "Last games": <dir>/index.json and <dir>/<gameID>.json.gz. A report's
 // games are watched again by the bot's developer with scripts/trainer/ReplayTrainerGame.ts.
@@ -260,6 +262,7 @@ module.exports = function trainer({ dir, build, ...front }) {
     }
   }
   const recordFile = (id) => path.join(dir, `${id}.json.gz`);
+  const analysis = require("./trainer-analysis.cjs")({ dir, recordFile, save });
   let writing = Promise.resolve();
   function save() {
     const data = JSON.stringify({ lastReport, games: index });
@@ -364,6 +367,38 @@ module.exports = function trainer({ dir, build, ...front }) {
     return front.sendJson(res, 200, { ok: true, comment: text });
   }
 
+  // The site asks for one game of the player who opened soothxng tool there: { id, game, aud, exp }, signed.
+  async function data(gameID, req, res) {
+    const t = await front.readTicket(
+      String(req.headers.authorization || "").replace(/^Bearer /, ""),
+      "teamstats-bot-data",
+    );
+    const g =
+      t &&
+      t.game === gameID &&
+      index.find((x) => x.gameID === gameID && x.stats === 1);
+    if (
+      !g ||
+      (g.user !== String(t.id) && !(await rightsOf(String(t.id))).admin)
+    )
+      return front.sendJson(res, 404, { error: "not found" });
+    let body;
+    try {
+      body = await fs.promises.readFile(analysis.fullFile(gameID));
+    } catch {
+      return front.sendJson(res, 404, { error: "not found" });
+    }
+    res.writeHead(200, {
+      "Content-Type": "application/gzip",
+      "Cache-Control": "private, no-store",
+      "Content-Length": body.length,
+    });
+    res.end(body);
+  }
+
+  // matches from before the statistics, or cut off by a restart
+  for (const g of finished()) analysis.add(g, false);
+
   const isNew = (g) => Math.max(g.end, g.commentAt || 0) > lastReport;
 
   async function download(what, res) {
@@ -416,8 +451,10 @@ module.exports = function trainer({ dir, build, ...front }) {
       for (const old of finished().slice(MAX_KEPT)) {
         index.splice(index.indexOf(old), 1);
         fs.promises.unlink(recordFile(old.gameID)).catch(() => {});
+        analysis.remove(old.gameID);
       }
       await save();
+      analysis.add(g);
       return true;
     },
 
@@ -437,6 +474,13 @@ module.exports = function trainer({ dir, build, ...front }) {
     /** Answers /api/tsp/trainer...; false when the address is not one of these. */
     async handle(req, res, u) {
       if (!/^\/api\/tsp\/trainer(\/|$)/.test(u.pathname)) return false;
+      const wanted = /^\/api\/tsp\/trainer\/data\/([A-Za-z0-9]{4,16})$/.exec(
+        u.pathname,
+      );
+      if (wanted && req.method === "GET") {
+        await data(wanted[1], req, res);
+        return true;
+      }
       const uid = front.userId(req);
       const me = await rightsOf(uid);
       const op = `${req.method} ${u.pathname.slice("/api/tsp/trainer".length)}`;
@@ -468,7 +512,21 @@ module.exports = function trainer({ dir, build, ...front }) {
         });
       } else if (op === "POST /start") await start(uid, req, res);
       else if (op === "POST /comment") await comment(uid, req, res);
-      else if (op === "GET /report" && me.admin)
+      else if (op === "GET /stats") {
+        const id = u.searchParams.get("game");
+        const g = finished().find(
+          (x) => x.gameID === id && (me.admin || x.user === uid),
+        );
+        if (id && !g) front.sendJson(res, 404, { error: "No such game." });
+        else
+          front.sendJson(
+            res,
+            200,
+            g
+              ? await analysis.match(g)
+              : await analysis.total(finished().filter((x) => x.user === uid)),
+          );
+      } else if (op === "GET /report" && me.admin)
         await download(u.searchParams.get("what"), res);
       else front.sendJson(res, 404, { error: "not found" });
       return true;

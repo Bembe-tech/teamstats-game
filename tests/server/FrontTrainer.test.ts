@@ -13,6 +13,8 @@ import { AddressInfo } from "net";
 import os from "os";
 import path from "path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { gunzipSync } from "zlib";
+import { playTrainerMatch } from "../util/TrainerMatch";
 
 const PLAYER = "100000000000000001";
 const OTHER = "100000000000000002";
@@ -262,6 +264,90 @@ describe("the bot's speedruns", () => {
     for (const id of [NOBODY, "guest"])
       expect((await ask(id, url)).status).toBe(404);
   });
+});
+
+describe("the statistics of a match", () => {
+  const stats = async (id: string, game = "") =>
+    ask(id, "/api/tsp/trainer/stats" + (game && `?game=${game}`));
+  // as teamstats.pro asks for the file of soothxng tool
+  const data = (id: string, game: string, change: object = {}) => {
+    const b = Buffer.from(
+      JSON.stringify({
+        id,
+        game,
+        aud: "teamstats-bot-data",
+        exp: Date.now() + 60_000,
+        ...change,
+      }),
+    ).toString("base64url");
+    const sig = crypto
+      .sign(null, Buffer.from(b), keys.privateKey)
+      .toString("base64url");
+    return fetch(`${base}/api/tsp/trainer/data/TRAIN2`, {
+      headers: { Authorization: `Bearer ${b}.${sig}` },
+    });
+  };
+
+  it("are counted after it and only its player and the admin see them", async () => {
+    vi.spyOn(console, "debug").mockImplementation(() => {});
+    const { gameID } = await (
+      await ask(OTHER, "/api/tsp/trainer/start", {
+        map: "Iceland",
+        compact: true,
+      })
+    ).json();
+    expect(gameID).toBe("TRAIN2");
+    const rec = await playTrainerMatch({
+      gameID,
+      map: "Iceland",
+      compact: true,
+      ticks: 1200,
+    });
+    await fetch(base + "/internal/game-record", {
+      method: "POST",
+      headers: { "x-tsp-internal": "inner" },
+      body: JSON.stringify(rec),
+    });
+    await vi.waitFor(
+      async () =>
+        expect(await (await stats(OTHER, gameID)).json()).toMatchObject({
+          state: "ready",
+          sides: [{ chart: { n: 1 } }, { chart: { n: 1 } }],
+        }),
+      { timeout: 60_000, interval: 500 },
+    );
+    expect((await stats(ADMIN, gameID)).status).toBe(200);
+    expect((await stats(PLAYER, gameID)).status).toBe(404);
+    expect((await stats(NOBODY, gameID)).status).toBe(403);
+    expect(await (await stats(OTHER)).json()).toMatchObject({
+      games: 1,
+      waiting: 0,
+      chart: { n: 1 },
+    });
+    // an admin's own total does not mix in the games of others
+    expect(await (await stats(ADMIN)).json()).toMatchObject({ games: 0 });
+    // TRAIN1 had no turns at all
+    expect(await (await stats(PLAYER, "TRAIN1")).json()).toEqual({
+      state: "short",
+    });
+
+    const file = await data(OTHER, gameID);
+    expect(file.status).toBe(200);
+    const full = JSON.parse(
+      gunzipSync(Buffer.from(await file.arrayBuffer())).toString(),
+    );
+    expect(full.id).toBe(gameID);
+    expect((await data(ADMIN, gameID)).status).toBe(200);
+    expect((await data(PLAYER, gameID)).status).toBe(404);
+    expect((await data(OTHER, "TRAIN1")).status).toBe(404);
+    expect((await data(OTHER, gameID, { exp: 1 })).status).toBe(404);
+    expect((await data(OTHER, gameID, { aud: "teamstats-game" })).status).toBe(
+      404,
+    );
+    expect((await fetch(`${base}/api/tsp/trainer/data/TRAIN2`)).status).toBe(
+      404,
+    );
+  }, 90_000);
 });
 
 describe("a normal lobby", () => {

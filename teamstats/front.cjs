@@ -851,6 +851,7 @@ const trainer = require("./trainer.cjs")({
   build: String(process.env.GIT_COMMIT || ""),
   userId: (req) => userId(req),
   siteCall: (p, body) => siteCall(p, body),
+  readTicket: (t, aud) => readTicket(t, aud),
   readJson: (req, max) => readJson(req, max),
   sendJson: (res, code, v) => sendJson(res, code, v),
   // A lobby without a host (it starts by itself when its one seat is taken), made by the admin bot's
