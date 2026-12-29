@@ -1,7 +1,7 @@
 {
-  "version": "2.01",
+  "version": "2.02",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
-  "trainings": 1,
+  "trainings": 2,
   "round": 6,
   "games": 96,
   "maps": {
@@ -12,7 +12,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.35,
+        "homeShare": 0.25,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -24,21 +24,27 @@
         "stackEvery": 0,
         "stackRatio": 0.4,
         "snipeTiles": 400,
-        "botRamp": 900,
+        "botRamp": 100,
         "lookahead": 0.5,
         "braceTicks": 150,
         "atomGold": 0,
-        "defend": 1
+        "defend": 1,
+        "tribeEvery": 10,
+        "tribeRatio": 1.66,
+        "contactShare": 0.45,
+        "holdForHydro": 1
       },
       "boats": {
         "every": 300
       },
       "structures": {
         "ratioPerCity": {
-          "port": 0.75
+          "port": 0
         },
-        "siloCities": 3
-      }
+        "siloCities": 3,
+        "maxCities": 3
+      },
+      "spawn": 1
     },
     "Iceland": {
       "v": 1,
@@ -47,7 +53,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.35,
+        "homeShare": 0.25,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -59,21 +65,27 @@
         "stackEvery": 0,
         "stackRatio": 0.4,
         "snipeTiles": 400,
-        "botRamp": 900,
+        "botRamp": 100,
         "lookahead": 0.5,
         "braceTicks": 150,
         "atomGold": 0,
-        "defend": 1
+        "defend": 1,
+        "tribeEvery": 10,
+        "tribeRatio": 1.66,
+        "contactShare": 0.45,
+        "holdForHydro": 1
       },
       "boats": {
         "every": 300
       },
       "structures": {
         "ratioPerCity": {
-          "port": 0.75
+          "port": 0
         },
-        "siloCities": 3
-      }
+        "siloCities": 3,
+        "maxCities": 3
+      },
+      "spawn": 1
     },
     "Asia": {
       "v": 1,
@@ -82,7 +94,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.35,
+        "homeShare": 0.25,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -94,21 +106,27 @@
         "stackEvery": 0,
         "stackRatio": 0.4,
         "snipeTiles": 400,
-        "botRamp": 900,
+        "botRamp": 100,
         "lookahead": 0.5,
         "braceTicks": 150,
         "atomGold": 0,
-        "defend": 1
+        "defend": 1,
+        "tribeEvery": 10,
+        "tribeRatio": 1.66,
+        "contactShare": 0.45,
+        "holdForHydro": 1
       },
       "boats": {
         "every": 300
       },
       "structures": {
         "ratioPerCity": {
-          "port": 0.75
+          "port": 0
         },
-        "siloCities": 3
-      }
+        "siloCities": 3,
+        "maxCities": 3
+      },
+      "spawn": 1
     },
     "Europe Classic": {
       "v": 1,
@@ -117,7 +135,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.35,
+        "homeShare": 0.25,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -129,21 +147,27 @@
         "stackEvery": 0,
         "stackRatio": 0.4,
         "snipeTiles": 400,
-        "botRamp": 900,
+        "botRamp": 100,
         "lookahead": 0.5,
         "braceTicks": 150,
         "atomGold": 0,
-        "defend": 1
+        "defend": 1,
+        "tribeEvery": 10,
+        "tribeRatio": 1.66,
+        "contactShare": 0.45,
+        "holdForHydro": 1
       },
       "boats": {
         "every": 300
       },
       "structures": {
         "ratioPerCity": {
-          "port": 0.75
+          "port": 0
         },
-        "siloCities": 3
-      }
+        "siloCities": 3,
+        "maxCities": 3
+      },
+      "spawn": 1
     }
   },
   "pool": {}

@@ -1,4 +1,3 @@
-import { tspSnapshotUnsupported } from "./TspSnapshot";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   Difficulty,
@@ -11,6 +10,8 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { GameID } from "@openfront/engine-api/Schemas";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
+import { echoBlock } from "@openfront/engine-lib/game/TimeWarp";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   VersionedSchema,
@@ -23,6 +24,7 @@ import {
 import { assertNever, simpleHash } from "@openfront/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
+import { isPirate } from "../game/ImprovedTeams";
 import {
   NationSchema,
   nationData,
@@ -35,8 +37,6 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { isPirate } from "../game/ImprovedTeams";
-import { echoBlock } from "@openfront/engine-lib/game/TimeWarp";
 import { NationAllianceBehavior } from "./nation/NationAllianceBehavior";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
@@ -44,17 +44,6 @@ import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
-import { tutorialCollapse } from "./nation/TutorialCollapse";
-import { tutorialSilo, tutorialWarship } from "./nation/TutorialSilo";
-import {
-  isTrainerGame,
-  learnedAttackRate,
-  learnedRatio,
-  TRAINER_HYDRO_GOLD,
-  trainerPolicy,
-} from "./nation/TrainerPolicy";
-import { SpawnExecution } from "./SpawnExecution";
-import { getSpawnTiles } from "./Util";
 import { PirateBehavior } from "./nation/PirateBehavior";
 import {
   isStrongNation,
@@ -62,8 +51,19 @@ import {
   strongAttackRate,
   StrongNationBehavior,
 } from "./nation/StrongNationBehavior";
+import {
+  isTrainerGame,
+  learnedAttackRate,
+  learnedRatio,
+  TRAINER_HYDRO_GOLD,
+  trainerPolicy,
+} from "./nation/TrainerPolicy";
+import { tutorialCollapse } from "./nation/TutorialCollapse";
+import { tutorialSilo, tutorialWarship } from "./nation/TutorialSilo";
+import { SpawnExecution } from "./SpawnExecution";
 import { TimeEchoExecution } from "./TimeEchoExecution";
-import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
+import { tspSnapshotUnsupported } from "./TspSnapshot";
+import { getSpawnTiles } from "./Util";
 
 // TeamStats.Pro OpenFront 4D: a nation echoes once it lost this share of its
 // land within the last NATION_ECHO_LOOKBACK_S seconds (and had at least
@@ -76,6 +76,10 @@ const NATION_ECHO_MIN_LAND = 400;
 // the human cost, against the tribes' land per troop around it
 const TRAINER_SPAWN_SEA_WEIGHT = 2;
 const TRAINER_SPAWN_HUMAN_WEIGHT = 3;
+// The spawn of 2026-12-29 (Bembe: in the middle; Franquito: with plains to grow fast): how much
+// a full circle of plains and the distance to the middle of the map's land count
+const TRAINER_SPAWN_PLAINS_WEIGHT = 4;
+const TRAINER_SPAWN_MIDDLE_WEIGHT = 4;
 
 export class NationExecution implements Execution {
   private active = true;
@@ -253,11 +257,11 @@ export class NationExecution implements Execution {
     // during the spawn phase. If the phase is already over, it spawns right after it.
     if (this.waitsForHuman()) {
       if (this.mg.inSpawnPhase()) {
-        const theirs = this.mg
-          .allPlayers()
-          .find((p) => p.type() === PlayerType.Human)
-          ?.spawnTile();
-        if (theirs === undefined || theirs === this.pickedAgainst) return;
+        const theirs = this.spawnRival()?.spawnTile();
+        if (theirs === undefined && !this.spawnsFirst()) return;
+        if (theirs !== undefined && theirs === this.pickedAgainst) return;
+        // Self-play: one pick, the two bots would chase each other
+        if (this.player.hasSpawned() && !this.humanPlays()) return;
         if (
           this.spawnExecAdded &&
           !this.player.hasSpawned() &&
@@ -434,6 +438,9 @@ export class NationExecution implements Execution {
 
     this.attackBehavior.followUpLandings();
     this.attackBehavior.endTrainerRaid();
+    if (ticks % this.attackRate !== this.attackTick) {
+      this.attackBehavior.trainerTribes();
+    }
     this.attackBehavior.noteStackBoats();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
@@ -566,9 +573,79 @@ export class NationExecution implements Execution {
   /** A TRAINER.PRO game with a human opponent: we spawn after them. */
   private waitsForHuman(): boolean {
     return (
-      isTrainerGame(this.mg) &&
-      this.mg.allPlayers().some((p) => p.type() === PlayerType.Human)
+      isTrainerGame(this.mg) && (this.humanPlays() || this.spawnsInTheMiddle())
     );
+  }
+
+  private humanPlays(): boolean {
+    return this.mg.allPlayers().some((p) => p.type() === PlayerType.Human);
+  }
+
+  /** Whose spawn ours is picked against: the human, in self-play the other bot. */
+  private spawnRival(): Player | undefined {
+    const all = this.mg.allPlayers();
+    return (
+      all.find((p) => p.type() === PlayerType.Human) ??
+      all.find((p) => p.type() === PlayerType.Nation && p !== this.player)
+    );
+  }
+
+  /** Self-play: the game's first nation picks its spawn without waiting. */
+  private spawnsFirst(): boolean {
+    return (
+      !this.humanPlays() &&
+      this.mg.nations()[0]?.playerInfo.id === this.nation.playerInfo.id
+    );
+  }
+
+  /** The new spawn choice is on (the policy's spawn, 1). */
+  private spawnsInTheMiddle(): boolean {
+    return (
+      isTrainerGame(this.mg) &&
+      (trainerPolicy(this.mg, this.nation.playerInfo.name)?.spawn ?? 0) >= 0.5
+    );
+  }
+
+  /** The middle of the map's land, on a coarse grid. */
+  private landMiddle(): { x: number; y: number } {
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (let y = 0; y < this.mg.height(); y += 10) {
+      for (let x = 0; x < this.mg.width(); x += 10) {
+        const t = this.mg.ref(x, y);
+        if (!this.mg.isLand(t) || this.mg.isImpassable(t)) continue;
+        sx += x;
+        sy += y;
+        n++;
+      }
+    }
+    return n === 0
+      ? { x: this.mg.width() / 2, y: this.mg.height() / 2 }
+      : { x: sx / n, y: sy / n };
+  }
+
+  /** Share of the square around the tile that is plains (0..1; water and mountains count as none). */
+  private plainsAround(tile: TileRef, radius: number): number {
+    const cx = this.mg.x(tile);
+    const cy = this.mg.y(tile);
+    const step = Math.max(1, Math.round(radius / 8));
+    let plains = 0;
+    let all = 0;
+    for (let y = cy - radius; y <= cy + radius; y += step) {
+      for (let x = cx - radius; x <= cx + radius; x += step) {
+        all++;
+        if (!this.mg.isValidCoord(x, y)) continue;
+        const t = this.mg.ref(x, y);
+        if (
+          this.mg.isLand(t) &&
+          this.mg.terrainType(t) === TerrainType.Plains
+        ) {
+          plains++;
+        }
+      }
+    }
+    return plains / all;
   }
 
   /**
@@ -579,12 +656,7 @@ export class NationExecution implements Execution {
    */
   private trainerBestSpawn(): TileRef | null {
     const mg = this.mg;
-    const human = mg
-      .allPlayers()
-      .find(
-        (p) => p.type() === PlayerType.Human && p.spawnTile() !== undefined,
-      );
-    const humanTile = human?.spawnTile();
+    const humanTile = this.spawnRival()?.spawnTile();
     const tribes = mg
       .allPlayers()
       .filter(
@@ -614,6 +686,7 @@ export class NationExecution implements Execution {
       40,
       Math.round(Math.min(mg.width(), mg.height()) / 12),
     );
+    const middle = this.spawnsInTheMiddle() ? this.landMiddle() : null;
     let best: TileRef | null = null;
     let bestScore = -Infinity;
     for (const c of candidates) {
@@ -626,6 +699,29 @@ export class NationExecution implements Execution {
           land +=
             (b.numTilesOwned() / Math.max(1, b.troops())) *
             (1 - d / (reach * 2));
+      }
+      if (middle !== null) {
+        const off =
+          Math.sqrt(
+            (mg.x(c) - middle.x) * (mg.x(c) - middle.x) +
+              (mg.y(c) - middle.y) * (mg.y(c) - middle.y),
+          ) / Math.min(mg.width(), mg.height());
+        const near =
+          humanTile === undefined
+            ? 0
+            : Math.max(
+                0,
+                reach * 3 - Math.sqrt(mg.euclideanDistSquared(c, humanTile)),
+              ) / reach;
+        const score =
+          this.plainsAround(c, reach) * TRAINER_SPAWN_PLAINS_WEIGHT -
+          off * TRAINER_SPAWN_MIDDLE_WEIGHT -
+          near * TRAINER_SPAWN_HUMAN_WEIGHT;
+        if (score > bestScore) {
+          bestScore = score;
+          best = c;
+        }
+        continue;
       }
       let sea = Infinity;
       for (const t of shore) sea = Math.min(sea, mg.manhattanDist(c, t));

@@ -13,6 +13,7 @@ import {
   TerraNullius,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { Versioned } from "@openfront/engine-lib/snapshot/SnapshotType";
 import {
@@ -22,7 +23,6 @@ import {
 } from "@openfront/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { Attack, Game, Player, Unit } from "../../game/Game";
-import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 import {
   boatsInUse,
   canBuildTransportShip,
@@ -102,7 +102,8 @@ const TRAINER_RING_LAST = 0.35;
 const TRAINER_RECALL_SHARE = 0.5;
 // Share of our troop cap from which we press the opponent even without more troops than them
 const TRAINER_FULL = 0.9;
-
+// Gold from which the hydrogen bomb (5M) is a few seconds away (trainerHolds)
+const TRAINER_HYDRO_CLOSE = 4_500_000n;
 
 /** Share of a runaway leader's home troops our stack and the attacks already on it must reach for Hard & Impossible to go after it */
 const CROWN_ATTACK_SHARE = 0.5;
@@ -181,6 +182,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.behindBoat = null;
     this.lastBehindBoat = -Infinity;
     this.hydros = new Map();
+    this.contact = { tick: -Infinity, on: false };
     this.oppLastActive = 0;
     this.lastRingBreak = -Infinity;
     this.borderMix = null;
@@ -207,6 +209,24 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.clearBlockedLane(routes, landFront);
   }
 
+  // TRAINER.PRO (Franquito's wins, 2026-12-29: a new tribe every second from 1:10 on, up to six
+  // at once, while the bot looked at them once per decision, every 3 s): called every tick,
+  // sends what is above the home share into tribes between the other decisions.
+  trainerTribes(): void {
+    const plan = trainerAttackPlan(this.game, this.player.name());
+    if (plan === null || plan.tribeEvery === null) return;
+    if (this.game.ticks() % plan.tribeEvery !== 0) return;
+    // Under a big attack the army stays for the answer (retaliate)
+    const incoming = this.player
+      .incomingAttacks()
+      .filter((a) => a.attacker().type() !== PlayerType.Bot)
+      .reduce((sum, a) => sum + a.troops(), 0);
+    if (incoming > this.player.troops() * 0.1) return;
+    if (this.neighboringBots().length === 0) return;
+    this.annexWalledInBots();
+    this.attackBots();
+  }
+
   // TRAINER.PRO: into bots, keep no more at home than homeShare of the cap. Training once drove
   // the reserve to 43%: the bot sat at 2/3 of its cap, grew at half the player's pace and
   // fell to one strike from twice its army.
@@ -215,9 +235,44 @@ export class NationAttackBehavior extends AiAttackBehavior {
       target.isPlayer() && target.type() === PlayerType.Bot
         ? trainerAttackPlan(this.game, this.player.name())
         : null;
-    return plan === null
-      ? this.reserveRatio
-      : Math.min(this.reserveRatio, plan.homeShare);
+    if (plan === null) return this.reserveRatio;
+    if (plan.contactShare !== null && this.trainerContact()) {
+      return plan.contactShare;
+    }
+    return Math.min(this.reserveRatio, plan.homeShare);
+  }
+
+  // TRAINER.PRO: land away from the opponent is taken with a small army at home; next to them
+  // that army is what they strike (self-play, 2026-12-29: the faster bot had more land at
+  // 3:00 and still lost 5 of 6). Looked up once a second.
+  private contact = { tick: -Infinity, on: false };
+  private trainerContact(): boolean {
+    const now = this.game.ticks();
+    if (now - this.contact.tick >= 10) {
+      const opponent = trainerOpponentOf(this.game, this.player);
+      this.contact = {
+        tick: now,
+        on: opponent !== null && this.player.sharesBorderWith(opponent),
+      };
+    }
+    return this.contact.on;
+  }
+
+  // TRAINER.PRO (Franquito's wins, 2026-12-29): he stops eating tribes a few seconds before his
+  // hydrogen bomb and follows it with his whole army. So do we, and we also keep ours home
+  // while his is in the air.
+  private trainerHolds(plan: TrainerAttackPlan): boolean {
+    if (!plan.holdForHydro) return false;
+    const opponent = trainerOpponentOf(this.game, this.player);
+    if (opponent === null || !this.player.sharesBorderWith(opponent)) {
+      return false;
+    }
+    return (
+      this.player.units(UnitType.HydrogenBomb).length > 0 ||
+      opponent.units(UnitType.HydrogenBomb).length > 0 ||
+      (this.player.gold() >= TRAINER_HYDRO_CLOSE &&
+        this.player.units(UnitType.MissileSilo).length > 0)
+    );
   }
 
   // TRAINER.PRO: boat far across the map now and then to take bots
@@ -1006,10 +1061,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we've already sent out the maximum number of transport ships
-    if (
-      boatsInUse(this.player) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (boatsInUse(this.player) >= this.game.config().boatMaxNumber()) {
       return;
     }
 
@@ -1642,6 +1694,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
   private attackBots(): boolean {
     this.botAttackTroopsSent = 0;
+    const holds = trainerAttackPlan(this.game, this.player.name());
+    if (holds !== null && this.trainerHolds(holds)) return false;
     const bots = this.neighboringBots();
     // TRAINER.PRO: a tribe that took a city used to be left alone until we had rebuilt one
     // cheaper; tribes now tear a taken city down within ~10 s (Bembe lost his opponent's
@@ -1760,8 +1814,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       this.game.config().gameConfig().difficulty === Difficulty.Easy ||
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
-      boatsInUse(this.player) >=
-        this.game.config().boatMaxNumber()
+      boatsInUse(this.player) >= this.game.config().boatMaxNumber()
     ) {
       return [];
     }
@@ -2046,10 +2099,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we've already sent out the maximum number of transport ships
-    if (
-      boatsInUse(this.player) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (boatsInUse(this.player) >= this.game.config().boatMaxNumber()) {
       return null;
     }
 
@@ -2581,10 +2631,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // Enemies across the water (not bordering us) whose main territory is within boat range
   // of ours; whether a boat really gets there is left to canReach
   private overseasTargets(borderingEnemies: Player[]): Player[] {
-    if (
-      boatsInUse(this.player) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (boatsInUse(this.player) >= this.game.config().boatMaxNumber()) {
       return [];
     }
     const range = this.maxBoatRoute();
@@ -2667,6 +2714,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
               ? need * 0.95
               : Math.min(need * 0.1, need * 1.15 - stack);
           return want > 0 && want <= maxTroops ? want : 0;
+        }
+        const ratio =
+          this.player.type() === PlayerType.Nation
+            ? (trainerAttackPlan(this.game, this.player.name())?.tribeRatio ??
+              null)
+            : null;
+        if (ratio !== null) {
+          // TRAINER.PRO (Franquito, 2026-12-29): every tribe gets 1.66x its troops
+          const want = target.troops() * ratio - this.ourStackAgainst(target);
+          return want >= 1 && want <= maxTroops ? want : 0;
         }
         // Top up what already attacks the bot, or wait until we can send it all
         const troops =

@@ -46,6 +46,8 @@ import {
   isCompactMap,
   isTrainerGame,
   POLICY_UNIT,
+  TRAINER_HYDRO_GOLD,
+  trainerMaxCities,
   trainerPolicy,
 } from "./TrainerPolicy";
 
@@ -1093,6 +1095,17 @@ export class NationStructureBehavior implements NukeFund {
           return true;
         }
       }
+    }
+
+    // TRAINER.PRO (Franquito, 2026-12-29): more than 3 cities early is gold missing for the
+    // hydrogen bomb, which decided both his wins
+    const maxCities = trainerMaxCities(this.game, this.trainerName());
+    if (
+      maxCities !== null &&
+      cityCount >= maxCities &&
+      this.player.gold() < TRAINER_HYDRO_GOLD + this.cost(UnitType.City)
+    ) {
+      return false;
     }
 
     if (!citiesDisabled && this.maybeSpawnStructure(UnitType.City)) {

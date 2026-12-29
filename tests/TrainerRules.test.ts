@@ -92,6 +92,10 @@ describe("TRAINER.PRO: policy per map and pro attack plan", () => {
       atomGold: 0,
       defend: false,
       trickle: false,
+      tribeEvery: null,
+      tribeRatio: null,
+      contactShare: null,
+      holdForHydro: false,
     });
   });
 

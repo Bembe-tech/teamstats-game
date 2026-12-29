@@ -45,7 +45,7 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.reserveRatio", 0.02, 0.9, 0.3],
   ["attack.expandRatio", 0.02, 0.8, 0.1],
   ["attack.attackRate", 15, 150, 40, true],
-  ["attack.homeShare", 0.15, 0.6, 0.35],
+  ["attack.homeShare", 0.15, 0.6, 0.25],
   ["attack.growthRatio", 0.2, 0.7, 0.42],
   ["attack.punchRatio", 0.02, 0.2, 0.07],
   ["attack.crushRatio", 1.2, 5, 2],
@@ -57,15 +57,24 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.stackEvery", 0, 3000, 0, true],
   ["attack.stackRatio", 0.2, 0.6, 0.4],
   ["attack.snipeTiles", 0, 1000, 400, true],
-  ["attack.botRamp", 300, 3000, 900, true],
+  ["attack.botRamp", 100, 3000, 100, true],
   ["attack.lookahead", 0, 2, 0.5],
   ["attack.braceTicks", 0, 600, 150, true],
   ["attack.atomGold", 0, 5_000_000, 0, true],
   ["attack.defend", 0, 1, 1, true],
+  ["attack.tribeEvery", 5, 40, 10, true],
+  ["attack.tribeRatio", 1.2, 3, 1.66],
+  ["attack.contactShare", 0.2, 0.7, 0.45],
+  ["attack.holdForHydro", 0, 1, 1, true],
   ["boats.every", 100, 1800, 300, true],
-  ["structures.ratioPerCity.port", 0, 3, 0.75],
+  // No ports: nobody to trade with in a 1v1 (Franquito, 2026-12-29)
+  ["structures.ratioPerCity.port", 0, 0, 0],
+  ["structures.maxCities", 2, 8, 3, true],
+  ["spawn", 1, 1, 1],
   ["structures.siloCities", 1, 10, 3, true],
 ];
+
+const FREE = PARAMS.filter(([, lo, hi]) => hi > lo);
 
 // Whole ways of playing 1v1: training can leave a style that is only locally best, and a
 // challenger must hold up against them (beating only itself goes round in circles).
@@ -135,9 +144,8 @@ function mutate(n: Numbers): Numbers {
   const c = { ...n };
   const changes = 1 + Math.floor(Math.random() * 3);
   for (let i = 0; i < changes; i++) {
-    const [k, lo, hi, , whole] =
-      PARAMS[Math.floor(Math.random() * PARAMS.length)];
-    if (k === "attack.defend") {
+    const [k, lo, hi, , whole] = FREE[Math.floor(Math.random() * FREE.length)];
+    if (k === "attack.defend" || k === "attack.holdForHydro") {
       c[k] = 1 - c[k];
       continue;
     }

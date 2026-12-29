@@ -34,6 +34,10 @@ export interface TrainerPolicy {
     braceTicks?: number; // opponent idle this long = saving up for a strike: we keep troops home; 0 = off
     atomGold?: number; // with this much gold, an atom bomb on their cities (nuke style); 0 = off
     trickle?: number; // 1 = attacks on bots start at 95% and get topped up in small steps (troop saving, slower in tests); 0 = all at once
+    tribeEvery?: number; // ticks between looks at the tribes, apart from the other decisions; under 5 = off
+    contactShare?: number; // homeShare once we share a land border with the opponent; 0 = the same
+    holdForHydro?: number; // 1 = no new attacks on tribes while a hydrogen bomb is close (ours or theirs); 0 = off
+    tribeRatio?: number; // an attack on a tribe carries this many times its troops; under 1 = worked out per tile
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
   };
   boats?: {
@@ -42,8 +46,10 @@ export interface TrainerPolicy {
   structures?: {
     ratioPerCity?: Partial<Record<"port" | "fac" | "sam" | "silo", number>>;
     first?: "city" | "port" | "fac";
+    maxCities?: number; // cities we pay for on Normal maps before the hydrogen bomb's gold is in; 0 = no limit
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
   };
+  spawn?: number; // 1 = the middle of the map with plains around (trainerBestSpawn); 0 = the older choice
   // Each map plays a bit differently (Bembe): what training found per map, over the rest
   maps?: Record<string, Pick<TrainerPolicy, "attack" | "boats" | "structures">>;
 }
@@ -167,6 +173,16 @@ export const TRAINER_RAID_EDGE = 1.6;
 /** Gold the trainer bot needs before it fires a hydrogen bomb at an opponent without a silo. */
 export const TRAINER_HYDRO_GOLD = 5_000_000n;
 
+/** Cities the trainer bot pays for before it saves for the hydrogen bomb, or null without a limit. */
+export function trainerMaxCities(
+  game: Game,
+  playerName?: string,
+): number | null {
+  if (!isTrainerGame(game) || isCompactMap(game)) return null;
+  const max = trainerPolicy(game, playerName)?.structures?.maxCities ?? 0;
+  return max >= 1 ? Math.round(max) : null;
+}
+
 /** True on a compact map: no missile silo and no warships there (Bembe), cities instead. */
 export function isCompactMap(game: Game): boolean {
   return game.config().gameConfig().gameMapSize === GameMapSize.Compact;
@@ -235,6 +251,10 @@ export interface TrainerAttackPlan {
   atomGold: number;
   defend: boolean;
   trickle: boolean;
+  tribeEvery: number | null;
+  tribeRatio: number | null;
+  contactShare: number | null;
+  holdForHydro: boolean;
 }
 
 /** How the trainer bot fights the opponent, or null outside TRAINER.PRO. */
@@ -246,6 +266,9 @@ export function trainerAttackPlan(
   const learned = trainerPolicy(game, playerName)?.attack;
   const raidEvery = clamp(learned?.raidEvery, 0, 3000) ?? 0;
   const stackEvery = clamp(learned?.stackEvery, 0, 3000) ?? 0;
+  const tribeEvery = Math.round(clamp(learned?.tribeEvery, 0, 100) ?? 0);
+  const contactShare = clamp(learned?.contactShare, 0, 0.7) ?? 0;
+  const tribeRatio = clamp(learned?.tribeRatio, 0, 5) ?? 0;
   return {
     growth: clamp(learned?.growthRatio, 0.2, 0.7) ?? GROWTH_RATIO,
     homeShare: clamp(learned?.homeShare, 0.15, 0.6) ?? HOME_SHARE,
@@ -260,11 +283,15 @@ export function trainerAttackPlan(
     stackEvery: stackEvery < 300 ? null : Math.round(stackEvery),
     stackRatio: clamp(learned?.stackRatio, 0.2, 0.6) ?? STACK_RATIO,
     snipeTiles: Math.round(clamp(learned?.snipeTiles, 0, 1000) ?? SNIPE_TILES),
-    botRamp: Math.round(clamp(learned?.botRamp, 300, 3000) ?? BOT_RAMP),
+    botRamp: Math.round(clamp(learned?.botRamp, 100, 3000) ?? BOT_RAMP),
     lookahead: clamp(learned?.lookahead, 0, 2) ?? LOOKAHEAD,
     braceTicks: Math.round(clamp(learned?.braceTicks, 0, 600) ?? BRACE_TICKS),
     atomGold: Math.round(clamp(learned?.atomGold, 0, 5_000_000) ?? 0),
     defend: (learned?.defend ?? 0) >= 0.5,
     trickle: (learned?.trickle ?? 0) >= 0.5,
+    tribeEvery: tribeEvery < 5 ? null : tribeEvery,
+    tribeRatio: tribeRatio < 1 ? null : tribeRatio,
+    contactShare: contactShare < 0.1 ? null : contactShare,
+    holdForHydro: (learned?.holdForHydro ?? 0) >= 0.5,
   };
 }
