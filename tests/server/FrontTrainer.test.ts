@@ -1,5 +1,6 @@
 // 1v1 training against our bot: the front (teamstats/trainer.cjs) between the site and a worker.
 import { GameConfigSchema } from "@openfront/engine-api/Schemas";
+import { PlayerPatternSchema } from "@openfront/shared/WireSchemas";
 import { CreateGameInputSchema } from "@openfront/shared/WorkerSchemas";
 import { ChildProcess, execFileSync, spawn } from "child_process";
 import crypto from "crypto";
@@ -175,6 +176,8 @@ describe("the 1v1 bot training", () => {
       trainerBotName: "Teamstats.PRO",
     });
     expect(GameConfigSchema.safeParse(created[0]).success).toBe(true);
+    const pattern = (created[0] as Record<string, unknown>).trainerBotPattern;
+    expect(PlayerPatternSchema.parse(pattern)).toEqual(pattern);
     const wrong = await ask(PLAYER, "/api/tsp/trainer/start", { map: "World" });
     expect(wrong.status).toBe(400);
   });
@@ -240,5 +243,6 @@ describe("a normal lobby", () => {
     });
     expect(parsed).not.toHaveProperty("trainerBotName");
     expect(parsed).not.toHaveProperty("trainerPolicy");
+    expect(parsed).not.toHaveProperty("trainerBotPattern");
   });
 });

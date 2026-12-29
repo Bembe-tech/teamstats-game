@@ -11,6 +11,10 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { euclDistFN } from "@openfront/engine-lib/game/GameMapImpl";
+import {
+  planLaunches,
+  siloLastDeparture,
+} from "@openfront/engine-lib/game/SiloLaunch";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -24,15 +28,12 @@ import {
 import { assertNever } from "@openfront/engine-lib/Util";
 import { z } from "zod";
 import { Attack, Game, Player, Unit } from "../../game/Game";
+import { UniversalPathFinding } from "../../pathfinding/PathFinder";
 import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
-import { UniversalPathFinding } from "../../pathfinding/PathFinder";
-import {
-  planLaunches,
-  siloLastDeparture,
-} from "@openfront/engine-lib/game/SiloLaunch";
+import { AttackExecution } from "../AttackExecution";
 import { NukeExecution } from "../NukeExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
 import { closestTwoTiles } from "../Util";
@@ -65,11 +66,14 @@ import {
   randTerritoryTileArray,
   runawayLeaderToNuke,
 } from "./NationUtils";
+import { findTrainerCut } from "./TrainerCut";
 import {
   isTrainerGame,
+  TRAINER_CHEAP_CITIES,
   TRAINER_HYDRO_GOLD,
   trainerAttackPlan,
   trainerOpponentOf,
+  trainerTribesGone,
 } from "./TrainerPolicy";
 
 /**
@@ -192,6 +196,8 @@ export class NationNukeBehavior {
     this.attackBehavior = attackBehavior;
     this.emojiBehavior = emojiBehavior;
     this.nukeFund = nukeFund;
+    this.cuts = [];
+    this.lastCutSearch = -Infinity;
     this.recentlySentNukes = s.recentlySentNukes.map(([tick, tile, type]) => [
       tick,
       tile,
@@ -237,7 +243,8 @@ export class NationNukeBehavior {
       tile: TileRef,
       type: UnitType.AtomBomb | UnitType.HydrogenBomb,
     ) => {
-      if (isNukeAlreadyLandingNear(this.game, incoming, tile, type)) return false;
+      if (isNukeAlreadyLandingNear(this.game, incoming, tile, type))
+        return false;
       if (this.player.canBuild(type, tile) === false) return false;
       this.sendNuke(tile, type, opponent);
       return true;
@@ -272,9 +279,27 @@ export class NationNukeBehavior {
           return;
       }
     }
+    if (atoms && this.trainerCutOff(opponent, shielded)) return;
     if (sams.some((sam) => !sam.isUnderConstruction())) {
       this.maybeDestroyEnemySam(opponent, incoming, gold, false);
       return;
+    }
+    // Tribes gone (Bembe, 2026-12-29): 750k for each of their cities that cost 1M, down to the
+    // three they could rebuild cheaply
+    if (atoms && trainerTribesGone(this.game, this.player.name())) {
+      const cities = opponent
+        .units(UnitType.City)
+        .reduce((sum, c) => sum + c.level(), 0);
+      const best =
+        cities > TRAINER_CHEAP_CITIES
+          ? this.trainerCityTarget(
+              opponent,
+              UnitType.AtomBomb,
+              shielded,
+              cities - TRAINER_CHEAP_CITIES,
+            )
+          : null;
+      if (best !== null && fire(best, UnitType.AtomBomb)) return;
     }
     // Nuke style (Kris beat the bot with 4 atom bombs, 2026-10-13): with atomGold to
     // spare, an atom bomb where it hits the most of their cities
@@ -295,11 +320,69 @@ export class NationNukeBehavior {
     }
   }
 
+  // Atom bombs sent to cut land off, until they land. Not snapshotted, like all of the
+  // trainer bot's state.
+  private cuts: { tile: TileRef; sent: number }[] = [];
+  private lastCutSearch = -Infinity;
+
+  /** One atom bomb on a narrow strip of theirs, if that hands us enough land (TrainerCut.ts). */
+  private trainerCutOff(
+    opponent: Player,
+    shielded: (tile: TileRef) => boolean,
+  ): boolean {
+    const least =
+      trainerAttackPlan(this.game, this.player.name())?.cutTiles ?? 0;
+    const now = this.game.ticks();
+    if (least <= 0 || now - this.lastCutSearch < 30 || this.cuts.length > 0) {
+      return false;
+    }
+    this.lastCutSearch = now;
+    if (!this.player.sharesBorderWith(opponent)) return false;
+    const cut = findTrainerCut(
+      this.game,
+      this.player,
+      opponent,
+      this.game.config().nukeMagnitudes(UnitType.AtomBomb).inner,
+      (tile) => !shielded(tile),
+    );
+    // A city in the pocket is worth a bomb on a smaller one too
+    if (cut === null || cut.tiles + cut.structures * 5000 < least) return false;
+    if (this.player.canBuild(UnitType.AtomBomb, cut.tile) === false) {
+      return false;
+    }
+    this.sendNuke(cut.tile, UnitType.AtomBomb, opponent);
+    this.cuts.push({ tile: cut.tile, sent: now });
+    return true;
+  }
+
+  /**
+   * Once such a bomb has landed, a small attack: the cut-off land goes to whoever has the
+   * biggest attack on them. Called every tick.
+   */
+  followCuts(): void {
+    if (this.cuts.length === 0) return;
+    const opponent = this.trainerOpponent();
+    const now = this.game.ticks();
+    this.cuts = this.cuts.filter(({ tile, sent }) => {
+      if (opponent === null || now - sent > 200) return false;
+      if (!this.game.hasFallout(tile)) return true;
+      this.game.addExecution(
+        new AttackExecution(
+          Math.floor(this.player.troops() * 0.04),
+          this.player,
+          opponent.id(),
+        ),
+      );
+      return false;
+    });
+  }
+
   /** The opponent's city where this bomb destroys the most city levels, or null. */
   private trainerCityTarget(
     opponent: Player,
     type: UnitType.AtomBomb | UnitType.HydrogenBomb,
     skip: (tile: TileRef) => boolean,
+    atMost = Infinity, // city levels it may destroy
   ): TileRef | null {
     const incoming = incomingNukes(this.game);
     const cities = opponent.units(UnitType.City);
@@ -322,6 +405,7 @@ export class NationNukeBehavior {
           hits += other.level();
         }
       }
+      if (hits > atMost) continue;
       for (const post of posts) {
         if (
           this.game.euclideanDistSquared(tile, post.tile()) <=

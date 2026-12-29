@@ -369,9 +369,13 @@ export class GameView implements GameLike {
           // being looked up by name — some maps define multiple nations with
           // the same display name (e.g. India's and Pakistan's "Punjab").
           this._cosmetics.get(pu.clientID ?? "") ??
-            (pu.playerType === PlayerType.Nation && pu.nationFlag
+            (pu.playerType === PlayerType.Nation
               ? ({
-                  flag: `/flags/${pu.nationFlag}.svg`,
+                  flag: pu.nationFlag
+                    ? `/flags/${pu.nationFlag}.svg`
+                    : undefined,
+                  // The 1v1 training bot's own skin
+                  pattern: this._config.gameConfig().trainerBotPattern,
                 } satisfies PlayerCosmetics)
               : undefined) ??
             {},

@@ -1,7 +1,7 @@
 {
-  "version": "2.02",
+  "version": "2.03",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
-  "trainings": 2,
+  "trainings": 3,
   "round": 6,
   "games": 96,
   "maps": {
@@ -18,7 +18,7 @@
         "crushRatio": 2,
         "raidEvery": 0,
         "raidTicks": 30,
-        "cutoffWeight": 0,
+        "cutoffWeight": 0.5,
         "breakOut": 0.3,
         "pressRatio": 1.2,
         "stackEvery": 0,
@@ -31,20 +31,28 @@
         "defend": 1,
         "tribeEvery": 10,
         "tribeRatio": 1.66,
-        "contactShare": 0.45,
-        "holdForHydro": 1
+        "contactShare": 0.4,
+        "holdForHydro": 1,
+        "contactRatio": 0,
+        "cutTiles": 10000,
+        "strike": 1,
+        "endgame": 1,
+        "compactShare": 0.5
       },
       "boats": {
-        "every": 300
+        "every": 300,
+        "early": 1
       },
       "structures": {
         "ratioPerCity": {
           "port": 0
         },
-        "siloCities": 3,
-        "maxCities": 3
+        "siloCities": 2,
+        "maxCities": 3,
+        "siloWar": 1,
+        "spread": 1
       },
-      "spawn": 1
+      "spawn": 2
     },
     "Iceland": {
       "v": 1,
@@ -59,7 +67,7 @@
         "crushRatio": 2,
         "raidEvery": 0,
         "raidTicks": 30,
-        "cutoffWeight": 0,
+        "cutoffWeight": 0.5,
         "breakOut": 0.3,
         "pressRatio": 1.2,
         "stackEvery": 0,
@@ -72,20 +80,28 @@
         "defend": 1,
         "tribeEvery": 10,
         "tribeRatio": 1.66,
-        "contactShare": 0.45,
-        "holdForHydro": 1
+        "contactShare": 0.4,
+        "holdForHydro": 1,
+        "contactRatio": 0,
+        "cutTiles": 10000,
+        "strike": 1,
+        "endgame": 1,
+        "compactShare": 0.5
       },
       "boats": {
-        "every": 300
+        "every": 300,
+        "early": 1
       },
       "structures": {
         "ratioPerCity": {
           "port": 0
         },
-        "siloCities": 3,
-        "maxCities": 3
+        "siloCities": 2,
+        "maxCities": 3,
+        "siloWar": 1,
+        "spread": 1
       },
-      "spawn": 1
+      "spawn": 2
     },
     "Asia": {
       "v": 1,
@@ -100,7 +116,7 @@
         "crushRatio": 2,
         "raidEvery": 0,
         "raidTicks": 30,
-        "cutoffWeight": 0,
+        "cutoffWeight": 0.5,
         "breakOut": 0.3,
         "pressRatio": 1.2,
         "stackEvery": 0,
@@ -113,20 +129,28 @@
         "defend": 1,
         "tribeEvery": 10,
         "tribeRatio": 1.66,
-        "contactShare": 0.45,
-        "holdForHydro": 1
+        "contactShare": 0.4,
+        "holdForHydro": 1,
+        "contactRatio": 0,
+        "cutTiles": 10000,
+        "strike": 1,
+        "endgame": 1,
+        "compactShare": 0.5
       },
       "boats": {
-        "every": 300
+        "every": 300,
+        "early": 1
       },
       "structures": {
         "ratioPerCity": {
           "port": 0
         },
-        "siloCities": 3,
-        "maxCities": 3
+        "siloCities": 2,
+        "maxCities": 3,
+        "siloWar": 1,
+        "spread": 1
       },
-      "spawn": 1
+      "spawn": 2
     },
     "Europe Classic": {
       "v": 1,
@@ -141,7 +165,7 @@
         "crushRatio": 2,
         "raidEvery": 0,
         "raidTicks": 30,
-        "cutoffWeight": 0,
+        "cutoffWeight": 0.5,
         "breakOut": 0.3,
         "pressRatio": 1.2,
         "stackEvery": 0,
@@ -154,20 +178,28 @@
         "defend": 1,
         "tribeEvery": 10,
         "tribeRatio": 1.66,
-        "contactShare": 0.45,
-        "holdForHydro": 1
+        "contactShare": 0.4,
+        "holdForHydro": 1,
+        "contactRatio": 0,
+        "cutTiles": 10000,
+        "strike": 1,
+        "endgame": 1,
+        "compactShare": 0.5
       },
       "boats": {
-        "every": 300
+        "every": 300,
+        "early": 1
       },
       "structures": {
         "ratioPerCity": {
           "port": 0
         },
-        "siloCities": 3,
-        "maxCities": 3
+        "siloCities": 2,
+        "maxCities": 3,
+        "siloWar": 1,
+        "spread": 1
       },
-      "spawn": 1
+      "spawn": 2
     }
   },
   "pool": {}

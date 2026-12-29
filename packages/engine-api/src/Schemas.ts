@@ -444,6 +444,18 @@ export const GameConfigSchema = z.compile(
     trainerBotName: z.string().max(40).optional(),
     // ...and these numbers (JSON, engine execution/nation/TrainerPolicy.ts)
     trainerPolicy: z.string().max(20000).optional(),
+    // ...and this territory pattern (a PlayerPattern; only drawn, the engine ignores it)
+    trainerBotPattern: z
+      .object({
+        name: z.string().max(32),
+        patternData: z.string().max(1403),
+        colorPalette: z.object({
+          name: z.string().max(32),
+          primaryColor: z.string().max(9),
+          secondaryColor: z.string().max(9),
+        }),
+      })
+      .optional(),
     disabledUnits: z.enum(UnitType).array().optional(),
     playerTeams: TeamCountConfigSchema.optional(),
     goldMultiplier: zb.float({ min: 0.1, max: 1000 }).nullable().optional(),

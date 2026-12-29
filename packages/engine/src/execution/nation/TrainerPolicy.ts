@@ -36,20 +36,28 @@ export interface TrainerPolicy {
     trickle?: number; // 1 = attacks on bots start at 95% and get topped up in small steps (troop saving, slower in tests); 0 = all at once
     tribeEvery?: number; // ticks between looks at the tribes, apart from the other decisions; under 5 = off
     contactShare?: number; // homeShare once we share a land border with the opponent; 0 = the same
+    compactShare?: number; // contactShare on Compact maps, where the armies stand closer; 0 = the same
+    contactRatio?: number; // next to the opponent, keep this many times their troops home, contactShare at most; 0 = off
+    cutTiles?: number; // atom bomb on a narrow strip that cuts off at least this much land (TrainerCut.ts); 0 = off
+    endgame?: number; // 1 = with the tribes gone, gold goes into bombs on their dear cities, else into our own (trainerTribesGone); 0 = off
+    strike?: number; // 1 = with no tribes left, one big attack on a weaker opponent; 0 = small ones all the time
     holdForHydro?: number; // 1 = no new attacks on tribes while a hydrogen bomb is close (ours or theirs); 0 = off
     tribeRatio?: number; // an attack on a tribe carries this many times its troops; under 1 = worked out per tile
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
   };
   boats?: {
+    early?: number; // 1 = boats to the tribes behind the opponent from the first coast on, not only from the first contact
     every?: number; // ticks between boats to bots / free land
   };
   structures?: {
     ratioPerCity?: Partial<Record<"port" | "fac" | "sam" | "silo", number>>;
     first?: "city" | "port" | "fac";
     maxCities?: number; // cities we pay for on Normal maps before the hydrogen bomb's gold is in; 0 = no limit
+    spread?: number; // 1 = buildings out of reach of one hydrogen bomb from each other where there is room; 0 = of one atom bomb
+    siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
   };
-  spawn?: number; // 1 = the middle of the map with plains around (trainerBestSpawn); 0 = the older choice
+  spawn?: number; // 2 = most good land nearer to us than to them; 1 = the middle with plains around; 0 = the first choice
   // Each map plays a bit differently (Bembe): what training found per map, over the rest
   maps?: Record<string, Pick<TrainerPolicy, "attack" | "boats" | "structures">>;
 }
@@ -154,13 +162,14 @@ const FAR_BOAT_RATIO = 0.01;
 export function trainerBoatPlan(
   game: Game,
   playerName?: string,
-): { every: number; ratio: number } | null {
+): { every: number; ratio: number; early: boolean } | null {
   if (!isTrainerGame(game)) return null;
   const learned = trainerPolicy(game, playerName)?.boats;
   const every = clamp(learned?.every, 100, 1800);
   return {
     every: every === undefined ? DEFAULT_BOAT_EVERY : Math.round(every),
     ratio: FAR_BOAT_RATIO,
+    early: (learned?.early ?? 0) >= 0.5,
   };
 }
 
@@ -181,6 +190,30 @@ export function trainerMaxCities(
   if (!isTrainerGame(game) || isCompactMap(game)) return null;
   const max = trainerPolicy(game, playerName)?.structures?.maxCities ?? 0;
   return max >= 1 ? Math.round(max) : null;
+}
+
+/** Cities a player keeps cheap: 125k, 250k and 500k; from the fourth on each costs 1M (Bembe). */
+export const TRAINER_CHEAP_CITIES = 3;
+
+/**
+ * Hardly any tribe land left (under 5% of the map's land): the big gold income is over, saving
+ * for a hydrogen bomb takes ten minutes. False unless the numbers' endgame is on.
+ */
+export function trainerTribesGone(game: Game, playerName?: string): boolean {
+  if (trainerAttackPlan(game, playerName)?.endgame !== true) return false;
+  let land = 0;
+  for (const p of game.players()) {
+    if (p.type() === PlayerType.Bot) land += p.numTilesOwned();
+  }
+  return land < game.map().numLandTiles() * 0.05;
+}
+
+/** The trainer bot plays by the silo rules (structures.siloWar). */
+export function trainerSiloWar(game: Game, playerName?: string): boolean {
+  return (
+    isTrainerGame(game) &&
+    (trainerPolicy(game, playerName)?.structures?.siloWar ?? 0) >= 0.5
+  );
 }
 
 /** True on a compact map: no missile silo and no warships there (Bembe), cities instead. */
@@ -255,6 +288,10 @@ export interface TrainerAttackPlan {
   tribeRatio: number | null;
   contactShare: number | null;
   holdForHydro: boolean;
+  contactRatio: number | null;
+  strike: boolean;
+  cutTiles: number;
+  endgame: boolean;
 }
 
 /** How the trainer bot fights the opponent, or null outside TRAINER.PRO. */
@@ -267,7 +304,12 @@ export function trainerAttackPlan(
   const raidEvery = clamp(learned?.raidEvery, 0, 3000) ?? 0;
   const stackEvery = clamp(learned?.stackEvery, 0, 3000) ?? 0;
   const tribeEvery = Math.round(clamp(learned?.tribeEvery, 0, 100) ?? 0);
-  const contactShare = clamp(learned?.contactShare, 0, 0.7) ?? 0;
+  const compactShare = clamp(learned?.compactShare, 0, 0.7) ?? 0;
+  const contactShare =
+    compactShare >= 0.1 && isCompactMap(game)
+      ? compactShare
+      : (clamp(learned?.contactShare, 0, 0.7) ?? 0);
+  const contactRatio = clamp(learned?.contactRatio, 0, 2) ?? 0;
   const tribeRatio = clamp(learned?.tribeRatio, 0, 5) ?? 0;
   return {
     growth: clamp(learned?.growthRatio, 0.2, 0.7) ?? GROWTH_RATIO,
@@ -293,5 +335,9 @@ export function trainerAttackPlan(
     tribeRatio: tribeRatio < 1 ? null : tribeRatio,
     contactShare: contactShare < 0.1 ? null : contactShare,
     holdForHydro: (learned?.holdForHydro ?? 0) >= 0.5,
+    contactRatio: contactRatio < 0.1 ? null : contactRatio,
+    strike: (learned?.strike ?? 0) >= 0.5,
+    endgame: (learned?.endgame ?? 0) >= 0.5,
+    cutTiles: Math.round(clamp(learned?.cutTiles, 0, 200_000) ?? 0),
   };
 }

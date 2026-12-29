@@ -96,7 +96,29 @@ describe("TRAINER.PRO: policy per map and pro attack plan", () => {
       tribeRatio: null,
       contactShare: null,
       holdForHydro: false,
+      contactRatio: null,
+      strike: false,
+      cutTiles: 0,
+      endgame: false,
     });
+  });
+
+  test("a Compact map can have its own army next to the opponent", () => {
+    const plan = (gameMapSize: string, attack: object) =>
+      trainerAttackPlan({
+        config: () => ({
+          gameConfig: () => ({
+            gameMap: GameMapType.Asia,
+            gameMapSize,
+            trainerBotName: "Teamstats.PRO",
+            trainerPolicy: JSON.stringify({ v: 1, attack }),
+          }),
+        }),
+      } as unknown as Game)?.contactShare;
+    const both = { contactShare: 0.4, compactShare: 0.5 };
+    expect(plan("Normal", both)).toBe(0.4);
+    expect(plan("Compact", both)).toBe(0.5);
+    expect(plan("Compact", { contactShare: 0.4 })).toBe(0.4);
   });
 
   test("the new defense is on only when the policy says so", () => {

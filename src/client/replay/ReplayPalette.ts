@@ -21,7 +21,7 @@ import {
   writePaletteEntry,
   writePatternEntry,
 } from "../render/gl/utils/PlayerPalette";
-import type { PlayerStatic } from "../render/types";
+import { PlayerTypeEnum, type PlayerStatic } from "../render/types";
 import { SettingsTheme, type Theme } from "../theme/ThemeProvider";
 import type { PlayerView } from "../view";
 import {
@@ -57,6 +57,9 @@ export function visibleReplayCosmetics(
   );
 }
 
+/** Where the cosmetics map keeps what the game's nations wear: they have no clientID. */
+export const NATION_COSMETICS = "nation";
+
 export function buildReplayPalette(
   players: readonly PlayerStatic[],
   /** The cosmetics the server resolved, by clientID (game start info). */
@@ -71,7 +74,10 @@ export function buildReplayPalette(
   const out: PlayerStatic[] = [];
   for (const p of players) {
     const own =
-      (p.clientID === null ? undefined : cosmetics.get(p.clientID)) ?? {};
+      cosmetics.get(
+        p.clientID ??
+          (p.playerType === PlayerTypeEnum.Nation ? NATION_COSMETICS : ""),
+      ) ?? {};
     // The theme only reads id, type and team. Nobody in a replay is the
     // local player, so no border is focused.
     const themed = theme.territoryColor({

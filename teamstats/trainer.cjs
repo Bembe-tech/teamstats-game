@@ -31,6 +31,16 @@ try {
   // the defaults of the engine's TrainerPolicy.ts
 }
 
+// What its land looks like: the gallery skin "Hell Yeah" by Bembe, copied so that replays keep it.
+let botPattern = null;
+try {
+  botPattern = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "trainer-skin.json"), "utf8"),
+  );
+} catch {
+  // a plain colour
+}
+
 // The same rules as ranked 1v1; the second player is one nation, which the engine turns into our bot.
 function gameConfig(map, compact) {
   const numbers = bot.maps?.[map];
@@ -54,6 +64,7 @@ function gameConfig(map, compact) {
     disabledUnits: [],
     trainerBotName: BOT_NAME,
     ...(numbers ? { trainerPolicy: JSON.stringify(numbers) } : {}),
+    ...(botPattern ? { trainerBotPattern: botPattern } : {}),
   };
 }
 

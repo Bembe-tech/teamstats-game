@@ -9,8 +9,9 @@
  * smallID lookup, tick tracking, and tile delta accumulation.
  */
 
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import {
   makeEmptyGu,
@@ -18,6 +19,7 @@ import {
   makeNameViewData,
   makePlayerUpdate,
   makeUnitUpdate,
+  stubConfig,
 } from "../../util/viewStubs";
 
 function withPlayers(
@@ -919,5 +921,39 @@ describe("GameView.unitsOwnedBy — per-tick owner index", () => {
     // Returned arrays are copies — mutating them must not corrupt the index.
     alice.units().pop();
     expect(alice.units()).toHaveLength(3);
+  });
+});
+
+describe("the 1v1 training bot", () => {
+  it("wears the pattern of the game config, tribes and players do not", () => {
+    const pattern = JSON.parse(
+      readFileSync("teamstats/trainer-skin.json", "utf8"),
+    );
+    const game = makeGameView({
+      config: stubConfig({
+        gameConfig: () => ({ trainerBotPattern: pattern }) as never,
+      }),
+    });
+    const nobody = { clientID: null };
+    game.update(
+      withPlayers(1, [
+        makePlayerUpdate({ id: "me", smallID: 1 }),
+        makePlayerUpdate({
+          ...nobody,
+          id: "bot",
+          smallID: 2,
+          playerType: PlayerType.Nation,
+        }),
+        makePlayerUpdate({
+          ...nobody,
+          id: "tribe",
+          smallID: 3,
+          playerType: PlayerType.Bot,
+        }),
+      ]),
+    );
+    expect(game.player("bot").drawnPattern).toEqual(pattern);
+    expect(game.player("me").drawnPattern).toBeUndefined();
+    expect(game.player("tribe").drawnPattern).toBeUndefined();
   });
 });

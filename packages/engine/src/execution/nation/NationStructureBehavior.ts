@@ -48,6 +48,9 @@ import {
   POLICY_UNIT,
   TRAINER_HYDRO_GOLD,
   trainerMaxCities,
+  trainerOpponentOf,
+  trainerSiloWar,
+  trainerTribesGone,
   trainerPolicy,
 } from "./TrainerPolicy";
 
@@ -631,11 +634,46 @@ export class NationStructureBehavior implements NukeFund {
       });
   }
 
+  /**
+   * TRAINER.PRO silo rules (Bane's wins, 2026-12-29: he bombed eleven silos of ours in one game,
+   * 750k for each 1M we spent, and we never had gold for a bomb): no new silo while a finished
+   * one of theirs can bomb it, unless we can lose it, build it again and still bomb theirs.
+   */
+  private trainerSiloAllowed(): boolean {
+    if (!trainerSiloWar(this.game, this.trainerName())) return true;
+    const opponent = trainerOpponentOf(this.game, this.player);
+    if (opponent === null) return true;
+    const silos = this.player.units(UnitType.MissileSilo);
+    const rich =
+      this.player.gold() >=
+      this.cost(UnitType.MissileSilo) * 2n + this.cost(UnitType.AtomBomb);
+    if (silos.length > 0) return rich && this.siloUnderNuke();
+    const theyCanBomb =
+      opponent
+        .units(UnitType.MissileSilo)
+        .some((silo) => !silo.isUnderConstruction()) &&
+      opponent.gold() >=
+        this.game.unitInfo(UnitType.AtomBomb).cost(this.game, opponent);
+    return rich || !theyCanBomb;
+  }
+
+  /** TRAINER.PRO (Bembe, 2026-12-29): tribes gone and they can't pay a bomb at a new city. */
+  private trainerSpendsOnCities(): boolean {
+    const opponent = trainerOpponentOf(this.game, this.player);
+    return (
+      opponent !== null &&
+      opponent.gold() <
+        this.game.unitInfo(UnitType.AtomBomb).cost(this.game, opponent) &&
+      trainerTribesGone(this.game, this.trainerName())
+    );
+  }
+
   /** TRAINER.PRO: builds a missile silo when we have none (none left after a nuke, too). */
   buildSiloIfMissing(): boolean {
     const type = UnitType.MissileSilo;
     if (this.game.config().isUnitDisabled(type) || this.trainerSkips(type))
       return false;
+    if (!this.trainerSiloAllowed()) return false;
     if (this.player.units(type).length > 0) return false;
     if (
       this.player.gold() < this.game.unitInfo(type).cost(this.game, this.player)
@@ -1097,13 +1135,24 @@ export class NationStructureBehavior implements NukeFund {
       }
     }
 
+    // TRAINER.PRO: with a silo up, the next bomb at theirs stays paid for
+    if (
+      trainerSiloWar(this.game, this.trainerName()) &&
+      this.player.units(UnitType.MissileSilo).length > 0 &&
+      this.player.gold() <
+        this.cost(UnitType.City) + this.cost(UnitType.AtomBomb)
+    ) {
+      return false;
+    }
+
     // TRAINER.PRO (Franquito, 2026-12-29): more than 3 cities early is gold missing for the
     // hydrogen bomb, which decided both his wins
     const maxCities = trainerMaxCities(this.game, this.trainerName());
     if (
       maxCities !== null &&
       cityCount >= maxCities &&
-      this.player.gold() < TRAINER_HYDRO_GOLD + this.cost(UnitType.City)
+      this.player.gold() < TRAINER_HYDRO_GOLD + this.cost(UnitType.City) &&
+      !this.trainerSpendsOnCities()
     ) {
       return false;
     }
@@ -1324,6 +1373,7 @@ export class NationStructureBehavior implements NukeFund {
     const owned = this.player.unitsOwned(type);
     let targetCount: number;
     if (type === UnitType.MissileSilo && isTrainerGame(this.game)) {
+      if (!this.trainerSiloAllowed()) return 0;
       // TRAINER.PRO (Bembe, 2026-10-13): one silo a game is enough; a second only while a
       // nuke is flying at the one we have
       return (this.siloUnderNuke() ? 2 : 1) - owned;

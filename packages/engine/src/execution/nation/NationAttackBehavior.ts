@@ -103,7 +103,10 @@ const TRAINER_RECALL_SHARE = 0.5;
 // Share of our troop cap from which we press the opponent even without more troops than them
 const TRAINER_FULL = 0.9;
 // Gold from which the hydrogen bomb (5M) is a few seconds away (trainerHolds)
-const TRAINER_HYDRO_CLOSE = 4_500_000n;
+const TRAINER_HYDRO_CLOSE = 4_800_000n;
+// and how long we wait for it: without tribes the last gold can take a minute, and the bot sat
+// on a full army all that time (self-play, 2026-12-29)
+const TRAINER_HOLD_TICKS = 100;
 
 /** Share of a runaway leader's home troops our stack and the attacks already on it must reach for Hard & Impossible to go after it */
 const CROWN_ATTACK_SHARE = 0.5;
@@ -183,6 +186,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.lastBehindBoat = -Infinity;
     this.hydros = new Map();
     this.contact = { tick: -Infinity, on: false };
+    this.lastStrike = -Infinity;
+    this.holdSince = null;
     this.oppLastActive = 0;
     this.lastRingBreak = -Infinity;
     this.borderMix = null;
@@ -236,6 +241,17 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? trainerAttackPlan(this.game, this.player.name())
         : null;
     if (plan === null) return this.reserveRatio;
+    if (plan.contactRatio !== null && this.trainerContact()) {
+      // Bane (2026-12-29): "stayed too high on troops early". Enough against what they
+      // have at home, never more than contactShare; the rest goes into tribes
+      const opponent = trainerOpponentOf(this.game, this.player);
+      const max = this.game.config().maxTroops(this.player);
+      const share = ((opponent?.troops() ?? 0) * plan.contactRatio) / max;
+      return Math.min(
+        plan.contactShare ?? 0.6,
+        Math.max(plan.homeShare, share),
+      );
+    }
     if (plan.contactShare !== null && this.trainerContact()) {
       return plan.contactShare;
     }
@@ -267,13 +283,23 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (opponent === null || !this.player.sharesBorderWith(opponent)) {
       return false;
     }
-    return (
+    if (
       this.player.units(UnitType.HydrogenBomb).length > 0 ||
-      opponent.units(UnitType.HydrogenBomb).length > 0 ||
-      (this.player.gold() >= TRAINER_HYDRO_CLOSE &&
-        this.player.units(UnitType.MissileSilo).length > 0)
-    );
+      opponent.units(UnitType.HydrogenBomb).length > 0
+    ) {
+      return true;
+    }
+    if (
+      this.player.gold() < TRAINER_HYDRO_CLOSE ||
+      this.player.units(UnitType.MissileSilo).length === 0
+    ) {
+      this.holdSince = null;
+      return false;
+    }
+    this.holdSince ??= this.game.ticks();
+    return this.game.ticks() - this.holdSince < TRAINER_HOLD_TICKS;
   }
+  private holdSince: number | null = null;
 
   // TRAINER.PRO: boat far across the map now and then to take bots
   // (or free land) there. Not snapshotted: after a restore the next boat just comes sooner.
@@ -328,14 +354,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
     null;
   private lastBehindBoat = -Infinity;
   private maybeBehindBoat(): void {
-    if (
-      trainerBoatPlan(this.game, this.player.name()) === null ||
-      this.player.type() !== PlayerType.Nation
-    ) {
-      return;
-    }
+    const plan = trainerBoatPlan(this.game, this.player.name());
+    if (plan === null || this.player.type() !== PlayerType.Nation) return;
     const opponent = trainerOpponentOf(this.game, this.player);
-    if (opponent === null || !this.player.sharesBorderWith(opponent)) return;
+    if (opponent === null) return;
+    // Bembe (2026-12-29): already from the first coast on, the tribes behind them are
+    // theirs otherwise by the time we meet
+    if (!plan.early && !this.player.sharesBorderWith(opponent)) return;
     // Top players keep sending them, one every 15-30 s (Nvr_Kn: 2:29, 3:24, 3:36, 3:46,
     // 3:58, 4:27, ...), one at sea at a time
     if (this.behindBoat?.exec.isActive()) return;
@@ -408,6 +433,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (this.game.hasFallout(tile)) landed = true;
     }
     if (!landed || !this.bordersByLand(opponent)) return false;
+    // Into a bigger army it only empties our home for their answer (self-play, 2026-12-29:
+    // 286k sent into 374k, then 276k came back at 47k)
+    if (
+      trainerAttackPlan(this.game, this.player.name())?.strike === true &&
+      this.player.troops() < opponent.troops()
+    ) {
+      return false;
+    }
     const keep =
       this.game.config().maxTroops(this.player) * this.expandRatio * 0.5;
     const troops = Math.floor(this.player.troops() - keep);
@@ -592,6 +625,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (this.trainerStack(opponent, plan)) return;
     if (this.trainerRaid(opponent, plan)) return;
     const max = this.game.config().maxTroops(this.player);
+    if (plan.strike) {
+      this.trainerStrike(opponent, plan, max);
+      return;
+    }
     const spare = this.player.troops() - max * plan.growth;
     if (spare < max * 0.02) return;
     // Small attacks into a player who defends at once only burn our troops (Bembe,
@@ -631,6 +668,29 @@ export class NationAttackBehavior extends AiAttackBehavior {
         new AttackExecution(Math.floor(spare), this.player, opponent.id()),
       );
     }
+  }
+
+  // One big attack instead of a small one every 3 s: against Bane and Bembe (2026-12-29) the bot
+  // threw 15-40k at a time into armies of 150-250k, lost them all and had nothing left when
+  // the strike came.
+  private lastStrike = -Infinity;
+  private trainerStrike(
+    opponent: Player,
+    plan: TrainerAttackPlan,
+    max: number,
+  ): void {
+    const now = this.game.ticks();
+    if (now - this.lastStrike < 200 || !this.bordersByLand(opponent)) return;
+    const ours = this.player.troops();
+    const theirs = opponent.troops();
+    const full = ours >= max * TRAINER_FULL && ours >= theirs;
+    if (ours < theirs * plan.press && !full) return;
+    const troops = Math.floor(ours - max * 0.1);
+    if (troops <= 0) return;
+    this.lastStrike = now;
+    this.game.addExecution(
+      new AttackExecution(troops, this.player, opponent.id()),
+    );
   }
 
   // Gold sniping (Bembe, 2026-10-13): only the attack that takes a bot under 100 tiles gets

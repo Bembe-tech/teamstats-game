@@ -10,7 +10,7 @@ import { Game, Player, Unit } from "../../game/Game";
 import { Cluster } from "../../game/TrainStation";
 import { nearestTileDist, nearestTileDistCapped } from "../Util";
 import { randTerritoryTileArray } from "./NationUtils";
-import { isTrainerGame } from "./TrainerPolicy";
+import { isTrainerGame, trainerPolicy } from "./TrainerPolicy";
 
 /**
  * Minimum number of full-map water tiles a water body must have for the AI to
@@ -57,7 +57,14 @@ export class NationStructurePlacement {
   spawnTile(type: UnitType, coverLand = false): TileRef | null {
     // TRAINER.PRO: a new city only out of reach of one atom bomb that also hits another
     // city (Bembe); with no such spot left, maybeSpawnStructure upgrades one instead.
-    const spacedCities = type === UnitType.City && isTrainerGame(this.game);
+    // From the numbers' spread on: every building, and out of one hydrogen bomb's reach
+    // while there is such room (Bembe, 2026-12-29)
+    const trainer = isTrainerGame(this.game);
+    const spread =
+      trainer &&
+      (trainerPolicy(this.game, this.player.name())?.structures?.spread ?? 0) >=
+        0.5;
+    const spacedCities = trainer && (type === UnitType.City || spread);
     let tiles =
       type === UnitType.Port && !this.game.config().airports()
         ? this.randCoastalTileArray(25)
@@ -68,7 +75,15 @@ export class NationStructurePlacement {
             spacedCities ? 80 : 25,
           );
     if (spacedCities) {
-      tiles = tiles.filter((t) => this.outOfNukeReachOfCities(t));
+      const far = spread
+        ? tiles.filter((t) =>
+            this.outOfNukeReachOfCities(t, UnitType.HydrogenBomb),
+          )
+        : [];
+      tiles =
+        far.length > 0
+          ? far
+          : tiles.filter((t) => this.outOfNukeReachOfCities(t));
     }
     if (tiles.length === 0) return null;
     const valueFunction = this.structureSpawnTileValue(type, coverLand);
@@ -78,9 +93,11 @@ export class NationStructurePlacement {
 
   // No atom bomb can hit this tile and one of our cities, ports or silos at once: they
   // are more than twice its outer radius apart (strong players saw cities stacked).
-  private outOfNukeReachOfCities(tile: TileRef): boolean {
-    const reach =
-      2 * this.game.config().nukeMagnitudes(UnitType.AtomBomb).outer;
+  private outOfNukeReachOfCities(
+    tile: TileRef,
+    bomb: UnitType.AtomBomb | UnitType.HydrogenBomb = UnitType.AtomBomb,
+  ): boolean {
+    const reach = 2 * this.game.config().nukeMagnitudes(bomb).outer;
     const x = this.game.x(tile);
     const y = this.game.y(tile);
     for (const city of this.player.units(

@@ -24,6 +24,7 @@ import { applyReplayEffects } from "./ReplayEffects";
 import type { ReplayGameView } from "./ReplayGameAdapter";
 import {
   buildReplayPalette,
+  NATION_COSMETICS,
   visibleReplayCosmetics,
   type ReplayPalette,
 } from "./ReplayPalette";
@@ -50,6 +51,9 @@ export class ReplayAppearance {
         p.cosmetics === undefined ? [] : [[p.clientID, p.cosmetics] as const],
       ),
     );
+    // The 1v1 training bot's own skin
+    const pattern = gameStartInfo.config.trainerBotPattern;
+    if (pattern !== undefined) this.equipped.set(NATION_COSMETICS, { pattern });
     this.resolve();
   }
 

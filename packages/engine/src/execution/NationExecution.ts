@@ -57,6 +57,7 @@ import {
   learnedRatio,
   TRAINER_HYDRO_GOLD,
   trainerPolicy,
+  trainerSiloWar,
 } from "./nation/TrainerPolicy";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
 import { tutorialSilo, tutorialWarship } from "./nation/TutorialSilo";
@@ -80,6 +81,8 @@ const TRAINER_SPAWN_HUMAN_WEIGHT = 3;
 // a full circle of plains and the distance to the middle of the map's land count
 const TRAINER_SPAWN_PLAINS_WEIGHT = 4;
 const TRAINER_SPAWN_MIDDLE_WEIGHT = 4;
+// The spawn by land: a third of the map's short side from the middle divides its score by 6.5
+const TRAINER_SPAWN_FAR = 50;
 
 export class NationExecution implements Execution {
   private active = true;
@@ -440,10 +443,18 @@ export class NationExecution implements Execution {
     this.attackBehavior.endTrainerRaid();
     if (ticks % this.attackRate !== this.attackTick) {
       this.attackBehavior.trainerTribes();
+      // A silo of theirs gets its bomb within a second, before it fires at ours
+      if (
+        ticks % 10 === this.attackTick % 10 &&
+        trainerSiloWar(this.mg, this.nation.playerInfo.name)
+      ) {
+        this.nukeBehavior.maybeSendNuke();
+      }
     }
     this.attackBehavior.noteStackBoats();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
+    this.nukeBehavior.followCuts();
     this.structureBehavior.upgradeSamsAgainstHydros();
 
     if (ticks % this.attackRate !== this.attackTick) {
@@ -606,6 +617,67 @@ export class NationExecution implements Execution {
     );
   }
 
+  /** The spawn by land (the policy's spawn, 2), see landOverRival. */
+  private spawnsByLand(): boolean {
+    return (
+      (trainerPolicy(this.mg, this.nation.playerInfo.name)?.spawn ?? 0) >= 1.5
+    );
+  }
+
+  /** The map's land on a coarse grid, worth more the faster it is taken. */
+  private landGrid(): { x: number; y: number; worth: number }[] {
+    const mg = this.mg;
+    const step = Math.max(
+      2,
+      Math.round(Math.min(mg.width(), mg.height()) / 60),
+    );
+    const cells: { x: number; y: number; worth: number }[] = [];
+    for (let y = 0; y < mg.height(); y += step) {
+      for (let x = 0; x < mg.width(); x += step) {
+        const t = mg.ref(x, y);
+        if (!mg.isLand(t) || mg.isImpassable(t)) continue;
+        const terrain = mg.terrainType(t);
+        const worth =
+          terrain === TerrainType.Plains
+            ? 1
+            : terrain === TerrainType.Highland
+              ? 0.6
+              : 0.3;
+        cells.push({ x, y, worth });
+      }
+    }
+    return cells;
+  }
+
+  /**
+   * The land we would reach before the rival, near land first. Every human took the middle of
+   * Australia (2026-12-29) and the bot went far north of them: this puts it next to them, on
+   * the side with more land.
+   */
+  private landOverRival(
+    c: TileRef,
+    rival: TileRef | undefined,
+    grid: { x: number; y: number; worth: number }[],
+    near: number,
+  ): number {
+    const cx = this.mg.x(c);
+    const cy = this.mg.y(c);
+    const rx = rival === undefined ? 0 : this.mg.x(rival);
+    const ry = rival === undefined ? 0 : this.mg.y(rival);
+    let sum = 0;
+    for (const { x, y, worth } of grid) {
+      const d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (
+        rival !== undefined &&
+        (x - rx) * (x - rx) + (y - ry) * (y - ry) <= d
+      ) {
+        continue;
+      }
+      sum += worth / (1 + d / (near * near));
+    }
+    return sum;
+  }
+
   /** The middle of the map's land, on a coarse grid. */
   private landMiddle(): { x: number; y: number } {
     let sx = 0;
@@ -687,6 +759,7 @@ export class NationExecution implements Execution {
       Math.round(Math.min(mg.width(), mg.height()) / 12),
     );
     const middle = this.spawnsInTheMiddle() ? this.landMiddle() : null;
+    const grid = this.spawnsByLand() ? this.landGrid() : null;
     let best: TileRef | null = null;
     let bestScore = -Infinity;
     for (const c of candidates) {
@@ -699,6 +772,31 @@ export class NationExecution implements Execution {
           land +=
             (b.numTilesOwned() / Math.max(1, b.troops())) *
             (1 - d / (reach * 2));
+      }
+      if (grid !== null) {
+        // Not in their face: closer than this both sides grow slowly (their recorded games, 2026-12-29)
+        if (
+          humanTile !== undefined &&
+          Math.sqrt(mg.euclideanDistSquared(c, humanTile)) < reach * 3
+        ) {
+          continue;
+        }
+        // Plains first: spawning on slower ground cost a quarter of the land at 1:30 (self-play)
+        const plains = this.plainsAround(c, reach);
+        // And not far from the middle, where everybody plays: out there they cut us off
+        const dx = (mg.x(c) - middle!.x) / Math.min(mg.width(), mg.height());
+        const dy = (mg.y(c) - middle!.y) / Math.min(mg.width(), mg.height());
+        const score =
+          (plains *
+            plains *
+            plains *
+            this.landOverRival(c, humanTile, grid, reach * 2)) /
+          (1 + (dx * dx + dy * dy) * TRAINER_SPAWN_FAR);
+        if (score > bestScore) {
+          bestScore = score;
+          best = c;
+        }
+        continue;
       }
       if (middle !== null) {
         const off =

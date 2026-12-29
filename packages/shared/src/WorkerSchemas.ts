@@ -12,6 +12,7 @@ export const CreateGameInputSchema = GameConfigSchema.omit({
   // TeamStats.Pro 1v1 Trainer: only teamstats/trainer.cjs makes these games
   trainerBotName: true,
   trainerPolicy: true,
+  trainerBotPattern: true,
 })
   .extend({ gameMap: z.enum(GameMapType) })
   .or(

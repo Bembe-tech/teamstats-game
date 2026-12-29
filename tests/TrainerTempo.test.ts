@@ -110,8 +110,11 @@ describe("1v1 Trainer bot: tribes", () => {
       true,
     );
     bot.buildUnit(UnitType.MissileSilo, game.ref(60, 60), {});
-    bot.addGold(4_600_000n);
+    bot.addGold(4_900_000n);
     expect(sent()).toBe(0);
+    // Ten seconds at most, then the tribes again
+    for (let i = 0; i < 109; i++) game.executeNextTick();
+    expect(sent()).toBeGreaterThan(1.3);
   });
 });
 
@@ -134,31 +137,34 @@ test("1v1 Trainer bot: the city limit counts only on Normal maps of trainer game
   ).toBeNull();
 });
 
-test("1v1 Trainer bot: spawns in the middle when the human leaves it free", async () => {
-  const game = await setup(
-    "big_plains",
-    {
-      difficulty: Difficulty.Impossible,
-      trainerBotName: "Teamstats.PRO",
-      trainerPolicy: '{"v":1,"spawn":1}',
-    },
-    [],
-    undefined,
-    TestConfig,
-    false,
-    [
-      new Nation(
-        new Cell(20, 180),
-        new PlayerInfo("Teamstats.PRO", PlayerType.Nation, null, "bot_id"),
-      ),
-    ],
-  );
-  const human = new PlayerInfo("human", PlayerType.Human, "c", "human_id");
-  game.addPlayer(human);
-  game.addExecution(new NationExecution("g", game.nations()[0]));
-  game.addExecution(new SpawnExecution("g", human, game.ref(5, 5)));
-  for (let i = 0; i < 10; i++) game.executeNextTick();
-  const spawn = game.player("bot_id").spawnTile()!;
-  expect(Math.abs(game.x(spawn) - 100)).toBeLessThan(35);
-  expect(Math.abs(game.y(spawn) - 100)).toBeLessThan(35);
-});
+test.each([1, 2])(
+  "1v1 Trainer bot: spawns in the middle when the human leaves it free (spawn %i)",
+  async (spawn) => {
+    const game = await setup(
+      "big_plains",
+      {
+        difficulty: Difficulty.Impossible,
+        trainerBotName: "Teamstats.PRO",
+        trainerPolicy: JSON.stringify({ v: 1, spawn }),
+      },
+      [],
+      undefined,
+      TestConfig,
+      false,
+      [
+        new Nation(
+          new Cell(20, 180),
+          new PlayerInfo("Teamstats.PRO", PlayerType.Nation, null, "bot_id"),
+        ),
+      ],
+    );
+    const human = new PlayerInfo("human", PlayerType.Human, "c", "human_id");
+    game.addPlayer(human);
+    game.addExecution(new NationExecution("g", game.nations()[0]));
+    game.addExecution(new SpawnExecution("g", human, game.ref(5, 5)));
+    for (let i = 0; i < 10; i++) game.executeNextTick();
+    const tile = game.player("bot_id").spawnTile()!;
+    expect(Math.abs(game.x(tile) - 100)).toBeLessThan(35);
+    expect(Math.abs(game.y(tile) - 100)).toBeLessThan(35);
+  },
+);

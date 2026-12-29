@@ -6,8 +6,12 @@
  */
 
 import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import type { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+import {
+  PlayerPatternSchema,
+  type PlayerCosmetics,
+} from "@openfront/shared/WireSchemas";
 import { colord } from "colord";
+import { readFileSync } from "fs";
 import { createThemeSettings } from "../../../src/client/render/gl/RenderSettings";
 import {
   EFFECT_PALETTE_BLOCKS,
@@ -21,6 +25,7 @@ import {
 import { applyReplayEffects } from "../../../src/client/replay/ReplayEffects";
 import {
   buildReplayPalette,
+  NATION_COSMETICS,
   visibleReplayCosmetics,
 } from "../../../src/client/replay/ReplayPalette";
 import { SettingsTheme } from "../../../src/client/theme/ThemeProvider";
@@ -207,6 +212,22 @@ describe("territory patterns and skins", () => {
     expect(built.patternMeta[2 * 4]).toBe(0);
     expect(built.skins.get(1)).toMatch(/skins\/gold/);
     expect(built.skins.has(2)).toBe(false);
+  });
+
+  test("the training bot's pattern goes on the nation only", () => {
+    const pattern = PlayerPatternSchema.parse(
+      JSON.parse(readFileSync("teamstats/trainer-skin.json", "utf8")),
+    );
+    const built = buildReplayPalette(
+      [
+        player(1, "client1"),
+        player(2, null, { playerType: PlayerTypeEnum.Nation }),
+        player(3, null, { playerType: PlayerTypeEnum.Bot }),
+      ],
+      new Map([[NATION_COSMETICS, { pattern }]]),
+    );
+    expect([1, 2, 3].map((id) => built.patternMeta[id * 4])).toEqual([0, 1, 0]);
+    expect(built.players[1].color).toBe("#fafafa");
   });
 });
 
