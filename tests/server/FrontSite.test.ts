@@ -29,6 +29,7 @@ async function startFront(sitePort: number): Promise<string> {
         PORT: String(port),
         TSP_TEST_MASTER_PORT: "9",
         TSP_TEST_WORKER_PORT: "9",
+        PLAY_GATE: "off", // who may play: FrontGate.test.ts
         PLAY_SITE: `http://127.0.0.1:${sitePort}`,
         SKIN_GALLERY_SITE: "off",
         API_KEY: "inner",

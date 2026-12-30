@@ -50,7 +50,7 @@ const ticketsOn = PLAY_SITE !== "" && PLAY_SITE !== "off";
 // The site's admin Traffic card (tab "TeamStats Game"): the page beats there from the player's browser
 // (src/client/TspBeat.ts), finished games are reported by this front (/internal/game-record).
 const BEAT_URL = ticketsOn ? `${PLAY_SITE}/api/play/beat?p=tsgame` : null;
-// Bembe 2026-11-18: the game is open to everyone, a Discord login is not needed to play or to host.
+// Bembe 2026-11-18: a Discord login is not needed to play or to host. Since 2026-12-30 only with PLAY_GATE=off (gateOn).
 // Guests are limited per IP (one open lobby, LOBBIES_PER_HOUR); GUEST_HOSTS=off brings the old
 // rule back (only key holders and Discord logins create lobbies, guests only join).
 const guestHosts = String(process.env.GUEST_HOSTS || "on").trim() !== "off";
@@ -172,6 +172,41 @@ async function readTicket(t, aud = "teamstats-game") {
   }
   return null;
 }
+// Only testers play here (Bembe 2026-12-30): people who logged in with Discord and signed up themselves on the page
+// below. The site keeps the list (JR-WEBPAGE auth.js playAccess); admins and TRAINER holders always get in.
+// PLAY_GATE=off opens the game to everyone again.
+const gateOn = ticketsOn && process.env.PLAY_GATE !== "off";
+const access = new Map(); // Discord id -> { state, play, at }, for a minute: a permission taken away ends soon after
+async function accessOf(uid, join) {
+  if (!/^\d{5,25}$/.test(uid)) return { state: "guest", play: false };
+  const old = access.get(uid);
+  if (!join && old && Date.now() - old.at < (old.play ? 60 : 5) * 1000)
+    return old;
+  const r = await siteCall("/api/play/access", {
+    user: uid,
+    op: join ? "join" : "get",
+  });
+  // the site is down or restarts: what it said last still holds for a while
+  if (r.status !== 200)
+    return old && old.play && Date.now() - old.at < 30 * 60 * 1000
+      ? old
+      : { state: "down", play: false };
+  const now = {
+    state: String(r.body.state || "new"),
+    play: r.body.play === true,
+    at: Date.now(),
+  };
+  if (access.size > 2000) access.clear();
+  access.set(uid, now);
+  return now;
+}
+const mayPlay = async (req) =>
+  !gateOn || hasKey(req) || (await accessOf(userId(req))).play;
+// Open without that: the login, the legal pages, files of the build, what teamstats.pro asks (own signed tickets) and
+// the workers (/internal, own key). Everything else is closed, so a new address is never open by accident.
+const OPEN_PATH =
+  /^\/(login|logout|host|tsp-move|join-test|robots\.txt|favicon\.ico|(terms-of-service|privacy-policy)\.html|api\/tsp\/(me|pubkey|admin\/games|trainer\/(admin|report|data\/[A-Za-z0-9]+))|internal\/[a-z-]+|(_assets|images)\/[A-Za-z0-9_./-]+\.(js|css|png|webp|svg|ico|jpe?g|gif|woff2?))$/;
+
 // Discord id of a host who came with a ticket (the player cookie), or "".
 const siteUser = (req) => readSigned(cookies(req)[USER_COOKIE], "u:");
 const userId = (req) => String(siteUser(req)?.id || "");
@@ -1127,7 +1162,7 @@ const sendJson = (res, code, v) => {
 const safeNext = (n) =>
   /^\/game\/[A-Za-z0-9]{4,16}$/.test(String(n || "")) ? n : "/";
 
-// The login goes through teamstats.pro: while it is down, guests can still play.
+// The login goes through teamstats.pro.
 const noLoginPage = (
   next,
 ) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1135,7 +1170,7 @@ const noLoginPage = (
 body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Inter,system-ui,sans-serif;color:#edf2f7;background:#05060a}
 div{width:min(88vw,420px)}h1{margin:0 0 8px;font-size:24px}p{margin:0 0 20px;color:#b9c4d6}
 a{display:inline-block;padding:12px 18px;border-radius:6px;background:#57e6ff;color:#05222a;font-weight:700;text-decoration:none}
-</style></head><body><div><h1>Login does not work right now</h1><p>teamstats.pro does not answer. Try again in a few minutes, or play without logging in.</p><a href="${next}">Play as a guest</a></div></body></html>`;
+</style></head><body><div><h1>Login does not work right now</h1><p>teamstats.pro does not answer. Try again in a few minutes.</p><a href="${next}">Back</a></div></body></html>`;
 
 // Shown to guests on host-only addresses (/streamer-mode, /host without tickets): paste the invite link or code.
 const INVITE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1156,6 +1191,92 @@ ${ticketsOn ? `<a class="host" href="${PLAY_SITE}/play?login=1">Host your own lo
 <script>document.getElementById("f").onsubmit=function(ev){ev.preventDefault();var v=document.getElementById("i").value.trim();
 var m=/(?:game[/])?([A-Za-z0-9]{8,12})(?:[?#/].*)?$/.exec(v);if(!m){document.getElementById("e").textContent="That does not look like a lobby link or code.";return;}
 location.href="/game/"+m[1];};</script></body></html>`;
+
+// What people without access see instead of the game (accessOf). Polish for browsers in Polish, else English.
+const GATE_TEXT = {
+  en: {
+    title: "Test access only",
+    about:
+      "This is where TeamStats.pro tries out new game modes. Only testers who signed up can play.",
+    guest: "Log in with Discord first, then you can sign up.",
+    login: "Log in with Discord",
+    new: "Do you want to help test? Sign up with the button below.",
+    join: "I want to test new modes",
+    wait: "Thanks, your request is in. An admin has to approve it. Come back later.",
+    no: "This account has no access to the tests.",
+    down: "teamstats.pro does not answer right now. Try again in a few minutes.",
+    again: "Try again",
+    as: "Logged in as",
+    out: "Log out",
+    legal:
+      "Unofficial fan project by TeamStats.pro, not affiliated with or endorsed by OpenFront.",
+    terms: "Terms",
+    privacy: "Privacy",
+    source: "Source code (AGPL-3.0)",
+  },
+  pl: {
+    title: "Dostęp tylko dla testerów",
+    about:
+      "Tutaj TeamStats.pro testuje nowe tryby gry. Grać mogą tylko testerzy, którzy się zgłosili.",
+    guest: "Najpierw zaloguj się przez Discorda, potem możesz się zgłosić.",
+    login: "Zaloguj się przez Discorda",
+    new: "Chcesz pomóc w testach? Zgłoś się przyciskiem poniżej.",
+    join: "Chcę testować nowe tryby",
+    wait: "Dzięki, zgłoszenie wysłane. Musi je zatwierdzić administrator. Zajrzyj później.",
+    no: "To konto nie ma dostępu do testów.",
+    down: "teamstats.pro teraz nie odpowiada. Spróbuj za kilka minut.",
+    again: "Spróbuj ponownie",
+    as: "Zalogowano jako",
+    out: "Wyloguj",
+    legal:
+      "Nieoficjalny projekt fanowski TeamStats.pro. Nie jest powiązany z OpenFront ani przez OpenFront wspierany.",
+    terms: "Regulamin",
+    privacy: "Prywatność",
+    source: "Kod źródłowy (AGPL-3.0)",
+  },
+};
+const escHtml = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function gatePage(req, state, next) {
+  const pl = /^\s*pl\b/i.test(String(req.headers["accept-language"] || ""));
+  const t = GATE_TEXT[pl ? "pl" : "en"];
+  const st = ["guest", "new", "wait", "no"].includes(state) ? state : "down";
+  const q = next === "/" ? "" : "?next=" + encodeURIComponent(next);
+  const action = {
+    guest: `<a class="b" href="/login${q}">${t.login}</a>`,
+    new: `<form method="post" action="/join-test${q}"><button class="b">${t.join}</button></form>`,
+    down: `<a class="b" href="${next}">${t.again}</a>`,
+  }[st];
+  const me = siteUser(req);
+  return `<!doctype html><html lang="${pl ? "pl" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>TeamStats.Pro</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Inter,system-ui,sans-serif;color:#edf2f7;background:#05060a}
+main{box-sizing:border-box;width:min(92vw,460px);padding:28px 0}h1{margin:0 0 10px;font-size:28px;line-height:1.2}p{margin:0 0 18px;color:#b9c4d6}
+form{margin:0}.b{display:inline-block;padding:13px 20px;border:0;border-radius:6px;background:#57e6ff;color:#05222a;font-family:inherit;font-size:16px;font-weight:700;line-height:1.3;text-decoration:none;cursor:pointer}
+.b:hover{background:#8beeff}.b:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.s{margin:28px 0 0;font-size:13px;color:#8f9bab}.s a{color:#8fbcff}
+</style></head><body><main><h1>${t.title}</h1><p>${t.about}</p><p>${t[st]}</p>${action || ""}
+${me ? `<p class="s">${t.as} ${escHtml(me.name || "Discord")}. <a href="/logout">${t.out}</a></p>` : ""}
+<p class="s">${t.legal}<br><a href="/terms-of-service.html">${t.terms}</a> · <a href="/privacy-policy.html">${t.privacy}</a> · <a href="https://github.com/Bembe-tech/teamstats-game">${t.source}</a> · © OpenFront and Contributors</p></main></body></html>`;
+}
+function sendGate(req, res, u, state) {
+  const next = safeNext(u.pathname);
+  if (
+    (req.method !== "GET" && req.method !== "HEAD") ||
+    /^\/(w\d+\/)?api\//i.test(u.pathname)
+  )
+    return sendJson(res, 403, {
+      error: "Only testers can play here.",
+      login: "/login",
+    });
+  // 200 on the home page: the host may ask it whether the game is alive
+  res.writeHead(u.pathname === "/" ? 200 : 403, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    Vary: "Accept-Language, Cookie",
+  });
+  res.end(req.method === "HEAD" ? undefined : gatePage(req, state, next));
+}
 
 // Map files are big and packed well (World 10000: 50 MB raw), but the server sends binary files unpacked. The build
 // leaves a .br next to each one (teamstats/compress-maps.cjs); without it the request goes on as before.
@@ -1354,6 +1475,46 @@ location.replace(${scriptJson(safeTo)});
     });
     return res.end();
   }
+  // Auto login (Bembe 2026-12-15): someone logged in on teamstats.pro brings its tsp_in cookie (Domain=teamstats.pro)
+  // here. Without a game login yet, fetch a ticket from the site once, no click needed. tsp_auto stops loops (10 min)
+  // and, after "Log out" here, keeps the game logged out (30 days) until "Log in" is clicked.
+  if (
+    ticketsOn &&
+    req.method === "GET" &&
+    (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
+    !u.searchParams.has("ticket") &&
+    !siteUser(req) &&
+    // tsp_in: the site's sign (no login in it) that this browser is logged in there; tsp_session: before 2026-12-22
+    (cookies(req).tsp_in || cookies(req).tsp_session) &&
+    !cookies(req).tsp_auto &&
+    (await siteUp())
+  ) {
+    const next =
+      u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
+    res.writeHead(302, {
+      "Set-Cookie": "tsp_auto=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600",
+      "Cache-Control": "no-store",
+      Location: `${PLAY_SITE}/play?login=1&auto=1${next}`,
+    });
+    return res.end();
+  }
+  // The sign-up button of the page for people without access. The cookie is SameSite=Lax, so no other site can press it.
+  if (u.pathname === "/join-test") {
+    const uid = userId(req);
+    if (gateOn && req.method === "POST" && uid) await accessOf(uid, true);
+    res.writeHead(303, {
+      Location: safeNext(u.searchParams.get("next")),
+      "Cache-Control": "no-store",
+    });
+    return res.end();
+  }
+  if (
+    gateOn &&
+    !OPEN_PATH.test(u.pathname) &&
+    !(u.pathname === "/" && u.searchParams.has("ticket")) &&
+    !(await mayPlay(req))
+  )
+    return sendGate(req, res, u, (await accessOf(userId(req))).state);
   // Who this browser is on teamstats.pro (from the player cookie), for the name / tag fields.
   if (u.pathname === "/api/tsp/me") {
     const me = siteUser(req);
@@ -1367,7 +1528,6 @@ location.replace(${scriptJson(safeTo)});
             name: me.name || "",
             tag: me.tag || "",
             avatar: me.avatar || "",
-            profile: `${PLAY_SITE}/play-profile.html?u=${encodeURIComponent(me.id)}`,
             site: GALLERY_SITE,
             beat: BEAT_URL,
           }
@@ -1417,12 +1577,8 @@ location.replace(${scriptJson(safeTo)});
   }
   // TeamStats maps for the map picker (TspMaps.ts): the list, then the files of one map version.
   if (u.pathname === "/api/tsp/maps" && req.method === "GET") {
-    const site = GALLERY_SITE && GALLERY_SITE !== "off" ? GALLERY_SITE : null;
-    return sendJson(res, 200, {
-      items: await tspMapList(),
-      gallery: site ? `${site}/map-gallery.html` : null,
-      creator: site ? `${site}/map-creator.html` : null,
-    });
+    // no links to teamstats.pro here (Bembe 2026-12-30: the site and the game stay apart)
+    return sendJson(res, 200, { items: await tspMapList() });
   }
   {
     const m = u.pathname.match(
@@ -1458,15 +1614,12 @@ location.replace(${scriptJson(safeTo)});
   }
   // Scenarios of the Scenario Gallery: the list, then the files of one version.
   if (u.pathname === "/api/tsp/scenarios" && req.method === "GET") {
-    const site = scenarioSite();
     const { items, failed } = await scenarioList(
       u.searchParams.has("fresh") ? 5000 : undefined,
     );
     return sendJson(res, 200, {
       items,
       failed,
-      gallery: site ? `${site}/scenario-gallery.html` : null,
-      editor: site ? `${site}/scenario-editor.html` : null,
     });
   }
   {
@@ -1788,29 +1941,6 @@ location.replace(${scriptJson(safeTo)});
     );
     return res.end();
   }
-  // Auto login (Bembe 2026-12-15): someone logged in on teamstats.pro brings its tsp_in cookie (Domain=teamstats.pro)
-  // here. Without a game login yet, fetch a ticket from the site once, no click needed. tsp_auto stops loops (10 min)
-  // and, after "Log out" here, keeps the game logged out (30 days) until "Log in" is clicked.
-  if (
-    ticketsOn &&
-    req.method === "GET" &&
-    (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
-    !u.searchParams.has("ticket") &&
-    !siteUser(req) &&
-    // tsp_in: the site's sign (no login in it) that this browser is logged in there; tsp_session: before 2026-12-22
-    (cookies(req).tsp_in || cookies(req).tsp_session) &&
-    !cookies(req).tsp_auto &&
-    (await siteUp())
-  ) {
-    const next =
-      u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
-    res.writeHead(302, {
-      "Set-Cookie": "tsp_auto=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600",
-      "Cache-Control": "no-store",
-      Location: `${PLAY_SITE}/play?login=1&auto=1${next}`,
-    });
-    return res.end();
-  }
   // Hosts without the hint cookie yet get it together with the page itself. (It was a redirect to the same address,
   // which never ended for visitors without cookies: link previews of Discord, Google, curl.)
   if (u.pathname === "/" && hasAccess(req) && cookies(req).tsp_host_ui !== "1")
@@ -1917,6 +2047,7 @@ server.on("upgrade", async (req, socket, head) => {
     return socket.destroy();
   }
   const uid = String(who?.id || "");
+  if (!(await mayPlay(req).catch(() => false))) return socket.destroy();
   // The player's clan for the mark next to their tag in the lobby. A slow site must not hold up the join.
   const clan = uid
     ? await Promise.race([
