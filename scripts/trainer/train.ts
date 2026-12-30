@@ -67,6 +67,11 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.hydroEdge", 1, 2.5, 1.5],
   // Bane and Bembe, 2026-12-30
   ["attack.pullOut", 20, 150, 50],
+  ["attack.pullFast", 1, 6, 2],
+  ["attack.failCare", 0, 1, 0.3],
+  // Bembe, 2026-12-30: never into contaminated land
+  ["attack.noFallout", 1, 1, 1],
+  ["attack.coast", 0, 4, 1],
   ["attack.postCare", 0, 2, 1],
   ["attack.siloRace", 0.1, 0.35, 0.2],
   ["attack.deny", 0, 1, 0.3],
@@ -89,6 +94,8 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.endgame", 1, 1, 1],
   ["boats.every", 100, 1800, 300, true],
   ["boats.early", 1, 1, 1],
+  ["boats.safe", 1, 1, 1],
+  ["structures.navy", 1, 1, 1],
   // No ports: nobody to trade with in a 1v1 (Franquito, 2026-12-29)
   ["structures.ratioPerCity.port", 0, 0, 0],
   ["structures.maxCities", 2, 8, 3, true],

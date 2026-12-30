@@ -453,6 +453,7 @@ export class NationExecution implements Execution {
     this.attackBehavior.followUpLandings();
     this.attackBehavior.endTrainerRaid();
     this.attackBehavior.trainerPullOut();
+    this.attackBehavior.trainerSea();
     if (ticks % this.attackRate !== this.attackTick) {
       this.attackBehavior.trainerTribes();
       // A silo of theirs gets its bomb within a second, before it fires at ours

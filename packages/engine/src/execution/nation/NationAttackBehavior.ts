@@ -60,6 +60,7 @@ import {
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
 import { speedrunPlan, speedrunShare } from "./SpeedrunFinish";
+import { tribesToCoast } from "./TrainerCoast";
 import { findTrainerCut } from "./TrainerCut";
 import { TribeRace } from "./TrainerDeny";
 import {
@@ -68,6 +69,7 @@ import {
   type TrainerAttackPlan,
   trainerAttackPlan,
   trainerBoatPlan,
+  trainerNavy,
   trainerOpponentOf,
 } from "./TrainerPolicy";
 
@@ -202,6 +204,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.pendingStack = null;
     this.landings = [];
     this.strikes = new Map();
+    this.failed = [];
+    this.coastWay = null;
+    this.sailing = new Map();
+    this.sunk = [];
+    this.blockade = null;
     this.bankBoats = new Map();
     this.race = null;
     this.neck = null;
@@ -398,7 +405,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
     const troops = Math.max(1, Math.floor(this.player.troops() * plan.ratio));
     this.lastFarBoat = now; // also when nothing is found: try again next period
-    let best: { tile: TileRef; launch: TileRef; dist: number } | null = null;
+    const noFallout = this.avoidsFallout();
+    const found: { tile: TileRef; launch: TileRef; dist: number }[] = [];
     let checked = 0;
     for (let i = 0; i < 300 && checked < 12; i++) {
       const x = this.random.nextInt(0, this.game.width());
@@ -409,17 +417,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const owner = this.game.owner(tile);
       if (owner === this.player) continue;
       if (owner.isPlayer() && owner.type() !== PlayerType.Bot) continue;
+      if (noFallout && this.game.hasFallout(tile)) continue;
       checked++;
       const launch = canBuildTransportShip(this.game, this.player, tile);
       if (launch === false) continue;
       const dist = this.game.manhattanDist(launch, tile);
       if (plan.hop && !this.newCoast(tile, owner)) continue;
-      if (best === null || (plan.hop ? dist < best.dist : dist > best.dist))
-        best = { tile, launch, dist };
+      found.push({ tile, launch, dist });
     }
-    if (best === null || this.sail(best.launch, best.tile).blocker !== null) {
-      return;
-    }
+    found.sort((a, b) => (plan.hop ? a.dist - b.dist : b.dist - a.dist));
+    const best = plan.safe
+      ? this.openLane(found)
+      : found.length > 0 &&
+          this.sail(found[0].launch, found[0].tile).blocker === null
+        ? found[0]
+        : null;
+    if (best === null) return;
     this.landings.push({ tile: best.tile, tick: now });
     this.game.addExecution(
       new TransportShipExecution(this.player, best.tile, troops),
@@ -485,6 +498,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // Their side of the map: a bot's coast nearer their spawn than ours (inland bots
     // can't be boated to), the farther behind them the better
     let best: { tile: TileRef; score: number } | null = null;
+    const found: { tile: TileRef; launch: TileRef; score: number }[] = [];
     let tried = 0;
     const all = this.game.players();
     const from = this.random.nextInt(0, Math.max(1, all.length));
@@ -512,9 +526,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (launch === false) continue;
       if (plan.hop) {
         score = -this.game.manhattanDist(launch, coast);
+        if (plan.safe) found.push({ tile: coast, launch, score });
         if (best !== null && score <= best.score) continue;
       }
       best = { tile: coast, score };
+    }
+    if (plan.safe && plan.hop) {
+      best = this.openLane(found.sort((a, b) => b.score - a.score));
     }
     if (best === null) return;
     const exec = new TransportShipExecution(
@@ -525,6 +543,110 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.landings.push({ tile: best.tile, tick: now });
     this.game.addExecution(exec);
     this.behindBoat = { exec, tile: best.tile };
+  }
+
+  // TRAINER.PRO (Bembe's win over 2.12, aAsEzuffMp): 21 of 26 boats were sunk, all near the same
+  // two warships. The first of these crossings that passes no warship in range and no spot where
+  // a boat of ours went down in the last 90 s.
+  private sailing = new Map<Unit, TileRef>();
+  private sunk: { tile: TileRef; tick: number }[] = [];
+  // Their warship that keeps our boats in, and when we last ran into it
+  private blockade: { ship: Unit; tick: number } | null = null;
+  private openLane<T extends { tile: TileRef; launch: TileRef }>(
+    crossings: T[],
+  ): T | null {
+    const warships = this.hostileWarships();
+    for (const c of crossings.slice(0, 5)) {
+      const { blocker } = this.sail(c.launch, c.tile, warships);
+      if (blocker !== null) {
+        this.blockade = { ship: blocker, tick: this.game.ticks() };
+        continue;
+      }
+      if (warships.length > 0 && this.passesWreck(c.launch, c.tile)) continue;
+      return c;
+    }
+    return null;
+  }
+  private passesWreck(launch: TileRef, tile: TileRef): boolean {
+    if (this.sunk.length === 0) return false;
+    const landing = targetTransportTile(this.game, this.player, tile) ?? tile;
+    const path = PathFinding.Water(this.game).findPath(launch, landing);
+    return (path ?? [launch, landing]).some((t) =>
+      this.sunk.some((s) => this.game.manhattanDist(s.tile, t) < 40),
+    );
+  }
+
+  /** Called every tick: notes sunk boats, turns those back that sail for contaminated land, breaks a blockade. */
+  trainerSea(): void {
+    const plan = trainerBoatPlan(this.game, this.player.name());
+    if (plan === null) return;
+    const now = this.game.ticks();
+    if (plan.safe) {
+      for (const [boat, tile] of this.sailing) {
+        if (boat.isActive()) continue;
+        this.sailing.delete(boat);
+        const by = boat.destroyer();
+        if (!boat.wasDestroyedByEnemy() || by === undefined) continue;
+        this.sunk.push({ tile, tick: now });
+        let ship: Unit | null = null;
+        let near = Infinity;
+        for (const w of by.units(UnitType.Warship)) {
+          const d = this.game.manhattanDist(w.tile(), tile);
+          if (d < near) [ship, near] = [w, d];
+        }
+        if (ship !== null) this.blockade = { ship, tick: now };
+      }
+      this.sunk = this.sunk.filter((s) => now - s.tick < 900);
+    }
+    const noFallout = this.avoidsFallout();
+    for (const boat of this.player.units(UnitType.TransportShip)) {
+      if (plan.safe) this.sailing.set(boat, boat.tile());
+      const target = boat.targetTile();
+      if (
+        noFallout &&
+        target !== undefined &&
+        this.game.hasFallout(target) &&
+        !boat.transportShipState().isRetreating
+      ) {
+        this.game.addExecution(
+          new BoatRetreatExecution(this.player, boat.id()),
+        );
+      }
+    }
+    if (noFallout) this.leaveFallout();
+    if (
+      now % 10 === 0 &&
+      this.blockade !== null &&
+      trainerNavy(this.game, this.player.name())
+    ) {
+      const { ship, tick } = this.blockade;
+      if (!ship.isActive() || now - tick > 900) this.blockade = null;
+      else this.warshipBehavior.trainerBreakBlockade(ship);
+    }
+  }
+
+  // TRAINER.PRO (Bembe, 2026-12-30: "never take the contaminated land after a nuke, it is a terrible
+  // waste of troops"): 40k troops went into 4263 such tiles in aAsEzuffMp, 9 a tile. An attack on
+  // free land takes what lies next to it, so with contaminated land at our border none is sent, and
+  // a running one goes home the moment it gets there (that costs nothing).
+  private avoidsFallout(): boolean {
+    return (
+      trainerAttackPlan(this.game, this.player.name())?.noFallout === true &&
+      speedrunPlan(this.game, this.player.name()) === null
+    );
+  }
+  private leaveFallout(): void {
+    if (this.game.numTilesWithFallout() === 0) return;
+    for (const attack of this.player.outgoingAttacks()) {
+      if (attack.target().isPlayer() || attack.retreating()) continue;
+      for (const t of attack.borderTiles()) {
+        if (!this.game.hasFallout(t)) continue;
+        // The order counts from the next tick on; until then it would go on
+        attack.orderRetreat();
+        this.game.addExecution(new RetreatExecution(this.player, attack.id()));
+        break;
+      }
+    }
   }
 
   // TRAINER.PRO (Bembe, 2026-10-14): when our hydrogen bomb lands on the opponent and kills
@@ -1152,8 +1274,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // TRAINER.PRO (Bane, 2026-12-30: "it has to understand that defense posts are op"): their land next to
   // ours that lies under a defense post or fallout costs 3-5 times the troops. How many times
   // more of an army an all-in needs there: 1 when none of the front does.
+  // An all-in called back shows what that front costs: the next one waits for a bigger army
+  // (five of them went into the same ten posts in aAsEzuffMp).
+  private failed: number[] = [];
   private frontCost(opponent: Player, plan: TrainerAttackPlan): number {
-    if (plan.postCare <= 0) return 1;
+    const now = this.game.ticks();
+    this.failed = this.failed.filter((t) => now - t < 900);
+    const again = 1 + plan.failCare * this.failed.length;
+    if (plan.postCare <= 0) return again;
     const range = this.game.config().defensePostRange();
     let front = 0;
     let hard = 0;
@@ -1171,7 +1299,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         hard++;
       }
     });
-    return front === 0 ? 1 : 1 + (plan.postCare * hard) / front;
+    return front === 0 ? again : again + (plan.postCare * hard) / front;
   }
 
   // TRAINER.PRO (Bane, 2026-12-30: "when fullsending it has to pull out at some point"): in ao1cb26bxa
@@ -1183,9 +1311,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     { troops: number; land: number; bad: number; first: boolean }
   >();
   trainerPullOut(): void {
-    if (this.game.ticks() % 10 !== 0) return;
-    const pay = trainerAttackPlan(this.game, this.player.name())?.pullOut ?? 0;
-    if (pay <= 0) return;
+    if (this.game.ticks() % 5 !== 0) return;
+    const plan = trainerAttackPlan(this.game, this.player.name());
+    const pay = plan?.pullOut ?? 0;
+    if (plan === null || pay <= 0) return;
+    // Against people (aAsEzuffMp) an attack lost 50k a second and came home with a fifth: with
+    // pullFast it is looked at twice a second, and two dear looks in a row are enough
+    const fast = plan.pullFast > 0;
+    if (!fast && this.game.ticks() % 10 !== 0) return;
     const min = this.game.config().maxTroops(this.player) * 0.03;
     const running = new Set<string>();
     for (const attack of this.player.outgoingAttacks()) {
@@ -1209,11 +1342,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
       const lost = last.troops - troops;
       const taken = Math.max(1, last.land - land);
-      const bad = !last.first && lost > 0 && lost > taken * pay;
-      const count = bad ? last.bad + 1 : 0;
+      // So much at once is their own attack that ours met and cancelled out, not the land
+      const met = fast && lost > last.troops * 0.4;
+      const bad = !last.first && !met && lost > 0 && lost > taken * pay;
+      const dear = fast && lost > taken * pay * plan.pullFast;
+      const count = bad ? last.bad + (dear ? 2 : 1) : 0;
       this.strikes.set(id, { troops, land, bad: count, first: false });
       // Hardly anyone left over there: finish it
-      if (count >= 2 && target.troops() > troops * 0.4) {
+      if (count >= (fast ? 4 : 2) && target.troops() > troops * 0.4) {
+        this.failed.push(this.game.ticks());
         this.game.addExecution(new RetreatExecution(this.player, id));
       }
     }
@@ -1458,6 +1595,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (this.game.isImpassable(randTile)) {
         continue;
       }
+      if (this.game.hasFallout(randTile) && this.avoidsFallout()) continue;
       const owner = this.game.owner(randTile);
       if (owner === this.player) {
         continue;
@@ -2133,6 +2271,27 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
   }
 
+  // TRAINER.PRO (Bembe, 2026-12-30: "it did not get to the water fast enough to sail around me"): he
+  // stood at the sea after 1:08, the bot after 1:50.
+  private coastWay: { tick: number; tribes: Set<Player> } | null = null;
+  private coastLand(weight: number): ((bot: Player) => number) | undefined {
+    if (weight <= 0 || speedrunPlan(this.game, this.player.name()) !== null) {
+      return undefined;
+    }
+    const now = this.game.ticks();
+    // Once at the sea, a look every 10 s is enough
+    const every = this.coastWay?.tribes.size === 0 ? 100 : 20;
+    if (this.coastWay === null || now - this.coastWay.tick >= every) {
+      this.coastWay = {
+        tick: now,
+        tribes: tribesToCoast(this.game, this.player),
+      };
+    }
+    const { tribes } = this.coastWay;
+    if (tribes.size === 0) return undefined;
+    return (bot) => (tribes.has(bot) ? bot.numTilesOwned() * weight : 0);
+  }
+
   // TRAINER.PRO: what each tribe is worth for cutting the opponent off. The map of the tribes is
   // drawn again every 3 s.
   private race: { tick: number; race: TribeRace } | null = null;
@@ -2164,7 +2323,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private extraLand(
     plan: TrainerAttackPlan | null,
   ): ((bot: Player) => number) | undefined {
-    const deny = this.denyLand(plan?.deny ?? 0);
+    const coast = this.coastLand(plan?.coast ?? 0);
+    const race = this.denyLand(plan?.deny ?? 0);
+    const deny =
+      coast !== undefined && race !== undefined
+        ? (bot: Player) => coast(bot) + race(bot)
+        : (coast ?? race);
     const wide = plan?.wide ?? 0;
     const opponent =
       wide > 0 ? trainerOpponentOf(this.game, this.player) : null;
@@ -2746,6 +2910,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
     nonBotTroops: (reserveTroops: number) => number,
     opponent?: Player,
   ): number | null {
+    if (
+      !target.isPlayer() &&
+      this.avoidsFallout() &&
+      this.isBorderingNukedTerritory()
+    ) {
+      return null;
+    }
     const reserveTroops = this.reserveTroops(target);
 
     let troops;

@@ -50,6 +50,10 @@ export interface TrainerPolicy {
     tribeNeed?: number; // an attack on a tribe carries at least this many times what its land costs; 0 = off
     tribeWall?: number; // weight of the land that taking a tribe helps to wall in; 1 by default
     pullOut?: number; // an attack on the opponent that loses more troops than this a tile (raw, 10 = 1 on screen) for 2 s goes home; 0 = off
+    pullFast?: number; // with pullOut: a second at this many times its cost is enough, else two at pullOut's own; 0 = two bad seconds, looked at once a second
+    failCare?: number; // every all-in called back in the last 90 s asks for this much more of an army for the next one; 0 = off
+    noFallout?: number; // 1 = never into contaminated land, not even the free land next to it; 0 = off
+    coast?: number; // without a coast, tribes on the shortest way to the sea count this many times their land more; 0 = off
     postCare?: number; // an all-in needs this much more of an army where their whole front has defense posts or fallout; 0 = off
     bank?: number; // troops at home above this share of the cap go into a tribe attack (Bane's "bot bank"); 0 = off
     boatBank?: number; // cut off from the tribes, troops above this share of the cap go to sea against the opponent; 0 = off
@@ -70,6 +74,7 @@ export interface TrainerPolicy {
   boats?: {
     early?: number; // 1 = boats to the tribes behind the opponent from the first coast on, not only from the first contact
     every?: number; // ticks between boats to bots / free land
+    safe?: number; // 1 = no boat past a warship or a spot where one was sunk in the last 90 s; 0 = off
     hop?: number; // 1 = the nearest tribe we can't walk to, a new coast each time; 0 = as far as possible
   };
   structures?: {
@@ -80,6 +85,7 @@ export interface TrainerPolicy {
     spread?: number; // 1 = buildings out of reach of one hydrogen bomb from each other where there is room; 0 = of one atom bomb
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
     hydroGuard?: number; // once they have a silo and this much gold, we rebuild ours with only a silo and one atom bomb paid, to kill theirs before the hydrogen bomb; 0 = off
+    navy?: number; // 1 = a port and more warships than theirs once they cut our boats off; 0 = off
     posts?: number; // defense posts along our border with the opponent (trainerPosts); 0 = none
     cityGap?: number; // cities at least this many tiles from the opponent's land where there is room; 0 = off
     postCities?: number; // cities before the first of them; 2 by default
@@ -208,7 +214,13 @@ const FAR_BOAT_RATIO = 0.01;
 export function trainerBoatPlan(
   game: Game,
   playerName?: string,
-): { every: number; ratio: number; early: boolean; hop: boolean } | null {
+): {
+  every: number;
+  ratio: number;
+  early: boolean;
+  hop: boolean;
+  safe: boolean;
+} | null {
   if (!isTrainerGame(game)) return null;
   const learned = trainerPolicy(game, playerName)?.boats;
   const every = clamp(learned?.every, 100, 1800);
@@ -217,6 +229,7 @@ export function trainerBoatPlan(
     ratio: FAR_BOAT_RATIO,
     early: (learned?.early ?? 0) >= 0.5,
     hop: (learned?.hop ?? 0) >= 0.5,
+    safe: (learned?.safe ?? 0) >= 0.5,
   };
 }
 
@@ -263,6 +276,15 @@ export function trainerPostPlan(
     cities: Math.round(clamp(learned?.postCities, 0, 5) ?? 2),
     gold: Math.round(clamp(learned?.postGold, 1, 100) ?? 8),
   };
+}
+
+/** The trainer bot sends warships at a blockade (structures.navy); never on compact maps. */
+export function trainerNavy(game: Game, playerName?: string): boolean {
+  return (
+    isTrainerGame(game) &&
+    !isCompactMap(game) &&
+    (trainerPolicy(game, playerName)?.structures?.navy ?? 0) >= 0.5
+  );
 }
 
 /** Tiles between the trainer bot's cities and the opponent's land, 0 = no rule. */
@@ -449,6 +471,10 @@ export interface TrainerAttackPlan {
   tribeWall: number;
   tribeLand: number;
   pullOut: number;
+  pullFast: number;
+  failCare: number;
+  noFallout: boolean;
+  coast: number;
   postCare: number;
   siloRace: number;
   leadCrush: number;
@@ -528,6 +554,10 @@ export function trainerAttackPlan(
     tribeNeed: clamp(learned?.tribeNeed, 0, 3) ?? 0,
     tribeWall: clamp(learned?.tribeWall, 0, 50) ?? 1,
     pullOut: clamp(learned?.pullOut, 0, 1000) ?? 0,
+    pullFast: clamp(learned?.pullFast, 0, 20) ?? 0,
+    failCare: clamp(learned?.failCare, 0, 2) ?? 0,
+    noFallout: (learned?.noFallout ?? 0) >= 0.5,
+    coast: clamp(learned?.coast, 0, 10) ?? 0,
     postCare: clamp(learned?.postCare, 0, 5) ?? 0,
     siloRace: clamp(learned?.siloRace, 0, 0.6) ?? 0,
     leadCrush: clamp(learned?.leadCrush, 0, 5) ?? 0,

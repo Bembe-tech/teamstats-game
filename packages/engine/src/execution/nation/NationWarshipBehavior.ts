@@ -394,6 +394,52 @@ export class NationWarshipBehavior {
     }
   }
 
+  // TRAINER.PRO (Bembe's win over 2.12, aAsEzuffMp: a port and two warships of his sank 21 of the
+  // bot's 26 boats while it sat on 4.3M gold): a port of our own on the same water, as far from
+  // their ships as it goes near ours, then clearSeaLane.
+  trainerBreakBlockade(blocker: Unit): void {
+    const config = this.game.config();
+    if (
+      config.isUnitDisabled(UnitType.Warship) ||
+      config.isUnitDisabled(UnitType.Port)
+    ) {
+      return;
+    }
+    const component = this.game.getWaterComponent(blocker.tile());
+    if (component === null) return;
+    const ports = this.player
+      .units(UnitType.Port)
+      .filter((p) => this.game.hasWaterComponent(p.tile(), component));
+    if (ports.some((p) => !p.isUnderConstruction())) {
+      this.clearSeaLane(blocker);
+      return;
+    }
+    if (ports.length > 0 || this.player.gold() < this.cost(UnitType.Port)) {
+      return;
+    }
+    // Nearest to them, but out of their range where there is such a shore
+    const range = config.warshipTargettingRange();
+    let best: { tile: TileRef; cost: number } | null = null;
+    let i = 0;
+    this.player.borderTiles().forEach((t) => {
+      if (!this.game.isShore(t) || i++ % 5 !== 0) return;
+      if (!this.game.hasWaterComponent(t, component)) return;
+      const d = this.game.manhattanDist(t, blocker.tile());
+      const cost = d < range ? 10_000 - d : d;
+      if (best !== null && cost >= (best as { cost: number }).cost) return;
+      if (this.player.canBuild(UnitType.Port, t) === false) return;
+      best = { tile: t, cost };
+    });
+    if (best === null) return;
+    this.game.addExecution(
+      new ConstructionExecution(
+        this.player,
+        UnitType.Port,
+        (best as { tile: TileRef }).tile,
+      ),
+    );
+  }
+
   // Send a squad at the fleet blocking our boats, all at once or not at all:
   // Hard as many ships as they have, Impossible one more
   clearSeaLane(blocker: Unit): void {
