@@ -76,7 +76,8 @@ const fastest = (games) =>
     .filter((g) => g.result === "win" && !g.leftEarly)
     .reduce((a, b) => (a && a.duration <= b.duration ? a : b), null);
 
-/** Everybody who has played the placement matches, the best first; `user` is for the server only. */
+/** Everybody with a counted match, the best first. `rated` = the first PLACEMENT matches are over, before that the
+ *  rating still moves a lot and the panels mark the player as new. `user` is for the server only. */
 function ranking(games, since) {
   const players = new Map();
   for (const g of counted(games, since)) {
@@ -173,8 +174,7 @@ async function profile(user, games, since, read, chart) {
     since,
   );
   const table = ranking(games, since);
-  const rated = table.filter((p) => p.rated);
-  const place = rated.findIndex((p) => p.user === user);
+  const place = table.findIndex((p) => p.user === user);
   const history = rate(mine);
   const now = history.at(-1)?.rating ?? START;
 
@@ -263,7 +263,7 @@ async function profile(user, games, since, read, chart) {
     // the player's own side only
     won: averageMatch(only(true), chart)?.sides[0] ?? null,
     lost: averageMatch(only(false), chart)?.sides[0] ?? null,
-    ranking: rated.map(({ user: who, rated: _, ...p }) => ({
+    ranking: table.map(({ user: who, rated: _, ...p }) => ({
       ...p,
       me: who === user,
     })),

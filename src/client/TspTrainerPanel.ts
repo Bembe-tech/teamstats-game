@@ -200,6 +200,10 @@ const STYLE = `
 .tsb-tiers>*{grid-template-columns:1fr auto}
 .tsb-last>*{grid-template-columns:26px minmax(0,1fr) auto}
 .tsb-last small{display:block;color:#b9c4d6;font-size:12.5px}
+.tsb-new{margin-left:6px;padding:1px 7px;border:1px solid #46e0ff66;border-radius:9px;color:#8fe9ff;font-size:12px;font-weight:600;white-space:nowrap}
+.tsb-nick{display:flex;align-items:center;min-width:0}
+.tsb-nick .tsb-new{flex:none}
+@media(max-width:640px){.tsb-table td.l{white-space:normal;overflow-wrap:anywhere}.tsb-table .tsb-new{display:block;width:fit-content;margin:3px 0 0}}
 .tsb-cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tsb-list .me,.tsb tr.me td{color:#57e6ff;font-weight:700}
 .tsb-num{font-variant-numeric:tabular-nums;font-weight:700;color:#fff}
@@ -409,18 +413,23 @@ export class TspTrainerPanel extends LitElement {
         <h2>${text("rating")}</h2>
         ${
           me.games === 0
-            ? html`<p class="tsb-dim">${text("no_rating", { n: r.of })}</p>`
+            ? html`<p class="tsb-dim">${text("no_rating")}</p>`
             : html`${
+                  r.place === null
+                    ? nothing
+                    : html`<p>
+                        ${text("place", {
+                          n: r.place,
+                          all: me.ranking.length,
+                        })}
+                      </p>`
+                }
+                ${
                   r.placement > 0
                     ? html`<p class="tsb-dim">
                         ${text("placement", { n: r.placement })}
                       </p>`
-                    : html`<p>
-                        ${text("place", {
-                          n: r.place ?? 0,
-                          all: me.ranking.length,
-                        })}
-                      </p>`
+                    : nothing
                 }
                 <p>${text("chance", { p: r.chance })}</p>
                 <p class="tsb-dim">
@@ -699,20 +708,18 @@ export class TspTrainerPanel extends LitElement {
           <h3>${text("ranking")}</h3>
           ${
             me.ranking.length === 0
-              ? html`<p class="tsb-dim">
-                  ${text("ranking_empty", { n: me.rating.of })}
-                </p>`
+              ? html`<p class="tsb-dim">${text("ranking_empty")}</p>`
               : html`<div class="tsb-list tsb-mini-rank">
-                    ${me.ranking
-                      .slice(0, 10)
-                      .map(
-                        (p, i) =>
-                          html`<div class=${p.me ? "me" : ""}>
-                            <span class="tsb-num">${i + 1}</span
+                    ${me.ranking.slice(0, 10).map(
+                      (p, i) =>
+                        html`<div class=${p.me ? "me" : ""}>
+                          <span class="tsb-num">${i + 1}</span
+                          ><span class="tsb-nick"
                             ><span class="tsb-cut">${p.player}</span
-                            ><span class="tsb-num">${p.rating}</span>
-                          </div>`,
-                      )}
+                            >${this.fresh(p, me)}</span
+                          ><span class="tsb-num">${p.rating}</span>
+                        </div>`,
+                    )}
                   </div>
                   <button
                     type="button"
@@ -975,15 +982,19 @@ export class TspTrainerPanel extends LitElement {
     </div>`;
   }
 
+  /** The mark of a player whose rating still moves a lot. */
+  private fresh(p: RankedPlayer, me: Profile) {
+    return p.games < me.rating.of
+      ? html` <span class="tsb-new">${text("new", { n: p.games })}</span>`
+      : nothing;
+  }
+
   private ranking(me: Profile) {
     const r = me.rating;
     return html`<div class="tsb-narrow">
       <section class="tsb-card">
         <h3>${text("ranking")}</h3>
-        <p class="tsb-dim">
-          ${text("ranking_desc", { n: r.of })}
-          ${r.placement > 0 ? text("placement", { n: r.placement }) : nothing}
-        </p>
+        <p class="tsb-dim">${text("ranking_desc", { n: r.of })}</p>
         ${
           me.ranking.length === 0
             ? nothing
@@ -1006,7 +1017,7 @@ export class TspTrainerPanel extends LitElement {
                       (p, i) =>
                         html`<tr class=${p.me ? "me" : ""}>
                           <td>${i + 1}</td>
-                          <td class="l">${p.player}</td>
+                          <td class="l">${p.player}${this.fresh(p, me)}</td>
                           <td class="tsb-num">${p.rating}</td>
                           <td class="l tsb-wide">${this.badge(p.tier)}</td>
                           <td>${p.games}</td>

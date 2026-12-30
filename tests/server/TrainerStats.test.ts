@@ -72,26 +72,33 @@ describe("the skill rating", () => {
 });
 
 describe("the ranking", () => {
-  it("has only players with five matches, the best first, and no account ids", async () => {
+  it("has everybody with a counted match, the best first, and no account ids", async () => {
     const games = [
       ...matches("a", "wllll"),
       ...matches("b", "wwwww"),
-      ...matches("c", "wwww"),
+      ...matches("c", "w"),
+      match("d", "left", { leftEarly: true }),
     ];
     const me = await see("a", games);
     expect(me.ranking.map((p: { player: string }) => p.player)).toEqual([
       "Nick b",
+      "Nick c",
       "Nick a",
     ]);
-    expect(me.ranking.map((p: { me: boolean }) => p.me)).toEqual([false, true]);
+    expect(me.ranking.map((p: { me: boolean }) => p.me)).toEqual([
+      false,
+      false,
+      true,
+    ]);
     expect(me.ranking[0]).not.toHaveProperty("user");
-    expect(me.rating).toMatchObject({ place: 2, placement: 0 });
+    expect(me.rating).toMatchObject({ place: 3, placement: 0 });
     expect((await see("c", games)).rating).toMatchObject({
-      place: null,
-      placement: 1,
+      place: 2,
+      placement: 4,
     });
-    // the admin panel sees who has started too
-    expect(ranking(games, SINCE)).toHaveLength(3);
+    expect(
+      ranking(games, SINCE).map((p: { rated: boolean }) => p.rated),
+    ).toEqual([true, false, true]);
   });
 });
 
