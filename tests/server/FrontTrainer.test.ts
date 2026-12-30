@@ -396,6 +396,8 @@ describe("the statistics of a match", () => {
       compact: true,
       ticks: 1200,
     });
+    // without one it would be a match that the player left
+    rec.info.winner = ["nation", "Teamstats.PRO"];
     await fetch(base + "/internal/game-record", {
       method: "POST",
       headers: { "x-tsp-internal": "inner" },

@@ -6,12 +6,12 @@
 //   chance = 1 / (1 + 10 ^ ((1500 - rating) / 400))
 //   win  + K * (1 - chance) * pace      loss  - K * chance * pace
 // K is 64 in the first PLACEMENT matches and 32 later. pace is 1.5 for a match that ends at once and 0.75 for one that
-// takes all its time: a quick win gives more, a long defence loses less. Leaving counts as a loss, except in the first minute.
-// A match in which the player never spawned does not count at all.
+// takes all its time: a quick win gives more, a long defence loses less. A match that the player left goes to the side that
+// was far ahead then (trainer-analysis.cjs judge), a win of that kind at the lowest pace; with nobody far ahead it stays
+// "left" and does not count. Neither does a match in which the player never spawned.
 const START = 1200;
 const BOT_RATING = 1500;
 const PLACEMENT = 5;
-const LEFT_TOO_SOON = 60; // seconds
 const TIERS = [
   ["iron", 0],
   ["bronze", 1100],
@@ -39,7 +39,7 @@ const counted = (games, since) =>
         g.start >= since &&
         !g.out && // excluded by an admin
         !g.noSpawn &&
-        !(g.result === "left" && g.duration < LEFT_TOO_SOON),
+        g.result !== "left",
     )
     .sort((a, b) => a.end - b.end);
 
@@ -47,8 +47,9 @@ const counted = (games, since) =>
 function rate(games) {
   let rating = START;
   return games.map((g, i) => {
+    const used = Math.min(1, Math.max(0, g.duration / timeLimit(g)));
     const pace =
-      0.75 + 0.75 * (1 - Math.min(1, Math.max(0, g.duration / timeLimit(g))));
+      g.leftEarly && g.result === "win" ? 0.75 : 0.75 + 0.75 * (1 - used);
     const k = (i < PLACEMENT ? 64 : 32) * pace;
     const p = chance(rating);
     const next = rating + (g.result === "win" ? k * (1 - p) : -k * p);
@@ -72,7 +73,7 @@ function tier(rating) {
 const wins = (games) => games.filter((g) => g.result === "win").length;
 const fastest = (games) =>
   games
-    .filter((g) => g.result === "win")
+    .filter((g) => g.result === "win" && !g.leftEarly)
     .reduce((a, b) => (a && a.duration <= b.duration ? a : b), null);
 
 /** Everybody who has played the placement matches, the best first; `user` is for the server only. */
@@ -230,6 +231,7 @@ async function profile(user, games, since, read, chart) {
         gameID: g.gameID,
         end: g.end,
         result: g.result,
+        leftEarly: g.leftEarly === true,
         map: g.map,
         compact: g.compact,
         rating,
@@ -238,7 +240,7 @@ async function profile(user, games, since, read, chart) {
     },
     games: mine.length,
     wins: wins(mine),
-    left: mine.filter((g) => g.result === "left").length,
+    left: mine.filter((g) => g.leftEarly).length,
     streak,
     bestStreak,
     time: mine.reduce((sum, g) => sum + g.duration, 0),

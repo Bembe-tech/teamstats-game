@@ -217,11 +217,20 @@ const spawned = (rec) =>
     (t.intents || []).some((i) => i.type === "spawn"),
   );
 
+/** The server noted the player as gone, and they did not come back: watchers kept the match running. */
+function gaveUp(rec) {
+  let gone = false;
+  for (const t of rec.turns || [])
+    for (const i of t.intents || [])
+      if (i.type === "mark_disconnected") gone = i.isDisconnected === true;
+  return gone;
+}
+
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const RESULT = {
   win: "gracz wygrał",
   loss: "bot wygrał",
-  left: "gracz wyszedł przed końcem",
+  left: "nierozstrzygnięty, gracz wyszedł przed końcem",
 };
 
 /** The report for Bembe: readable summary, the same as data, and the games. */
@@ -247,7 +256,7 @@ function report(games, readRecord) {
       `## ${g.gameID}: ${g.map}${g.compact ? " (compact)" : ""}, ${g.player}`,
       "",
       `- Kiedy: ${new Date(g.start).toISOString().slice(0, 16).replace("T", " ")} UTC, długość ${clock(g.duration)}`,
-      `- Wynik: ${RESULT[g.result]}`,
+      `- Wynik: ${RESULT[g.result]}${g.leftEarly && g.result !== "left" ? " (gracz wyszedł przed końcem, wynik z przewagi lądu)" : ""}`,
       `- Wersja bota: ${g.bot}, wersja gry: ${g.commit}`,
       "",
       g.comment
@@ -444,10 +453,10 @@ module.exports = function trainer({ dir, build, ...front }) {
   // matches from before the statistics, or cut off by a restart
   for (const g of finished()) analysis.add(g, false);
 
-  // Matches kept before "never spawned" was noticed (Bembe 2026-12-30).
-  async function findUnspawned() {
+  // Matches kept before spawns and leavers were looked at (Bembe 2026-12-30).
+  async function lookAgain() {
     let looked = 0;
-    for (const g of panel.counted(finished(), since)) {
+    for (const g of finished()) {
       if (g.noSpawn !== undefined || g.gone) continue;
       try {
         const data = await fs.promises.readFile(recordFile(g.gameID));
@@ -456,13 +465,15 @@ module.exports = function trainer({ dir, build, ...front }) {
         continue;
       }
       looked++;
-      await analysis.checkLand(g);
-      if (g.noSpawn)
-        console.log(`Trainer game ${g.gameID}: never spawned, not counted`);
+      await analysis.check(g);
+      if (g.noSpawn || g.leftEarly)
+        console.log(
+          `Trainer game ${g.gameID}: ${g.noSpawn ? "never spawned" : `left early, ${g.result}`}`,
+        );
     }
     if (looked) await save();
   }
-  if (dir) void findUnspawned();
+  if (dir) void lookAgain();
 
   const isNew = (g) => Math.max(g.end, g.commentAt || 0) > lastReport;
 
@@ -558,7 +569,13 @@ module.exports = function trainer({ dir, build, ...front }) {
         start: Number(rec.info.start) || g.start,
         end: Date.now(),
         duration: Number(rec.info.duration) || 0,
-        result: w === null ? "left" : w[0] === "player" ? "win" : "loss",
+        // "left" until the statistics tell who was far ahead (trainer-analysis.cjs)
+        result:
+          w === null || gaveUp(rec)
+            ? "left"
+            : w[0] === "player"
+              ? "win"
+              : "loss",
         commit: String(rec.gitCommit || "").slice(0, 40),
         size: data.length,
         noSpawn: !spawned(rec),

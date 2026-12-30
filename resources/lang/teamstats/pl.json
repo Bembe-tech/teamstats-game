@@ -2201,7 +2201,7 @@
     "how": "Jak liczy się skill",
     "how_1": "Skill porównuje Cię z naszym botem, który zawsze ma {n}. Przy tej samej liczbie wygrywasz co drugi mecz.",
     "how_2": "Wygrana go podnosi, a szybka wygrana podnosi bardziej. Porażka obniża, ale im dłużej się bronisz, tym mniej tracisz.",
-    "how_3": "Wyjście z meczu liczy się jak porażka, poza pierwszą minutą. Mecz, w którym się nie zrespisz, się nie liczy.",
+    "how_3": "Gdy wyjdziesz przed końcem, wygrywa ten, kto ma co najmniej 2,5 raza więcej lądu. Bez takiej przewagi mecz się nie liczy. Mecz, w którym się nie zrespisz, też się nie liczy.",
     "how_4": "Liczą się mecze od {date}. Starsze się nie liczą.",
     "l": "P",
     "last_matches": "Ostatnie mecze",

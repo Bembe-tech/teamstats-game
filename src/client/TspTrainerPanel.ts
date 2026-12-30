@@ -866,6 +866,7 @@ export class TspTrainerPanel extends LitElement {
         <p class="tsb-dim">
           ${clock(g.duration)} · ${when(g.end)} ·
           ${translateText("tsp_trainer.version", { v: g.bot })}
+          ${g.leftEarly && g.result !== "left" ? html` · ${translateText("tsp_trainer.left")}` : nothing}
           ${rated ? nothing : html` · ${text("not_counted")}`}
         </p>
       </div>
@@ -933,7 +934,7 @@ export class TspTrainerPanel extends LitElement {
     const games = all.filter(
       (g) =>
         this.filter === "all" ||
-        (g.result === "win") === (this.filter === "win"),
+        g.result === (this.filter === "win" ? "win" : "loss"),
     );
     return html`<div class="tsb-narrow">
       <div class="tsb-filter" role="group">

@@ -11,6 +11,7 @@ const { fork } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const zlib = require("zlib");
 
 const ROOT = path.join(__dirname, "..");
 const script = (name) => path.join(ROOT, "scripts", "trainer", name);
@@ -91,6 +92,34 @@ function chart(matches) {
   };
 }
 
+// Who was winning when the player left: one side with this many times the other's land, and this part of the map.
+// In 20 matches that players of 12-29 and 12-30 won, the bot never had such a lead after the first minute.
+const FAR_AHEAD = 2.5;
+const LEAST_LAND = 0.05;
+
+/**
+ * "win" | "loss" for the player, or "left" when nobody was far ahead. A match runs on without its player: about 20 s when
+ * nobody watches, else until the last one goes, and the server notes the player as gone after 30 s.
+ */
+function judge(rec, s) {
+  const all = Number(rec.info.num_turns) || 0;
+  let left = all - 200;
+  let last = 0;
+  for (const t of rec.turns || [])
+    for (const i of t.intents || [])
+      if (i.type !== "mark_disconnected") last = t.turnNumber;
+      else left = i.isDisconnected ? t.turnNumber - 300 : all - 200;
+  const second = Math.max(left, last) / 10 - (all / 10 - s.length);
+  let at = -1;
+  for (let i = 0; i < s.line.length && s.line[i] <= second; i += 5) at = i;
+  if (at < 0) return "left";
+  const mine = s.line[at + 1];
+  const bots = s.line[at + 3];
+  if (Math.max(mine, bots) < LEAST_LAND * s.land) return "left";
+  if (mine >= FAR_AHEAD * bots) return "win";
+  return bots >= FAR_AHEAD * mine ? "loss" : "left";
+}
+
 module.exports = function analysis({ dir, recordFile, save }) {
   const fullFile = (id) => path.join(dir, `${id}.full.json.gz`);
   const shortFile = (id) => path.join(dir, `${id}.stats.json`);
@@ -123,7 +152,7 @@ module.exports = function analysis({ dir, recordFile, save }) {
       if (!fs.existsSync(recordFile(id))) forget(id);
       if (g.deleted) remove(id);
       g.stats = result;
-      await checkLand(g);
+      await check(g);
       await save();
     }
     busy = false;
@@ -139,10 +168,20 @@ module.exports = function analysis({ dir, recordFile, save }) {
     kept.delete(id);
     fs.promises.unlink(shortFile(id)).catch(() => {});
   }
-  /** Whoever never had a tile never spawned, even with a click on a place where one cannot. */
-  async function checkLand(g) {
+  /** What only the numbers tell: did the player spawn (a click can miss), and who won a match that was left. */
+  async function check(g) {
     if (g.stats !== 1 || g.noSpawn) return;
-    if ((await read(g.gameID))?.sides[0].peak === 0) g.noSpawn = true;
+    const s = await read(g.gameID);
+    if (!s) return;
+    if (s.sides[0].peak === 0) g.noSpawn = true;
+    else if (g.result === "left")
+      try {
+        const rec = await fs.promises.readFile(recordFile(g.gameID));
+        g.result = judge(JSON.parse(zlib.gunzipSync(rec).toString()), s);
+        g.leftEarly = true;
+      } catch (e) {
+        console.error("Trainer statistics:", e.message);
+      }
   }
   const read = async (id) => {
     try {
@@ -167,7 +206,7 @@ module.exports = function analysis({ dir, recordFile, save }) {
     },
     forget,
     remove,
-    checkLand,
+    check,
     fullFile,
 
     /** One match: { state } or its numbers, the player's side first and the bot's second. */
@@ -198,4 +237,5 @@ module.exports = function analysis({ dir, recordFile, save }) {
   };
 };
 module.exports.chart = chart;
+module.exports.judge = judge;
 module.exports.replay = replay;

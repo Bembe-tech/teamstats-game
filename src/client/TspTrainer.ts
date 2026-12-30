@@ -20,6 +20,8 @@ export interface TrainerGame {
   end: number;
   duration: number;
   result: "win" | "loss" | "left";
+  /** The player left; the result, if there is one, comes from the land both sides had. */
+  leftEarly?: boolean;
   comment?: string;
   replay: boolean;
 }

@@ -3,7 +3,7 @@ import { createRequire } from "module";
 import { describe, expect, it } from "vitest";
 
 const need = createRequire(import.meta.url);
-const { chart } = need("../../teamstats/trainer-analysis.cjs");
+const { chart, judge } = need("../../teamstats/trainer-analysis.cjs");
 const { profile, ranking, rate } = need("../../teamstats/trainer-stats.cjs");
 
 const SINCE = 1000;
@@ -99,8 +99,8 @@ describe("a player's statistics", () => {
   it("count matches from now on, and leaving only after the first minute", async () => {
     const me = await see("a", [
       match("a", "win", { start: SINCE - 1 }),
-      match("a", "left", { duration: 30 }),
-      match("a", "left", { duration: 200 }),
+      match("a", "left", { duration: 200, leftEarly: true }), // nobody far ahead
+      match("a", "loss", { duration: 200, leftEarly: true }),
       match("a", "win", { duration: 300 }),
       match("a", "win", { duration: 280 }),
       match("b", "win", { duration: 100 }),
@@ -152,5 +152,47 @@ describe("matches that do not count", () => {
     const without = ranking(games, SINCE)[0];
     expect(ranking([...games, ...bad], SINCE)[0]).toEqual(without);
     expect(ranking(bad, SINCE)).toEqual([]);
+  });
+});
+
+describe("a match that the player left", () => {
+  // 70 s of play after a spawn phase of 20 s; the map has 1000 tiles
+  const s = (mine: number, bots: number) => ({
+    land: 1000,
+    length: 70,
+    line: [0, 5, 1, 5, 1, 40, mine, 1, bots, 1, 60, 0, 0, 900, 1],
+  });
+  const rec = (turns: object[] = [], num_turns = 900) => ({
+    info: { num_turns },
+    turns,
+  });
+  const gone = (turnNumber: number, isDisconnected = true) => ({
+    turnNumber,
+    intents: [{ type: "mark_disconnected", isDisconnected }],
+  });
+
+  it("goes to the side that was far ahead at that moment", () => {
+    expect(judge(rec(), s(300, 100))).toBe("win");
+    expect(judge(rec(), s(100, 300))).toBe("loss");
+    expect(judge(rec(), s(300, 200))).toBe("left");
+    expect(judge(rec(), s(30, 5))).toBe("left"); // too early to tell
+  });
+
+  it("does not look at what happened after the player was gone", () => {
+    // watched for long: noted as gone at 90 s, so the player left at 60 s
+    const long = { ...s(300, 100), length: 370 };
+    expect(judge(rec([gone(900)], 3900), long)).toBe("win");
+    // back again and there until the end
+    expect(judge(rec([gone(900), gone(950, false)], 3900), long)).toBe("loss");
+  });
+
+  it("gives less for such a win and keeps it out of the fastest ones", () => {
+    const quick = { duration: 200 };
+    const [whole] = rate([match("a", "win", quick)]);
+    const left = match("a", "win", { ...quick, leftEarly: true });
+    const [early] = rate([left]);
+    expect(early.change).toBeGreaterThan(0);
+    expect(early.change).toBeLessThan(whole.change);
+    expect(ranking([left], SINCE)[0].fastest).toBeNull();
   });
 });
