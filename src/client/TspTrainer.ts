@@ -1,18 +1,17 @@
 // TeamStats.Pro: our bot (Bembe 2026-12-28), 1v1 against it and how fast it is in speedruns. teamstats/trainer.cjs
 // answers here; only players with the permission TRAINER on teamstats.pro see any of it.
-//   <tsp-trainer>          the BOT window on the home page, 1v1 or Speedrun; with .full both and also the player's
-//                          games (replay, comment) and, for an admin, everybody's games and the report
+//   <tsp-trainer>          the BOT window on the home page, 1v1 or Speedrun; with .only just one of them, as a part of the
+//                          player's full-screen panel (TspTrainerPanel.ts: rating, statistics, replays, ranking)
 //   <tsp-trainer-comment>  "What did the bot do wrong?" for one game, here and on the end screen
 import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { tspMe } from "./TspProfile";
-import "./TspTrainerStats";
 import { serverText } from "./utilities/ServerText";
-import { dateLocale, translateText } from "./Utils";
+import { translateText } from "./Utils";
 
-interface TrainerGame {
+export interface TrainerGame {
   gameID: string;
   player: string;
   map: string;
@@ -22,7 +21,6 @@ interface TrainerGame {
   duration: number;
   result: "win" | "loss" | "left";
   comment?: string;
-  mine: boolean;
   replay: boolean;
 }
 
@@ -44,8 +42,6 @@ export interface TrainerInfo {
   maps?: string[];
   speedruns?: BotSpeedruns | null;
   games?: TrainerGame[];
-  all?: number;
-  fresh?: number;
 }
 
 const PATH = "/api/tsp/trainer";
@@ -53,9 +49,8 @@ const PATH = "/api/tsp/trainer";
 const REPLAY_PLAYER = "https://teamstats.pro/replay-player.html?play=1&bot=";
 const CHOICE_KEY = "tsp.trainer.choice";
 const MAX_COMMENT = 3000;
-const PAGE = 20;
 
-async function api<T>(path: string, body?: object): Promise<T> {
+export async function api<T>(path: string, body?: object): Promise<T> {
   let r: Response;
   try {
     r = await fetch(PATH + path, {
@@ -87,11 +82,11 @@ export async function trainerInfo(): Promise<TrainerInfo> {
   }
 }
 
-const picture = (map: string) => {
+export const picture = (map: string) => {
   const key = Object.entries(GameMapType).find(([, v]) => v === map)?.[0];
   return assetUrl(`maps/${(key ?? map).toLowerCase()}/thumbnail.webp`);
 };
-const clock = (sec: number) =>
+export const clock = (sec: number) =>
   `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 /** 4:42.8, as on Speedruns Solo */
 const runClock = (sec: number) => {
@@ -100,7 +95,7 @@ const runClock = (sec: number) => {
   return `${Math.floor(tenths / 600)}:${String(s).padStart(2, "0")}.${tenths % 10}`;
 };
 
-const STYLE = `
+export const STYLE = `
 .tst{color:#edf2f7;font:400 15px/1.45 "Inter",sans-serif}
 .tst h2{margin:0 0 6px;font:700 26px/1.1 "Rajdhani",sans-serif}
 .tst-bot{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
@@ -118,10 +113,8 @@ const STYLE = `
 .tst-run dd{margin:2px 0 0;color:#fff;font:700 28px/1.05 "Rajdhani",sans-serif;font-variant-numeric:tabular-nums}
 .tst-run dl>div:first-child dd{font-size:60px;line-height:.95}
 a.tst-go{display:block;box-sizing:border-box;text-align:center;text-decoration:none}
-.tst-gap{height:30px}
 .tst p{margin:0;color:#b9c4d6}
 .tst-maps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 10px}
-.tst.full .tst-maps{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 .tst-map{position:relative;height:84px;padding:0;overflow:hidden;border:2px solid #1f2a3e;border-radius:6px;background:#141d30;cursor:pointer}
 .tst-map img{display:block;width:100%;height:100%;object-fit:cover;opacity:.6}
 .tst-map span{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 5px;background:linear-gradient(transparent,rgba(5,8,16,.92));color:#fff;font:700 14px/1.2 "Inter",sans-serif;text-align:left}
@@ -138,9 +131,7 @@ a.tst-go{display:block;box-sizing:border-box;text-align:center;text-decoration:n
 .tst button:disabled{opacity:.6;cursor:default}
 .tst-more{display:block;width:100%;margin-top:8px}
 .tst-err{margin-top:8px!important;color:#ffb4a8!important}
-.tst.full .tst-box{max-width:760px}
 .tst h3{margin:26px 0 6px;font:700 21px/1.1 "Rajdhani",sans-serif}
-.tst-report{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .tst-game{padding:12px 0;border-top:1px solid #1f2a3e}
 .tst-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .tst-row b{font-size:15px}
@@ -225,8 +216,7 @@ export class TspTrainerComment extends LitElement {
 
 @customElement("tsp-trainer")
 export class TspTrainer extends LitElement {
-  /** With the games and the report, not only the start of a new one. */
-  @property({ type: Boolean }) full = false;
+  @property() only: "" | "duel" | "speedrun" = "";
   @property({ attribute: false }) info: TrainerInfo = { trainer: false };
   @property({ attribute: false }) onMore: () => void = () => {};
   @state() private tab: "duel" | "speedrun" = "duel";
@@ -234,9 +224,6 @@ export class TspTrainer extends LitElement {
   @state() private compact = false;
   @state() private busy = false;
   @state() private error = "";
-  @state() private writing = "";
-  @state() private stats = "";
-  @state() private shown = PAGE;
 
   createRenderRoot() {
     return this;
@@ -251,12 +238,6 @@ export class TspTrainer extends LitElement {
     } catch {
       // the first map
     }
-    if (this.full) void this.reload();
-  }
-
-  private async reload() {
-    const info = await trainerInfo();
-    if (info.trainer) this.info = info;
   }
 
   private async play() {
@@ -291,7 +272,6 @@ export class TspTrainer extends LitElement {
         ${translateText(name)}<small>${translateText(text)}</small>
       </button>`;
     return html`<div class="tst-box">
-      ${this.full ? html`<h3>${translateText("tsp_trainer.title")}</h3>` : nothing}
       <p>${translateText("tsp_trainer.desc")}</p>
       <div class="tst-maps" role="group">
         ${maps.map(
@@ -350,14 +330,10 @@ export class TspTrainer extends LitElement {
             : nothing
         }
       </div>
-      ${
-        this.full
-          ? nothing
-          : html`<div class="tst-tabs" role="tablist">
-              ${tab("duel", "tsp_trainer.tab_duel")}
-              ${tab("speedrun", "tsp_trainer.tab_speedrun")}
-            </div>`
-      }`;
+      <div class="tst-tabs" role="tablist">
+        ${tab("duel", "tsp_trainer.tab_duel")}
+        ${tab("speedrun", "tsp_trainer.tab_speedrun")}
+      </div>`;
   }
 
   private speedruns() {
@@ -368,11 +344,6 @@ export class TspTrainer extends LitElement {
         <dd>${value}</dd>
       </div>`;
     return html`<div class="tst-box">
-      ${
-        this.full
-          ? html`<h3>${translateText("tsp_trainer.speedrun_title")}</h3>`
-          : nothing
-      }
       <p>${translateText("tsp_trainer.speedrun_desc")}</p>
       ${
         r
@@ -398,162 +369,23 @@ export class TspTrainer extends LitElement {
     </div>`;
   }
 
-  private report() {
-    const link = (what: string, text: string, n: number) =>
-      html`<a
-        class="tst-btn"
-        href=${`${PATH}/report?what=${what}`}
-        download
-        @click=${() => setTimeout(() => void this.reload(), 3000)}
-        >${translateText(text, { n })}</a
-      >`;
-    return html`<h3>${translateText("tsp_trainer.report")}</h3>
-      <p>${translateText("tsp_trainer.report_desc")}</p>
-      <div class="tst-report">
-        ${link("new", "tsp_trainer.report_new", this.info.fresh ?? 0)}
-        ${link("all", "tsp_trainer.report_all", this.info.all ?? 0)}
-      </div>`;
-  }
-
-  private game(g: TrainerGame) {
-    return html`<div class="tst-game">
-      <div class="tst-row">
-        <b>${g.map}${g.compact ? " Compact" : ""}</b>
-        <span class=${g.result}
-          >${translateText(`tsp_trainer.${g.result}`)}</span
-        >
-        <span>
-          ${this.info.admin ? g.player + " · " : ""}${clock(g.duration)} ·
-          ${new Date(g.end).toLocaleString(dateLocale(), {
-            day: "numeric",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-          · ${translateText("tsp_trainer.version", { v: g.bot })}
-        </span>
-        ${
-          g.replay
-            ? html`<a class="tst-btn" href=${"/game/" + g.gameID + "?replay"}
-                >${translateText("tsp_home.watch")}</a
-              >`
-            : html`<span
-                class="old"
-                title=${translateText("tsp_home.old_version_title")}
-                >${translateText("tsp_home.old_version")}</span
-              >`
-        }
-        <button
-          type="button"
-          class="tst-btn"
-          style="margin-left:0"
-          aria-expanded=${this.stats === g.gameID ? "true" : "false"}
-          @click=${() => (this.stats = this.stats === g.gameID ? "" : g.gameID)}
-        >
-          ${translateText(
-            this.stats === g.gameID
-              ? "tsp_trainer.stats_hide"
-              : "tsp_trainer.stats_button",
-          )}
-        </button>
-        ${
-          g.mine && this.writing !== g.gameID
-            ? html`<button
-                type="button"
-                class="tst-btn"
-                style="margin-left:0"
-                @click=${() => (this.writing = g.gameID)}
-              >
-                ${translateText(
-                  g.comment ? "tsp_trainer.edit" : "tsp_trainer.write",
-                )}
-              </button>`
-            : nothing
-        }
-      </div>
-      ${
-        this.writing === g.gameID
-          ? html`<tsp-trainer-comment
-              style="display:block;margin-top:10px"
-              .gameID=${g.gameID}
-              .text=${g.comment ?? ""}
-              @trainer-comment=${(e: CustomEvent<string>) => {
-                g.comment = e.detail;
-                this.writing = "";
-              }}
-            ></tsp-trainer-comment>`
-          : g.comment
-            ? html`<p class="tst-said">${g.comment}</p>`
-            : nothing
-      }
-      ${
-        this.stats === g.gameID
-          ? html`<tsp-trainer-stats
-              style="display:block"
-              .gameID=${g.gameID}
-              .player=${g.mine ? "" : g.player}
-            ></tsp-trainer-stats>`
-          : nothing
-      }
-    </div>`;
-  }
-
   render() {
-    const games = this.info.games ?? [];
+    const shown = this.only || this.tab;
     return html`<style>
         ${STYLE}
       </style>
-      <div class="tst ${this.full ? "full" : ""}">
-        ${this.head()}
+      <div class="tst">
+        ${this.only ? nothing : this.head()}
+        ${shown === "duel" ? this.start() : this.speedruns()}
         ${
-          this.full
-            ? html`${this.start()}
-                <div class="tst-gap"></div>
-                ${this.speedruns()}`
-            : this.tab === "duel"
-              ? this.start()
-              : this.speedruns()
-        }
-        ${
-          this.full
-            ? html`${this.info.admin ? this.report() : nothing}
-                ${
-                  games.some((g) => g.mine)
-                    ? html`<h3>${translateText("tsp_trainer.stats_title")}</h3>
-                        <tsp-trainer-stats
-                          style="display:block;max-width:760px"
-                        ></tsp-trainer-stats>`
-                    : nothing
-                }
-                <h3>
-                  ${translateText(
-                    this.info.admin
-                      ? "tsp_trainer.all_games"
-                      : "tsp_trainer.my_games",
-                  )}
-                </h3>
-                ${
-                  games.length === 0
-                    ? html`<p>${translateText("tsp_trainer.no_games")}</p>`
-                    : games.slice(0, this.shown).map((g) => this.game(g))
-                }
-                ${
-                  games.length > this.shown
-                    ? html`<button
-                        type="button"
-                        class="tst-btn tst-more"
-                        @click=${() => (this.shown += PAGE)}
-                      >
-                        ${translateText("tsp_common.show_more")}
-                      </button>`
-                    : nothing
-                }`
+          this.only
+            ? nothing
             : html`<button
                 type="button"
                 class="tst-btn tst-more"
                 @click=${this.onMore}
               >
-                ${translateText("tsp_trainer.games_and_comments")}
+                ${translateText("tsp_bot.open_panel")}
               </button>`
         }
       </div>`;

@@ -1,19 +1,24 @@
 // 1v1 training against our bot (Bembe 2026-12-28), used by front.cjs. Players with the permission
 // TRAINER on teamstats.pro (admins always) get a window on the home page (src/client/TspTrainer.ts):
 // pick a 1v1 map and Normal or Compact, play the bot, then write what it did wrong.
-//   GET  /api/tsp/trainer          may I see it, the maps, my games (an admin: everybody's)
+//   GET  /api/tsp/trainer          may I see it, the maps, my games (an admin's own too)
 //   POST /api/tsp/trainer/start    { map, compact } -> { gameID }; the lobby starts when the player is in
 //   POST /api/tsp/trainer/comment  { gameID, text }
 //   GET  /api/tsp/trainer also tells how fast the bot is in speedruns (bot-speedruns.json, below)
-//   GET  /api/tsp/trainer/stats    all my games together, or ?game=<gameID> (trainer-analysis.cjs)
+//   GET  /api/tsp/trainer/stats    my panel: skill rating, statistics, ranking (trainer-stats.cjs),
+//        or one match of mine: ?game=<gameID> (trainer-analysis.cjs)
+//   GET  /api/tsp/trainer/admin    everybody's games for the admin panel of teamstats.pro, ticket in x-tsp-admin
 //   GET  /api/tsp/trainer/data/<gameID>   for soothxng tool on teamstats.pro, with a ticket signed by the site;
 //        with the id of the best speedrun: the file of the site's Replay Player (speedrun-replay.cjs)
-//   GET  /api/tsp/trainer/report   ?what=new|all, admin only: one .zip with the games and the comments
+//   GET  /api/tsp/trainer/report   ?what=new|all or ?ids=<gameID>,..., admin or that ticket: one .zip with the games and the comments
 // The games are kept apart from "Last games": <dir>/index.json and <dir>/<gameID>.json.gz. A report's
 // games are watched again by the bot's developer with scripts/trainer/ReplayTrainerGame.ts.
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const panel = require("./trainer-stats.cjs");
+
+const { chart } = require("./trainer-analysis.cjs");
 
 const BOT_NAME = "Teamstats.PRO";
 // the maps of OpenFront's ranked 1v1 (src/server/MapPlaylist.ts get1v1Config)
@@ -260,6 +265,7 @@ function report(games, readRecord) {
 module.exports = function trainer({ dir, build, ...front }) {
   let index = []; // newest first
   let lastReport = 0;
+  let since = 0; // the panel's statistics count matches started from here on
   const indexFile = dir && path.join(dir, "index.json");
   if (dir) {
     fs.mkdirSync(dir, { recursive: true });
@@ -268,6 +274,7 @@ module.exports = function trainer({ dir, build, ...front }) {
         const d = JSON.parse(fs.readFileSync(indexFile, "utf8"));
         index = d.games;
         lastReport = d.lastReport || 0;
+        since = d.since || 0;
       } catch (e) {
         // never written over: the comments in it can still be saved by hand
         fs.renameSync(indexFile, `${indexFile}.broken-${Date.now()}`);
@@ -275,6 +282,8 @@ module.exports = function trainer({ dir, build, ...front }) {
       }
     }
   }
+  const firstStart = since === 0;
+  if (firstStart) since = Date.now();
   const recordFile = (id) => path.join(dir, `${id}.json.gz`);
   const analysis = require("./trainer-analysis.cjs")({ dir, recordFile, save });
   const best = bestRun();
@@ -286,7 +295,7 @@ module.exports = function trainer({ dir, build, ...front }) {
   });
   let writing = Promise.resolve();
   function save() {
-    const data = JSON.stringify({ lastReport, games: index });
+    const data = JSON.stringify({ lastReport, since, games: index });
     writing = writing.then(async () => {
       try {
         await fs.promises.writeFile(indexFile + ".tmp", data);
@@ -297,6 +306,7 @@ module.exports = function trainer({ dir, build, ...front }) {
     });
     return writing;
   }
+  if (dir && firstStart) void save();
 
   // What the site says about an account, for a minute: a permission taken away ends soon after.
   const rights = new Map();
@@ -324,7 +334,7 @@ module.exports = function trainer({ dir, build, ...front }) {
   const starts = new Map(); // account -> times of its starts in the last hour
   const finished = () => index.filter((g) => g.end);
   const replays = (g) =>
-    build === "DEV" || g.commit === "DEV" || g.commit === build;
+    !g.gone && (build === "DEV" || g.commit === "DEV" || g.commit === build);
 
   async function start(uid, req, res) {
     const b = await front.readJson(req, 2000);
@@ -428,9 +438,30 @@ module.exports = function trainer({ dir, build, ...front }) {
 
   const isNew = (g) => Math.max(g.end, g.commentAt || 0) > lastReport;
 
-  async function download(what, res) {
+  /** Everybody's games: for the admin panel of teamstats.pro, which signs a ticket for its admins. */
+  function everything(res) {
+    const games = finished();
+    front.sendJson(res, 200, {
+      bot: String(bot.version),
+      since,
+      all: games.filter((g) => !g.gone).length,
+      fresh: games.filter((g) => !g.gone && isNew(g)).length,
+      players: panel.ranking(games, since),
+      games: games.slice(0, 1000).map(({ size, ...g }) => ({
+        ...g,
+        replay: replays(g),
+      })),
+    });
+  }
+
+  async function download(query, res) {
+    const what = query.get("what");
+    const ids = query.get("ids")?.split(",");
     const upTo = Date.now();
-    const games = finished().filter((g) => what === "all" || isNew(g));
+    const games = finished().filter(
+      (g) =>
+        !g.gone && (ids ? ids.includes(g.gameID) : what === "all" || isNew(g)),
+    );
     const body = report(games, (id) => {
       try {
         return fs.readFileSync(recordFile(id));
@@ -445,8 +476,9 @@ module.exports = function trainer({ dir, build, ...front }) {
       "Content-Length": body.length,
       "Cache-Control": "no-store",
     });
-    // "new" starts again only once the whole file is out
+    // "new" starts again only once the whole file is out; picked games change nothing
     res.end(body, () => {
+      if (ids) return;
       lastReport = upTo;
       void save();
     });
@@ -475,10 +507,13 @@ module.exports = function trainer({ dir, build, ...front }) {
         commit: String(rec.gitCommit || "").slice(0, 40),
         size: data.length,
       });
-      for (const old of finished().slice(MAX_KEPT)) {
-        index.splice(index.indexOf(old), 1);
+      // the replays of the oldest go away, their results stay for the statistics
+      for (const old of finished()
+        .filter((x) => !x.gone)
+        .slice(MAX_KEPT)) {
+        old.gone = true;
         fs.promises.unlink(recordFile(old.gameID)).catch(() => {});
-        analysis.remove(old.gameID);
+        analysis.forget(old.gameID);
       }
       await save();
       analysis.add(g);
@@ -508,9 +543,17 @@ module.exports = function trainer({ dir, build, ...front }) {
         await data(wanted[1], req, res);
         return true;
       }
+      const op = `${req.method} ${u.pathname.slice("/api/tsp/trainer".length)}`;
+      const ticket = req.headers["x-tsp-admin"];
+      if (dir && ticket && /^GET \/(admin|report)$/.test(op)) {
+        if (!(await front.readTicket(String(ticket), "teamstats-game-admin")))
+          front.sendJson(res, 403, { error: "No permission." });
+        else if (op === "GET /admin") everything(res);
+        else await download(u.searchParams, res);
+        return true;
+      }
       const uid = front.userId(req);
       const me = await rightsOf(uid);
-      const op = `${req.method} ${u.pathname.slice("/api/tsp/trainer".length)}`;
       if (!me.trainer) {
         // everybody's home page asks this one
         if (op === "GET ") front.sendJson(res, 200, { trainer: false });
@@ -518,24 +561,19 @@ module.exports = function trainer({ dir, build, ...front }) {
         return true;
       }
       if (op === "GET ") {
-        const games = finished().filter((g) => me.admin || g.user === uid);
+        const games = finished().filter((g) => g.user === uid);
         front.sendJson(res, 200, {
           trainer: true,
           admin: me.admin,
           bot: String(bot.version),
           speedruns: speedrunStats(),
           maps: MAPS,
-          games: games.slice(0, 200).map(({ user, commit, size, ...g }) => ({
-            ...g,
-            mine: user === uid,
-            replay: replays({ commit }),
-          })),
-          ...(me.admin
-            ? {
-                all: games.length,
-                fresh: games.filter(isNew).length,
-              }
-            : {}),
+          games: games
+            .slice(0, 500)
+            .map(({ user, commit, size, gone, ...g }) => ({
+              ...g,
+              replay: replays({ commit, gone }),
+            })),
         });
       } else if (op === "POST /start") await start(uid, req, res);
       else if (op === "POST /comment") await comment(uid, req, res);
@@ -551,10 +589,16 @@ module.exports = function trainer({ dir, build, ...front }) {
             200,
             g
               ? await analysis.match(g)
-              : await analysis.total(finished().filter((x) => x.user === uid)),
+              : await panel.profile(
+                  uid,
+                  finished(),
+                  since,
+                  analysis.numbers,
+                  chart,
+                ),
           );
       } else if (op === "GET /report" && me.admin)
-        await download(u.searchParams.get("what"), res);
+        await download(u.searchParams, res);
       else front.sendJson(res, 404, { error: "not found" });
       return true;
     },

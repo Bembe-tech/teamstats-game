@@ -95,6 +95,7 @@ module.exports = function analysis({ dir, recordFile, save }) {
   const fullFile = (id) => path.join(dir, `${id}.full.json.gz`);
   const shortFile = (id) => path.join(dir, `${id}.stats.json`);
   const queue = [];
+  const kept = new Map(); // gameID -> what is in its .stats.json, which never changes
   let busy = false;
 
   async function run() {
@@ -119,16 +120,16 @@ module.exports = function analysis({ dir, recordFile, save }) {
         }
       for (const f of tmp) fs.promises.unlink(f).catch(() => {});
       // its record went away meanwhile (too many are kept): so do these
-      if (!fs.existsSync(recordFile(id))) remove(id);
+      if (!fs.existsSync(recordFile(id))) forget(id);
       g.stats = result;
       await save();
     }
     busy = false;
   }
 
-  function remove(id) {
-    for (const f of [fullFile(id), shortFile(id)])
-      fs.promises.unlink(f).catch(() => {});
+  /** The big file goes away with the record; the few numbers stay, the player's statistics count them. */
+  function forget(id) {
+    fs.promises.unlink(fullFile(id)).catch(() => {});
   }
   const read = async (id) => {
     try {
@@ -151,7 +152,7 @@ module.exports = function analysis({ dir, recordFile, save }) {
       queue.unshift(job);
       void run();
     },
-    remove,
+    forget,
     fullFile,
 
     /** One match: { state } or its numbers, the player's side first and the bot's second. */
@@ -169,22 +170,15 @@ module.exports = function analysis({ dir, recordFile, save }) {
       };
     },
 
-    /** All matches of one player together. */
-    async total(games) {
-      const counted = [];
-      for (const g of games)
-        if (g.stats === 1) {
-          const s = await read(g.gameID);
-          if (s) counted.push(s.sides[0].attacks);
-        }
-      const results = (r) => games.filter((g) => g.result === r).length;
-      return {
-        games: games.length,
-        wins: results("win"),
-        losses: results("loss"),
-        waiting: games.filter((g) => g.stats === undefined).length,
-        chart: counted.length ? chart(counted) : null,
-      };
+    /** The numbers of one counted match as they are kept, or null. */
+    async numbers(id) {
+      if (!kept.has(id)) {
+        const s = await read(id);
+        if (!s) return null;
+        if (kept.size >= 1000) kept.clear();
+        kept.set(id, s);
+      }
+      return kept.get(id);
     },
   };
 };

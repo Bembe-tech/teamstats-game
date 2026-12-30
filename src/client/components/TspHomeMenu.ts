@@ -15,6 +15,7 @@ import { clanWaiting } from "../TspClans";
 import "../TspLastGames";
 import "../TspPublicLobbies";
 import { trainerInfo, type TrainerInfo } from "../TspTrainer";
+import "../TspTrainerPanel";
 import { getCurrentLanguage, translateText } from "../Utils";
 import "./TspGraphics";
 import "./TspHomeLook";
@@ -96,6 +97,8 @@ ${HOME} .ts-stream-note{display:block;color:#f6cf6b;font-weight:600}
 .tsm-panel .tsl{padding:0;background:none;box-shadow:none;clip-path:none}
 .tsm-panel .tsl::before{display:none}
 .tsm-panel .tsl-grid{grid-template-columns:1fr}
+
+${HOME}:has(tsp-trainer-panel) :is(page-footer,desktop-nav-bar,mobile-nav-bar,#page-play > .group\\/strip){display:none!important}
 
 @media (max-width:1023px){
   .tsm-top{column-gap:12px;align-items:center;margin-bottom:clamp(6px,2dvh,16px)}
@@ -287,11 +290,8 @@ export class TspHomeMenu extends LitElement {
         return html`<tsp-last-games></tsp-last-games>`;
       case "graphics":
         return html`<tsp-graphics></tsp-graphics>`;
-      case "trainer":
-        return html`<tsp-trainer
-          .full=${true}
-          .info=${this.trainer}
-        ></tsp-trainer>`;
+      case "trainer": // over the whole screen, see render()
+        return nothing;
       case "create":
         // their window instead of the list of modes; Create Lobby stays in the menu
         if (this.trainer.trainer)
@@ -311,6 +311,14 @@ export class TspHomeMenu extends LitElement {
   }
 
   render() {
+    if (this.panel === "trainer")
+      return html`<style>
+          ${STYLE}
+        </style>
+        <tsp-trainer-panel
+          .info=${this.trainer}
+          .onClose=${() => this.show("create")}
+        ></tsp-trainer-panel>`;
     const open = this.panel !== "create";
     return html`<style>
         ${STYLE}

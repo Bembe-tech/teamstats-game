@@ -177,8 +177,7 @@ const siteUser = (req) => readSigned(cookies(req)[USER_COOKIE], "u:");
 const userId = (req) => String(siteUser(req)?.id || "");
 const short = (v, n) => String(v ?? "").slice(0, n);
 // Discord's standard pictures, or the site's own address of a picture (no Discord id in it, since 2026-12-26)
-const AVATAR_URL =
-  /^https:\/\/(cdn\.discordapp\.com|teamstats\.pro\/avatar)\//;
+const AVATAR_URL = /^https:\/\/(cdn\.discordapp\.com|teamstats\.pro\/avatar)\//;
 function userCookie(who) {
   const body = Buffer.from(
     JSON.stringify({
@@ -258,13 +257,17 @@ async function openDiscordLobbies(exceptUid) {
 }
 // The visitor's address. Railway's edge writes X-Real-IP; cf-connecting-ip and the first x-forwarded-for can be sent
 // by the visitor, so they are never believed. Without an edge in front (local), the socket is the visitor.
-const BEHIND_EDGE = !!process.env.RAILWAY_PROJECT_ID || process.env.TRUST_X_REAL_IP === "1";
+const BEHIND_EDGE =
+  !!process.env.RAILWAY_PROJECT_ID || process.env.TRUST_X_REAL_IP === "1";
 const clientIp = (req) => {
   if (BEHIND_EDGE) {
     const real = String(req.headers["x-real-ip"] || "").trim();
     if (net.isIP(real)) return real;
     // the last one was added by the proxy next to us
-    const last = String(req.headers["x-forwarded-for"] || "").split(",").pop().trim();
+    const last = String(req.headers["x-forwarded-for"] || "")
+      .split(",")
+      .pop()
+      .trim();
     if (net.isIP(last)) return last;
   }
   return req.socket.remoteAddress || "";
@@ -758,7 +761,9 @@ let scenarioListing = null; // the request under way
 async function scenarioList(maxAge = 60 * 1000) {
   if (!scenarioSite()) return { items: [], failed: false };
   if (Date.now() - scenarioCache.at < maxAge) return scenarioCache;
-  scenarioListing ??= loadScenarioList().finally(() => (scenarioListing = null));
+  scenarioListing ??= loadScenarioList().finally(
+    () => (scenarioListing = null),
+  );
   await scenarioListing;
   return scenarioCache;
 }
@@ -871,15 +876,24 @@ async function scenarioFile(id, v, file) {
 const IMAGE_TYPES = [
   ["image/png", (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47],
   ["image/jpeg", (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8],
-  ["image/webp", (b) => b.length > 12 && b.toString("latin1", 8, 12) === "WEBP"],
+  [
+    "image/webp",
+    (b) => b.length > 12 && b.toString("latin1", 8, 12) === "WEBP",
+  ],
 ];
 async function sendScenarioFile(req, res, [, id, v, file]) {
   let buf;
   try {
     buf = SCENARIO_FILES.has(file) ? await scenarioFile(id, v, file) : null;
   } catch (e) {
-    console.error("Cannot fetch scenario file", `${id}/${v}/${file}`, e.message);
-    return sendJson(res, 502, { error: "The scenario gallery does not answer." });
+    console.error(
+      "Cannot fetch scenario file",
+      `${id}/${v}/${file}`,
+      e.message,
+    );
+    return sendJson(res, 502, {
+      error: "The scenario gallery does not answer.",
+    });
   }
   if (!buf)
     return sendJson(res, 404, { error: "This scenario is not available." });
@@ -991,7 +1005,9 @@ async function storeRecord(rec) {
       .appendFile(
         path.join(RECORDS_DIR, "reports.jsonl"),
         rec.info.reports
-          .map((r) => JSON.stringify({ gameID: id, at: Date.now(), ...r }) + "\n")
+          .map(
+            (r) => JSON.stringify({ gameID: id, at: Date.now(), ...r }) + "\n",
+          )
           .join(""),
       )
       .catch((e) => console.error("Cannot keep player reports:", e.message));
@@ -1027,15 +1043,18 @@ const trainer = require("./trainer.cjs")({
   async createGame(config) {
     const port = WORKER_BASE + Math.floor(Math.random() * NUM_WORKERS);
     try {
-      const r = await fetch(`http://127.0.0.1:${port}/api/adminbot/create_game`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-bot-key": process.env.ADMIN_BOT_API_KEY || INTERNAL_KEY,
+      const r = await fetch(
+        `http://127.0.0.1:${port}/api/adminbot/create_game`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-bot-key": process.env.ADMIN_BOT_API_KEY || INTERNAL_KEY,
+          },
+          body: JSON.stringify(config),
+          signal: AbortSignal.timeout(8000),
         },
-        body: JSON.stringify(config),
-        signal: AbortSignal.timeout(8000),
-      });
+      );
       const j = await r.json();
       if (r.ok && j.gameID) return String(j.gameID);
       console.error("Trainer game refused:", r.status, j.error);
@@ -1146,8 +1165,13 @@ const takesBrotli = (req) =>
     String(req.headers["accept-encoding"] || ""),
   );
 async function sendPackedMap(req, res, u) {
-  if (req.method !== "GET" || req.headers.range || !takesBrotli(req)) return false;
-  if (!/^\/_assets\/([A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.bin$/.test(u.pathname))
+  if (req.method !== "GET" || req.headers.range || !takesBrotli(req))
+    return false;
+  if (
+    !/^\/_assets\/([A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.bin$/.test(
+      u.pathname,
+    )
+  )
     return false;
   const file = path.join(STATIC_DIR, u.pathname) + ".br";
   let size;
@@ -1266,8 +1290,12 @@ async function handle(req, res) {
   // link's #part (never sent to a server) to /tsp-move on the new one, which keeps what that browser already has
   // there and opens the same page. API calls and game sockets on the old address keep working.
   // PLAY_DOMAIN (default DOMAIN) is the new address; MOVE_OLD_HOST=off turns the move off.
-  const moveTo = String(process.env.PLAY_DOMAIN || process.env.DOMAIN || "").toLowerCase();
-  const reqHost = String(req.headers.host || "").split(":")[0].toLowerCase();
+  const moveTo = String(
+    process.env.PLAY_DOMAIN || process.env.DOMAIN || "",
+  ).toLowerCase();
+  const reqHost = String(req.headers.host || "")
+    .split(":")[0]
+    .toLowerCase();
   if (
     process.env.MOVE_OLD_HOST !== "off" &&
     moveTo.includes(".") &&
@@ -1277,8 +1305,14 @@ async function handle(req, res) {
     (u.pathname === "/" || /^\/game\/[A-Za-z0-9]{4,16}$/.test(u.pathname)) &&
     /text\/html/.test(String(req.headers.accept || ""))
   ) {
-    const target = scriptJson(`https://${moveTo}/tsp-move?to=` + encodeURIComponent(u.pathname + u.search));
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    const target = scriptJson(
+      `https://${moveTo}/tsp-move?to=` +
+        encodeURIComponent(u.pathname + u.search),
+    );
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
     return res.end(`<!doctype html><meta charset="utf-8"><title>TeamStats.Pro</title><body style="background:#0b1018;color:#cfe;font:16px sans-serif;text-align:center;padding-top:20vh">Moving to play.teamstats.pro…<script>
 var d={},n=0;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i),v=localStorage.getItem(k);if(k&&v!==null&&v.length<60000&&n<400000){d[k]=v;n+=k.length+v.length;}}}catch(e){}
 var h="";try{h=btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");}catch(e){}
@@ -1289,8 +1323,13 @@ location.replace(${target}+(h?"#"+h:"")+(location.hash&&!h?location.hash:""));
     const to = String(u.searchParams.get("to") || "/");
     // Printed inside a script below: only plain query characters, and "<" escaped on top (scriptJson).
     const safeTo =
-      /^\/(game\/[A-Za-z0-9]{4,16})?(\?[A-Za-z0-9_.~%&=+-]*)?$/.test(to) ? to : "/";
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      /^\/(game\/[A-Za-z0-9]{4,16})?(\?[A-Za-z0-9_.~%&=+-]*)?$/.test(to)
+        ? to
+        : "/";
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
     return res.end(`<!doctype html><meta charset="utf-8"><title>TeamStats.Pro</title><body style="background:#0b1018"><script>
 try{var h=location.hash.slice(1);if(h){var d=JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g,"+").replace(/_/g,"/")))));
 for(var k in d)if(${MOVE_KEYS}.test(k)&&typeof d[k]==="string"&&localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}catch(e){}
@@ -1763,7 +1802,8 @@ location.replace(${scriptJson(safeTo)});
     !cookies(req).tsp_auto &&
     (await siteUp())
   ) {
-    const next = u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
+    const next =
+      u.pathname === "/" ? "" : "&next=" + encodeURIComponent(u.pathname);
     res.writeHead(302, {
       "Set-Cookie": "tsp_auto=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600",
       "Cache-Control": "no-store",
@@ -1773,11 +1813,7 @@ location.replace(${scriptJson(safeTo)});
   }
   // Hosts without the hint cookie yet get it together with the page itself. (It was a redirect to the same address,
   // which never ended for visitors without cookies: link previews of Discord, Google, curl.)
-  if (
-    u.pathname === "/" &&
-    hasAccess(req) &&
-    cookies(req).tsp_host_ui !== "1"
-  )
+  if (u.pathname === "/" && hasAccess(req) && cookies(req).tsp_host_ui !== "1")
     res.setHeader("Set-Cookie", HOST_UI_COOKIE);
   // A guest whose login ran out still has the hint cookie: take it away, so the page shows
   // "Host a lobby" (log in) instead of a Create Lobby that the server refuses.
@@ -1812,9 +1848,7 @@ location.replace(${scriptJson(safeTo)});
     console.log(new Date().toISOString(), req.socket.remoteAddress, req.url);
   const t = route(req.url);
   const uid =
-    req.method === "POST" &&
-    isCreateGame(req.url) &&
-    !hasKey(req)
+    req.method === "POST" && isCreateGame(req.url) && !hasKey(req)
       ? hostId(req)
       : "";
   if (!uid) return proxy(req, res, t);

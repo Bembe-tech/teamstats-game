@@ -1,14 +1,14 @@
 // TeamStats.Pro: statistics of the matches against our bot (Bembe 2026-12-29). teamstats/trainer-analysis.cjs counts them
 // from the replay right after a match; teamstats/trainer.cjs answers at /api/tsp/trainer/stats.
 //   <tsp-trainer-stats gameID player>  one match: land and troops of both sides, numbers, attacks on tribes, soothxng tool
-//   <tsp-trainer-stats>                all matches of the player together
+//   <tsp-trainer-stats .given section>    the average match of the player's panel (TspTrainerPanel.ts), one part of it
 import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { translateText } from "./Utils";
 
 /** Attacks on tribes: [needed for twice the tribe's troops, sent, attacks, ...] in whole percent, and what they add up to. */
-interface TribeChart {
+export interface TribeChart {
   n: number;
   k: number;
   x: number;
@@ -18,7 +18,7 @@ interface TribeChart {
   use: [number, number] | null;
   c: number[];
 }
-interface Side {
+export interface Side {
   peak: number;
   curve: number;
   killed: number;
@@ -31,7 +31,7 @@ interface Side {
   hydros: number;
   chart: TribeChart;
 }
-interface MatchStats {
+export interface MatchStats {
   state: "ready";
   land: number;
   length: number;
@@ -41,21 +41,10 @@ interface MatchStats {
   bombs: [number, 0 | 1, "A" | "H"][];
   sides: [Side, Side];
 }
-interface TotalStats {
-  state?: undefined;
-  games: number;
-  wins: number;
-  losses: number;
-  waiting: number;
-  chart: TribeChart | null;
-}
-type Answer =
-  | MatchStats
-  | TotalStats
-  | { state: "waiting" | "old" | "short" | "failed" };
+type Answer = MatchStats | { state: "waiting" | "old" | "short" | "failed" };
 
-const ME = "#57a5ff";
-const BOT = "#ff8a4c";
+export const ME = "#57a5ff";
+export const BOT = "#ff8a4c";
 const MORE = "#5b9dff";
 const SAME = "#46d07d";
 const LESS = "#ff8a4c";
@@ -70,7 +59,7 @@ const clock = (sec: number) =>
 const share = (part: number, all: number) =>
   all > 0 ? Math.round((100 * part) / all) : 0;
 
-const STYLE = `
+export const STYLE = `
 .tss{margin-top:12px;color:#edf2f7;font:400 14px/1.45 "Inter",sans-serif}
 .tss *{box-sizing:border-box}
 .tss-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -102,7 +91,10 @@ const STYLE = `
 `;
 
 /** A canvas as wide as its box and sharp on any screen, or null while it is hidden. */
-function paint(canvas: HTMLCanvasElement, height: (w: number) => number) {
+export function paint(
+  canvas: HTMLCanvasElement,
+  height: (w: number) => number,
+) {
   const w = canvas.parentElement?.clientWidth ?? 0;
   const g = canvas.getContext("2d");
   if (w === 0 || g === null) return null;
@@ -118,10 +110,42 @@ function paint(canvas: HTMLCanvasElement, height: (w: number) => number) {
 }
 
 /** 1, 2, 2.5 or 5 times a power of ten, at least v / steps */
-function niceStep(v: number, steps: number) {
+export function niceStep(v: number, steps: number) {
   const raw = Math.max(v, 1e-9) / steps;
   const p = 10 ** Math.floor(Math.log10(raw));
   return ([1, 2, 2.5, 5, 10].find((x) => x * p >= raw) ?? 10) * p;
+}
+
+/** A box beside the pointer that says what is under it; `say` gives its lines and its place. */
+export function hover(
+  canvas: HTMLCanvasElement,
+  say: (
+    x: number,
+    y: number,
+  ) => { x: number; y: number; lines: string[] } | null,
+) {
+  const tip = canvas.nextElementSibling as HTMLElement;
+  canvas.onpointerleave = () => (tip.hidden = true);
+  canvas.onpointermove = canvas.onpointerdown = (e: PointerEvent) => {
+    const box = canvas.getBoundingClientRect();
+    const at = say(e.clientX - box.left, e.clientY - box.top);
+    tip.hidden = at === null;
+    if (at === null) return;
+    tip.replaceChildren(
+      ...at.lines.map((l, i) => {
+        const line = document.createElement(i === 0 ? "b" : "div");
+        line.textContent = l;
+        return line;
+      }),
+    );
+    const left = Math.min(
+      box.width - tip.offsetWidth - 4,
+      at.x - tip.offsetWidth / 2,
+    );
+    const above = at.y - tip.offsetHeight - 12;
+    tip.style.left = `${Math.max(4, left)}px`;
+    tip.style.top = `${above < 4 ? at.y + 14 : above}px`;
+  };
 }
 
 // The smallest scale that shows at least 90% of the attacks, and how many it leaves out.
@@ -149,6 +173,9 @@ function noise(n: number) {
 export class TspTrainerStats extends LitElement {
   @property() gameID = "";
   @property() player = "";
+  /** Already counted: nothing is asked from the server. */
+  @property({ attribute: false }) given: MatchStats | null = null;
+  @property() section: "all" | "lines" | "tribes" = "all";
   @state() private stats: Answer | null = null;
   @state() private failed = false;
   @state() private show: "land" | "troops" = "land";
@@ -163,7 +190,7 @@ export class TspTrainerStats extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    void this.load();
+    if (this.given === null) void this.load();
     this.resize = new ResizeObserver(() => {
       if (this.clientWidth === this.width) return;
       this.width = this.clientWidth;
@@ -191,9 +218,7 @@ export class TspTrainerStats extends LitElement {
       const stats = (await r.json()) as Answer;
       this.stats = stats;
       this.failed = false;
-      waiting =
-        stats.state === "waiting" ||
-        (stats.state === undefined && stats.waiting > 0);
+      waiting = stats.state === "waiting";
     } catch {
       // what is on the screen stays there
       this.failed = this.stats === null;
@@ -201,6 +226,10 @@ export class TspTrainerStats extends LitElement {
     }
     if (waiting && this.isConnected)
       this.timer = window.setTimeout(() => void this.load(), POLL_MS);
+  }
+
+  protected willUpdate(changed: PropertyValues) {
+    if (changed.has("given") && this.given !== null) this.stats = this.given;
   }
 
   protected updated(_: PropertyValues) {
@@ -219,40 +248,7 @@ export class TspTrainerStats extends LitElement {
 
   private chart(): TribeChart | null {
     const s = this.stats;
-    if (s?.state === "ready") return s.sides[this.whose].chart;
-    return s !== null && s.state === undefined ? s.chart : null;
-  }
-
-  /** A box beside the pointer that says what is under it; `say` gives its lines and its place. */
-  private hover(
-    canvas: HTMLCanvasElement,
-    say: (
-      x: number,
-      y: number,
-    ) => { x: number; y: number; lines: string[] } | null,
-  ) {
-    const tip = canvas.nextElementSibling as HTMLElement;
-    canvas.onpointerleave = () => (tip.hidden = true);
-    canvas.onpointermove = canvas.onpointerdown = (e: PointerEvent) => {
-      const box = canvas.getBoundingClientRect();
-      const at = say(e.clientX - box.left, e.clientY - box.top);
-      tip.hidden = at === null;
-      if (at === null) return;
-      tip.replaceChildren(
-        ...at.lines.map((l, i) => {
-          const line = document.createElement(i === 0 ? "b" : "div");
-          line.textContent = l;
-          return line;
-        }),
-      );
-      const left = Math.min(
-        box.width - tip.offsetWidth - 4,
-        at.x - tip.offsetWidth / 2,
-      );
-      const above = at.y - tip.offsetHeight - 12;
-      tip.style.left = `${Math.max(4, left)}px`;
-      tip.style.top = `${above < 4 ? at.y + 14 : above}px`;
-    };
+    return s?.state === "ready" ? s.sides[this.whose].chart : null;
   }
 
   private drawLines(canvas: HTMLCanvasElement, s: MatchStats) {
@@ -323,7 +319,7 @@ export class TspTrainerStats extends LitElement {
       g.fill();
       g.stroke();
     }
-    this.hover(canvas, (x) => {
+    hover(canvas, (x) => {
       if (s.line.length === 0) return null;
       const i = row(((x - left) / (w - left - right)) * s.length);
       return {
@@ -404,7 +400,7 @@ export class TspTrainerStats extends LitElement {
       }
     }
     g.globalAlpha = 1;
-    this.hover(canvas, (x, y) => {
+    hover(canvas, (x, y) => {
       let best = -1;
       let near = 15 * 15;
       for (let i = 0; i < chart.c.length; i += 3) {
@@ -468,7 +464,17 @@ export class TspTrainerStats extends LitElement {
         <td>${value(bot)}</td>
       </tr>`;
     const when = (sec: number | null) => (sec === null ? "–" : clock(sec));
-    return html`${this.choice<"land" | "troops">(
+    const tribes = html`${this.choice<0 | 1>(
+      this.whose,
+      [
+        [0, this.name(0)],
+        [1, this.name(1)],
+      ],
+      (v) => (this.whose = v),
+    )}
+    ${this.tribes(s.sides[this.whose].chart, this.given === null)}`;
+    if (this.section === "tribes") return tribes;
+    const lines = html`${this.choice<"land" | "troops">(
         this.show,
         [
           ["land", text("land")],
@@ -481,7 +487,9 @@ export class TspTrainerStats extends LitElement {
         <span><i style="background:${ME}"></i>${this.name(0)}</span>
         <span><i style="background:${BOT}"></i>${this.name(1)}</span>
         ${s.bombs.length > 0 ? html`<span>${text("bombs_key")}</span>` : nothing}
-      </div>
+      </div>`;
+    if (this.section === "lines") return lines;
+    return html`${lines}
       <table>
         <thead>
           <tr>
@@ -502,15 +510,7 @@ export class TspTrainerStats extends LitElement {
         </tbody>
       </table>
       <h4>${text("tribes_title")}</h4>
-      ${this.choice<0 | 1>(
-        this.whose,
-        [
-          [0, this.name(0)],
-          [1, this.name(1)],
-        ],
-        (v) => (this.whose = v),
-      )}
-      ${this.tribes(s.sides[this.whose].chart, true)}
+      ${tribes}
       <a
         class="tst-btn tss-open"
         href=${SOOTHXNG_TOOL + encodeURIComponent(this.gameID)}
@@ -568,25 +568,6 @@ export class TspTrainerStats extends LitElement {
       </p>`;
   }
 
-  private total(s: TotalStats) {
-    // an admin who has not played sees only the list of everybody's games
-    if (s.games === 0) return nothing;
-    return html`<p>
-        ${text("total", {
-          games: s.games,
-          wins: s.wins,
-          losses: s.losses,
-        })}
-        ${s.waiting > 0 ? text("still_counting", { n: s.waiting }) : nothing}
-      </p>
-      ${
-        s.chart === null
-          ? nothing
-          : html`<h4>${text("tribes_all", { n: s.chart.n })}</h4>
-              ${this.tribes(s.chart, false)}`
-      }`;
-  }
-
   render() {
     const s = this.stats;
     return html`<style>
@@ -600,9 +581,7 @@ export class TspTrainerStats extends LitElement {
               </p>`
             : s.state === "ready"
               ? this.match(s)
-              : s.state === undefined
-                ? this.total(s)
-                : html`<p role="status">${text(`state_${s.state}`)}</p>`
+              : html`<p role="status">${text(`state_${s.state}`)}</p>`
         }
       </div>`;
   }

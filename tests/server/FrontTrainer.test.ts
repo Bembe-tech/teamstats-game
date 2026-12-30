@@ -70,6 +70,25 @@ const ask = (id: string, url: string, json?: object) =>
     },
     ...(json && { method: "POST", body: JSON.stringify(json) }),
   });
+// as the admin panel of teamstats.pro asks
+const adminTicket = (change: object = {}) => {
+  const b = Buffer.from(
+    JSON.stringify({
+      id: "site-admin",
+      aud: "teamstats-game-admin",
+      exp: Date.now() + 60_000,
+      ...change,
+    }),
+  ).toString("base64url");
+  const sig = crypto
+    .sign(null, Buffer.from(b), keys.privateKey)
+    .toString("base64url");
+  return `${b}.${sig}`;
+};
+const asAdminPanel = (url: string, ticket = adminTicket()) =>
+  fetch(`${base}/api/tsp/trainer${url}`, {
+    headers: { "x-tsp-admin": ticket },
+  });
 const finish = (gameID: string, winner: unknown) =>
   fetch(base + "/internal/game-record", {
     method: "POST",
@@ -221,7 +240,7 @@ describe("the 1v1 bot training", () => {
 
   it("gives the admin a report that opens as a zip", async () => {
     expect((await ask(PLAYER, "/api/tsp/trainer/report")).status).toBe(404);
-    const info = async () => (await ask(ADMIN, "/api/tsp/trainer")).json();
+    const info = async () => (await asAdminPanel("/admin")).json();
     expect(await info()).toMatchObject({ all: 1, fresh: 1 });
     const r = await ask(ADMIN, "/api/tsp/trainer/report?what=new");
     const file = path.join(dir, "report.zip");
@@ -237,6 +256,33 @@ describe("the 1v1 bot training", () => {
     await vi.waitFor(async () =>
       expect(await info()).toMatchObject({ all: 1, fresh: 0 }),
     );
+  });
+
+  it("gives the admin panel of the site everybody's games and the picked ones", async () => {
+    const all = await (await asAdminPanel("/admin")).json();
+    expect(all.games).toMatchObject([
+      { gameID: "TRAIN1", user: PLAYER, player: "Tester", replay: true },
+    ]);
+    expect(all.players).toMatchObject([
+      { user: PLAYER, games: 1, wins: 0, rated: false },
+    ]);
+    const zip = async (ids: string) =>
+      Buffer.from(
+        await (await asAdminPanel(`/report?ids=${ids}`)).arrayBuffer(),
+      ).toString("latin1");
+    expect(await zip("TRAIN1,OTHER1")).toContain("gry/TRAIN1.json.gz");
+    expect(await zip("OTHER1")).not.toContain("gry/TRAIN1.json.gz");
+    for (const ticket of [
+      "x.y",
+      adminTicket({ exp: 1 }),
+      adminTicket({ aud: "teamstats-game" }),
+    ])
+      for (const url of ["/admin", "/report?what=all"])
+        expect((await asAdminPanel(url, ticket)).status).toBe(403);
+    // without a ticket there is no such list, and an admin's own window has only their own games
+    expect((await ask(PLAYER, "/api/tsp/trainer/admin")).status).toBe(404);
+    const own = await (await ask(ADMIN, "/api/tsp/trainer")).json();
+    expect(own.games).toEqual([]);
   });
 });
 
@@ -361,7 +407,9 @@ describe("the statistics of a match", () => {
     expect(await (await stats(OTHER)).json()).toMatchObject({
       games: 1,
       waiting: 0,
-      chart: { n: 1 },
+      measured: 1,
+      average: { sides: [{ chart: { n: 1 } }, { chart: { n: 1 } }] },
+      ranking: [],
     });
     // an admin's own total does not mix in the games of others
     expect(await (await stats(ADMIN)).json()).toMatchObject({ games: 0 });
