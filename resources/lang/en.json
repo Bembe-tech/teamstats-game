@@ -2288,15 +2288,12 @@
   },
   "main": {
     "account": "Account",
-    "clans": "Clans",
     "copyright": "© OpenFront™ and Contributors",
     "create": "Create Lobby",
     "discord_avatar_alt": "Discord profile avatar",
     "go_to_troubleshooting": "Go to our troubleshooting page",
     "help": "Help",
-    "inventory": "Inventory",
     "join": "Join Lobby",
-    "leaderboard": "Leaderboard",
     "login_discord": "Login with Discord",
     "menu": "Menu",
     "play": "Play",
@@ -3572,7 +3569,6 @@
     "medals_earned": "Medals",
     "medals_of_maps": "out of {total} maps",
     "options_changed_no_achievements": "Custom settings – achievements disabled",
-    "sign_in_for_achievements": "Sign in for achievements",
     "toggle_achievements": "Toggle achievements"
   },
   "spawn_timer": {

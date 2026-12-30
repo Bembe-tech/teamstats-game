@@ -64,7 +64,6 @@ import {
   broadcastFreshUserMe,
   fetchCosmetics,
   getPlayerCosmeticsRefs,
-  handlePurchaseReturn,
   subscriptionTier,
   translateCosmetic,
 } from "./Cosmetics";
@@ -72,7 +71,6 @@ import {
   consumeCreatorCodePath,
   resumePendingCreatorCode,
 } from "./CreatorCode";
-import { crowdControl } from "./crowdcontrol/CrowdControlService";
 import { desktopPresence, type PresencePayload } from "./DesktopPresence";
 import { subscribeDesktopSessionRecovery } from "./DesktopSessionRecovery";
 import {
@@ -137,7 +135,6 @@ import {
 } from "./PresenceGroup";
 import { fetchMyGameXp, fetchProgressionConfig } from "./ProgressionApi";
 import { startProvisionalProgress } from "./ProvisionalProgress";
-import { consumeRequeueUrl } from "./RequeueUrl";
 import { takeSeat } from "./ReturnToGame";
 import type { RewardsModal } from "./RewardsModal";
 import {
@@ -158,12 +155,7 @@ import {
 } from "./SteamGrantNotices";
 import { steamHandoffMode } from "./SteamHandoff";
 import type { SteamHandoffModal } from "./SteamHandoffModal";
-import {
-  isSteamLinkHash,
-  parseSteamLinkToken,
-  resumePendingSteamLink,
-  type PendingLinkModal,
-} from "./SteamLink";
+import { resumePendingSteamLink, type PendingLinkModal } from "./SteamLink";
 import type { SteamLinkModal } from "./SteamLinkModal";
 import { steamNoticeDue, steamNoticeStringsReady } from "./SteamNotices";
 import { steamSDK } from "./SteamSDK";
@@ -557,29 +549,14 @@ class Client {
       tag: "user-setting",
       pageId: "page-settings",
     });
-    // TeamStats.Pro: OpenFront's ranked, leaderboard, clan, scenario, inventory
-    // and player profile pages need their account API, which we don't have, so
-    // they have no link here (an unknown modal is stripped from the URL).
-    modalRouter.register("account", {
-      tag: "account-modal",
-      pageId: "page-account",
-    });
-    modalRouter.register("stats", {
-      tag: "game-stats-modal",
-      pageId: "page-stats",
-    });
+    // TeamStats.Pro: OpenFront's account, stats, ranked, leaderboard, clan,
+    // scenario, inventory, language and player profile pages need their account
+    // API, which we don't have, so they are not here (an unknown modal is
+    // stripped from the URL).
     modalRouter.register("help", { tag: "help-modal", pageId: "page-help" });
-    modalRouter.register("language", {
-      tag: "language-modal",
-      pageId: "page-language",
-    });
     modalRouter.register("single-player", {
       tag: "single-player-modal",
       pageId: "page-single-player",
-    });
-    modalRouter.register("detailed-view", {
-      tag: "detailed-view-modal",
-      pageId: "page-detailed-view",
     });
     modalRouter.register("troubleshooting", {
       tag: "troubleshooting-modal",
@@ -908,7 +885,6 @@ class Client {
       refreshUserMe: broadcastFreshUserMe,
     });
     setPurchaseAccountRefresh(broadcastFreshUserMe);
-    crowdControl().resume();
     // Before the first userMeResponse below, which starts the first drain.
     watchPlayPurchases();
 
@@ -1701,16 +1677,10 @@ class Client {
         window.location.pathname + window.location.search,
       );
 
-    const alertAndStrip = (message: string) => {
-      void showInGameAlert(message);
-      strip();
-    };
-
     const hash = window.location.hash;
 
     // Decode the hash first to handle encoded characters
     const decodedHash = decodeURIComponent(hash);
-    const params = new URLSearchParams(decodedHash.split("?")[1] || "");
 
     // The replay viewer takes over the page (loaded on demand).
     const replayViewerID = parseReplayViewerHash(hash);
@@ -1736,60 +1706,10 @@ class Client {
     // method is ever scheduled -- see the comment there for why that has to
     // run ahead of userAuth()/getUserMe() rather than here.
 
-    // Handle different hash sections
-    if (decodedHash.startsWith("#purchase-completed")) {
-      handlePurchaseReturn(params, {
-        strip,
-        alertAndStrip,
-        alert: (message: string) => showInGameAlert(message),
-        openTokenLogin: (token) =>
-          whenModalLoaded("token-login", () =>
-            this.tokenLoginModal.openWithToken(token),
-          ),
-        refreshStore: () => this.refreshStore(),
-        reload: () => window.location.reload(),
-      });
-      return;
-    }
-
-    if (decodedHash.startsWith("#token-login")) {
-      const token = params.get("token-login");
-
-      if (!token) {
-        alertAndStrip(translateText("error_modal.login_failed"));
-        return;
-      }
-
+    // TeamStats.Pro: OpenFront's return links from a purchase, their login and
+    // Steam linking mean nothing here: just clean the address.
+    if (/^#(purchase-completed|token-login|steam-link)/.test(decodedHash)) {
       strip();
-      whenModalLoaded("token-login", () =>
-        this.tokenLoginModal.openWithToken(token),
-      );
-      return;
-    }
-
-    // The desktop Electron shell's account-linking gate opens the browser
-    // here (see SteamLink.ts for the full handoff). Checked against the raw
-    // hash, not decodedHash — parseSteamLinkToken's prefix match is exact
-    // and the token itself is opaque, so no decoding is needed or expected.
-    const steamLinkToken = parseSteamLinkToken(hash);
-    if (steamLinkToken) {
-      // Only the token form: the desktop gate opened it in this browser, so
-      // the Steam build is on this machine. A typed code can come from a phone.
-      this.userSettings.markSteamBuildSeen();
-      strip();
-      void this.steamLink.openWithToken(steamLinkToken);
-      return;
-    }
-
-    // Fallback: the gate's browser handoff itself can fail (wrong default
-    // browser, an odd Linux setup, Steam's overlay browser), in which case it
-    // shows an 8-character code instead and tells the player to enter it on
-    // the website. There's no token in that case, so parseSteamLinkToken
-    // above returns null — this is the bare `#steam-link` hash the code path
-    // lands on instead (see SteamLink.ts's isSteamLinkHash).
-    if (isSteamLinkHash(hash)) {
-      strip();
-      void this.steamLink.openForCodeEntry();
       return;
     }
 
@@ -1904,16 +1824,8 @@ class Client {
       document.dispatchEvent(new CustomEvent("start-solo-guide"));
     }
 
-    const requeueMode = consumeRequeueUrl(window.location, (url) =>
-      history.replaceState(null, "", url),
-    );
-    if (requeueMode !== null) {
-      document.dispatchEvent(
-        new CustomEvent("open-matchmaking", {
-          detail: { mode: requeueMode },
-        }),
-      );
-    }
+    // No ranked queue here: an old ?requeue link is only cleaned.
+    this.consumeUrlFlag("requeue");
   }
 
   private async returnToHostedLobby(urlLobby: string | null): Promise<boolean> {

@@ -1,15 +1,10 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
 import fs from "fs";
 import type { LitElement } from "lit";
 import path from "path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import "../../src/client/InventoryModal";
+import { afterEach, describe, expect, it } from "vitest";
 import { DesktopNavBar } from "../../src/client/components/DesktopNavBar";
 import { MobileNavBar } from "../../src/client/components/MobileNavBar";
 import { PlayPage } from "../../src/client/components/PlayPage";
-import type { InventoryModal } from "../../src/client/InventoryModal";
-import { modalRouter } from "../../src/client/ModalRouter";
 import { initNavigation } from "../../src/client/Navigation";
 
 if (!("ResizeObserver" in globalThis)) {
@@ -53,73 +48,41 @@ describe("Inventory navigation", () => {
     expect(play.querySelector("username-input")).toBeTruthy();
   });
 
-  it("declares only the routed Inventory page in index.html", () => {
+  it("has none of OpenFront's own pages (store, accounts, clans, leaderboard...)", async () => {
     const source = fs.readFileSync(
       path.join(process.cwd(), "index.html"),
       "utf8",
     );
-    expect(source).toContain('<inventory-modal\n          id="page-inventory"');
-    expect(source).not.toContain("<cosmetics-modal");
-    expect(source).not.toContain("<flag-input-modal");
-  });
-
-  it("routes an actual navigation click with the active tab and restores deep links", async () => {
-    history.replaceState(null, "", "/");
-    const play = document.createElement("div");
-    play.id = "page-play";
-    document.body.appendChild(play);
-    const inventory = document.createElement(
+    for (const tag of [
+      "account-modal",
+      "clan-modal",
+      "detailed-view-modal",
+      "game-stats-modal",
       "inventory-modal",
-    ) as InventoryModal;
-    inventory.id = "page-inventory";
-    inventory.setAttribute("inline", "");
-    inventory.className = "page-content hidden";
-    Object.assign(inventory as unknown as Record<string, unknown>, {
-      cosmetics: {
-        patterns: {},
-        flags: {},
-        crowns: {},
-        skins: {},
-        effects: {},
-      } as Cosmetics,
-      userMeResponse: {
-        user: {},
-        player: { flares: [] },
-      } as unknown as UserMeResponse,
-      ownershipState: "loaded",
-      isLoading: false,
-      loadFailed: false,
-    });
-    document.body.appendChild(inventory);
+      "leaderboard-modal",
+      "matchmaking-modal",
+      "player-profile-modal",
+      "ranked-modal",
+      "rewards-modal",
+      "scenario-browser-modal",
+      "scenario-editor-modal",
+      "steam-link-modal",
+      "store-modal",
+      "token-login",
+    ])
+      expect(source).not.toContain(`<${tag}`);
+    const play = await mount(new PlayPage());
+    expect(play.querySelector("token-login, rewards-modal")).toBeNull();
     const desktop = await mount(new DesktopNavBar());
-    modalRouter.register("inventory", {
-      tag: "inventory-modal",
-      pageId: "page-inventory",
-    });
-    initNavigation();
-
-    desktop.querySelector<HTMLElement>('[data-page="page-inventory"]')!.click();
-
-    await vi.waitFor(() => {
-      expect(window.location.hash).toBe("#modal=inventory&tab=skins");
-    });
     expect(
-      desktop
-        .querySelector<HTMLElement>('[data-page="page-inventory"]')!
-        .classList.contains("active"),
-    ).toBe(true);
+      desktop.querySelector(
+        '[data-page="page-inventory"], [data-page="page-leaderboard"], [data-page="page-clan"]',
+      ),
+    ).toBeNull();
 
-    inventory.setActiveTab("effects");
-    expect(window.location.hash).toBe("#modal=inventory&tab=effects");
-
-    inventory.close();
-    history.replaceState(null, "", "/#modal=inventory&tab=crowns");
-    expect(modalRouter.routeFromHash()).toBe(true);
-    await vi.waitFor(() => {
-      expect((inventory as unknown as { activeTab: string }).activeTab).toBe(
-        "crowns",
-      );
-    });
-    expect(window.location.hash).toBe("#modal=inventory&tab=crowns");
+    // a leftover call to one of them does not leave the home page
+    initNavigation();
+    window.showPage?.("page-clan");
+    expect(window.currentPageId).toBe("page-play");
   });
 });

@@ -1,5 +1,22 @@
 import { loadModal } from "./LazyModals";
 
+// TeamStats.Pro: OpenFront's own pages. They are not in index.html, so a
+// leftover call to one of them (clans, account, ...) does nothing.
+const OPENFRONT_PAGES = new Set([
+  "page-account",
+  "page-clan",
+  "page-detailed-view",
+  "page-inventory",
+  "page-language",
+  "page-leaderboard",
+  "page-matchmaking",
+  "page-profile",
+  "page-ranked",
+  "page-scenario-editor",
+  "page-scenarios",
+  "page-stats",
+]);
+
 export function closeMobileSidebar() {
   const sidebar = document.getElementById("sidebar-menu");
   const backdrop = document.getElementById("mobile-menu-backdrop");
@@ -16,6 +33,7 @@ export function closeMobileSidebar() {
 
 export function initNavigation() {
   const showPage = (pageId: string) => {
+    if (OPENFRONT_PAGES.has(pageId) && !document.getElementById(pageId)) return;
     window.currentPageId = pageId;
 
     // Close mobile sidebar if a nav item was clicked

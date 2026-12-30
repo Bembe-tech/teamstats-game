@@ -81,24 +81,6 @@ export class DesktopNavBar extends LitElement {
           data-page="page-play"
           data-i18n="main.play"
         ></button>
-        <!-- Desktop Navigation Menu Items -->
-        <button
-          class="nav-menu-item ${
-            currentPage === "page-inventory" ? "active" : ""
-          } text-white/70 hover:text-malibu-blue font-medium tracking-wider uppercase cursor-pointer transition-colors [&.active]:text-malibu-blue"
-          data-page="page-inventory"
-          data-i18n="main.inventory"
-        ></button>
-        <button
-          class="nav-menu-item text-white/70 hover:text-malibu-blue  font-medium tracking-wider uppercase cursor-pointer transition-colors [&.active]:text-malibu-blue "
-          data-page="page-leaderboard"
-          data-i18n="main.leaderboard"
-        ></button>
-        <button
-          class="no-game-portal nav-menu-item text-white/70 hover:text-blue-500 font-medium tracking-wider uppercase cursor-pointer transition-colors [&.active]:text-blue-500"
-          data-page="page-clan"
-          data-i18n="main.clans"
-        ></button>
         <!-- Utility cluster: bell, help, settings and the profile control are
              account/notification/utility affordances rather than page links,
              so they sit tight together behind a divider instead of in the nav

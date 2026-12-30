@@ -416,22 +416,6 @@ export class SinglePlayerModal extends BaseModal {
     this.applyAchievements(event.detail);
   };
 
-  private renderNotLoggedInBanner(): TemplateResult {
-    // TeamStats Test Limit has nothing to do with achievements
-    if (gamePortal.isOnGamePortal() || this.testLimit) {
-      return html``;
-    }
-    return html`<button
-      class="px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors duration-200 rounded-lg bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 whitespace-nowrap shrink-0 cursor-pointer hover:bg-yellow-500/30"
-      @click=${() => {
-        this.close();
-        window.showPage?.("page-account");
-      }}
-    >
-      ${translateText("single_modal.sign_in_for_achievements")}
-    </button>`;
-  }
-
   private applyAchievements(userMe: UserMeResponse | false) {
     if (!userMe) {
       this.mapWins = new Map();
@@ -499,7 +483,7 @@ export class SinglePlayerModal extends BaseModal {
                     >${translateText("single_modal.toggle_achievements")}</span
                   >
                 </button>`
-              : this.renderNotLoggedInBanner()
+              : null
           }
         </div>
         ${signedIn && this.showAchievements && !this.testLimit ? this.renderMedalOverview() : null}`,
@@ -672,15 +656,21 @@ export class SinglePlayerModal extends BaseModal {
         <div
           class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 pt-4 pb-6 mx-auto w-full max-w-5xl"
         >
-          <saved-games-panel
-            class="mb-6 ${this.scenarioSelection === null ? "block" : "hidden"}"
-            .signedIn=${responseHasLinkedIdentity(this.userMeResponse)}
-            .sharedId=${this.sharedSaveId}
-            .busy=${this.starting}
-            @load-saved-game=${this.handleLoadSavedGame}
-            @open-shared-save=${(e: CustomEvent<string>) =>
-              (this.sharedSaveId = e.detail)}
-          ></saved-games-panel>
+          ${
+            // TeamStats.Pro: saves live on OpenFront's account API; without it
+            // the panel could only show an error
+            responseHasLinkedIdentity(this.userMeResponse)
+              ? html`<saved-games-panel
+                  class="mb-6 ${this.scenarioSelection === null ? "block" : "hidden"}"
+                  .signedIn=${responseHasLinkedIdentity(this.userMeResponse)}
+                  .sharedId=${this.sharedSaveId}
+                  .busy=${this.starting}
+                  @load-saved-game=${this.handleLoadSavedGame}
+                  @open-shared-save=${(e: CustomEvent<string>) =>
+                    (this.sharedSaveId = e.detail)}
+                ></saved-games-panel>`
+              : null
+          }
           ${
             this.testLimit
               ? null

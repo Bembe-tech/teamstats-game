@@ -10,31 +10,14 @@ import { whenPageIdle } from "./WhenPageIdle";
  * Modals that open each other (the account, clan, profile and game-stats
  * views) import each other, so a handoff between them never waits.
  */
+// TeamStats.Pro: OpenFront's store, accounts, clans, leaderboard, ranked,
+// inventory, scenario, Steam and login windows are not here (nor in index.html),
+// so nothing can open them.
 const modules: Record<string, () => Promise<unknown>> = {
-  "account-modal": () => import("./AccountModal"),
-  "account-settings-modal": () => import("./AccountSettingsModal"),
-  "change-username-modal": () => import("./ChangeUsernameModal"),
-  "clan-modal": () => import("./ClanModal"),
-  "detailed-view-modal": () => import("./components/DetailedGameViewModal"),
-  "game-stats-modal": () => import("./GameStatsModal"),
   "help-modal": () => import("./HelpModal"),
   "host-lobby-modal": () => import("./HostLobbyModal"),
-  "inventory-modal": () => import("./InventoryModal"),
-  "jj-pack-modal": () => import("./JingleJamPackModal"),
   "join-lobby-modal": () => import("./JoinLobbyModal"),
-  "leaderboard-modal": () => import("./LeaderboardModal"),
-  "matchmaking-modal": () => import("./Matchmaking"),
-  "player-profile-modal": () => import("./PlayerProfileModal"),
-  "ranked-modal": () => import("./components/RankedModal"),
-  "rewards-modal": () => import("./RewardsModal"),
-  "scenario-browser-modal": () => import("./scenario/ScenarioBrowserModal"),
-  "scenario-editor-modal": () => import("./scenario/ScenarioEditorModal"),
   "single-player-modal": () => import("./SinglePlayerModal"),
-  "steam-handoff-modal": () => import("./SteamHandoffModal"),
-  "steam-link-modal": () => import("./SteamLinkModal"),
-  "store-modal": () => import("./Store"),
-  "subscription-modal": () => import("./SubscriptionModal"),
-  "token-login": () => import("./TokenLoginModal"),
   "troubleshooting-modal": () => import("./TroubleshootingModal"),
   "user-setting": () => import("./UserSettingModal"),
 };
@@ -54,32 +37,9 @@ export function whenModalLoaded(tag: string, open: () => void): void {
   );
 }
 
-// TeamStats.Pro: windows that nothing opens here (no store, Steam, ranked or
-// OpenFront accounts). They still load if something ever asks for one.
-const UNUSED = new Set([
-  "account-settings-modal",
-  "change-username-modal",
-  "clan-modal",
-  "inventory-modal",
-  "jj-pack-modal",
-  "leaderboard-modal",
-  "matchmaking-modal",
-  "player-profile-modal",
-  "ranked-modal",
-  "rewards-modal",
-  "scenario-browser-modal",
-  "scenario-editor-modal",
-  "steam-handoff-modal",
-  "steam-link-modal",
-  "store-modal",
-  "subscription-modal",
-  "token-login",
-]);
-
 export function prefetchModals(): void {
   // A failed prefetch is left to the open that needs the chunk.
   whenPageIdle(() => {
-    for (const [tag, load] of Object.entries(modules))
-      if (!UNUSED.has(tag)) void load().catch(() => {});
+    for (const load of Object.values(modules)) void load().catch(() => {});
   });
 }
