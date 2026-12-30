@@ -12,6 +12,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
+const { score, tips, rowAt, VERSION, MAX } = require("./trainer-score.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const script = (name) => path.join(ROOT, "scripts", "trainer", name);
@@ -98,10 +99,10 @@ const FAR_AHEAD = 2.5;
 const LEAST_LAND = 0.05;
 
 /**
- * "win" | "loss" for the player, or "left" when nobody was far ahead. A match runs on without its player: about 20 s when
- * nobody watches, else until the last one goes, and the server notes the player as gone after 30 s.
+ * The second of play at which the player went. A match runs on without its player: about 20 s when nobody watches, else
+ * until the last one goes, and the server notes the player as gone after 30 s.
  */
-function judge(rec, s) {
+function leftAt(rec, s) {
   const all = Number(rec.info.num_turns) || 0;
   let left = all - 200;
   let last = 0;
@@ -109,9 +110,12 @@ function judge(rec, s) {
     for (const i of t.intents || [])
       if (i.type !== "mark_disconnected") last = t.turnNumber;
       else left = i.isDisconnected ? t.turnNumber - 300 : all - 200;
-  const second = Math.max(left, last) / 10 - (all / 10 - s.length);
-  let at = -1;
-  for (let i = 0; i < s.line.length && s.line[i] <= second; i += 5) at = i;
+  return Math.max(0, Math.max(left, last) / 10 - (all / 10 - s.length));
+}
+
+/** "win" | "loss" for the player, or "left" when nobody was far ahead at that moment. */
+function judge(rec, s) {
+  const at = rowAt(s, leftAt(rec, s));
   if (at < 0) return "left";
   const mine = s.line[at + 1];
   const bots = s.line[at + 3];
@@ -168,7 +172,8 @@ module.exports = function analysis({ dir, recordFile, save }) {
     kept.delete(id);
     fs.promises.unlink(shortFile(id)).catch(() => {});
   }
-  /** What only the numbers tell: did the player spawn (a click can miss), and who won a match that was left. */
+  /** What only the numbers tell: did the player spawn (a click can miss), who won a match that was left, and how well
+   *  the player did (trainer-score.cjs). */
   async function check(g) {
     if (g.stats !== 1 || g.noSpawn) return;
     const s = await read(g.gameID);
@@ -176,12 +181,16 @@ module.exports = function analysis({ dir, recordFile, save }) {
     if (s.sides[0].peak === 0) g.noSpawn = true;
     else if (g.result === "left")
       try {
-        const rec = await fs.promises.readFile(recordFile(g.gameID));
-        g.result = judge(JSON.parse(zlib.gunzipSync(rec).toString()), s);
+        const data = await fs.promises.readFile(recordFile(g.gameID));
+        const rec = JSON.parse(zlib.gunzipSync(data).toString());
+        g.leftAt = Math.round(leftAt(rec, s));
+        g.result = judge(rec, s);
         g.leftEarly = true;
       } catch (e) {
         console.error("Trainer statistics:", e.message);
       }
+    g.score = g.noSpawn ? null : score(g, s);
+    g.scored = VERSION;
   }
   const read = async (id) => {
     try {
@@ -217,6 +226,8 @@ module.exports = function analysis({ dir, recordFile, save }) {
       return {
         state: "ready",
         ...s,
+        score: g.score && { ...g.score, max: MAX },
+        tips: g.noSpawn ? [] : tips(g, s),
         sides: s.sides.map(({ attacks, ...side }) => ({
           ...side,
           chart: chart([attacks]),

@@ -41,7 +41,23 @@ export interface MatchStats {
   bombs: [number, 0 | 1, "A" | "H"][];
   sides: [Side, Side];
 }
-type Answer = MatchStats | { state: "waiting" | "old" | "short" | "failed" };
+export const PARTS = ["land", "pace", "fight", "result"] as const;
+export type Points = Record<(typeof PARTS)[number], number>;
+/** One piece of advice (teamstats/trainer-score.cjs tips): its key and the numbers in its text. */
+interface Tip {
+  k: string;
+  x?: number;
+  n?: number;
+  p?: number;
+  t?: number | null;
+  a?: number;
+  b?: number;
+}
+interface Judged extends MatchStats {
+  score?: (Points & { max: Points }) | null;
+  tips?: Tip[];
+}
+type Answer = Judged | { state: "waiting" | "old" | "short" | "failed" };
 
 export const ME = "#57a5ff";
 export const BOT = "#ff8a4c";
@@ -59,7 +75,43 @@ const clock = (sec: number) =>
 const share = (part: number, all: number) =>
   all > 0 ? Math.round((100 * part) / all) : 0;
 
+/** The points of one match or the average of many, part by part. */
+export function pointBars(points: Points, max: Points) {
+  return html`<div class="tss-parts">
+    ${PARTS.map(
+      (k) =>
+        html`<div>
+          <span>${translateText(`tsp_bot.part_${k}`)}</span
+          ><b>${Math.round(points[k])}/${max[k]}</b
+          ><em aria-hidden="true"
+            ><i style="width:${share(points[k], max[k])}%"></i
+          ></em>
+        </div>`,
+    )}
+  </div>`;
+}
+
+function tipText(tip: Tip) {
+  const { k, t, a, b, ...numbers } = tip;
+  return translateText(`tsp_bot.tip_${k}${t === null ? "_none" : ""}`, {
+    ...numbers,
+    ...(t && { t: clock(t) }),
+    ...(a !== undefined && { a: renderTroops(a * 10) }),
+    ...(b !== undefined && { b: renderTroops(b * 10) }),
+  });
+}
+
 export const STYLE = `
+.tss-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px}
+.tss-parts>div{display:grid;grid-template-columns:1fr auto;gap:0 8px;align-items:baseline;color:#b9c4d6;font-size:13px}
+.tss-parts b{color:#fff;font-variant-numeric:tabular-nums}
+.tss-parts em{grid-column:1/-1;height:6px;margin-top:5px;overflow:hidden;border-radius:3px;background:#26334c}
+.tss-parts i{display:block;height:100%;border-radius:3px;background:#57e6ff}
+.tss-tips{margin:0;padding:0;list-style:none}
+.tss-tips li{padding:9px 0 9px 14px;border-left:3px solid #f6cf6b;color:#cfd8e6}
+.tss-tips li+li{margin-top:8px}
+.tss-tips b{display:block;color:#fff}
+@media(max-width:640px){.tss-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tss{margin-top:12px;color:#edf2f7;font:400 14px/1.45 "Inter",sans-serif}
 .tss *{box-sizing:border-box}
 .tss-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -455,7 +507,41 @@ export class TspTrainerStats extends LitElement {
     </div>`;
   }
 
-  private match(s: MatchStats) {
+  /** How well the match was played and what to do better next time. */
+  private verdict(s: Judged) {
+    if (s.tips === undefined) return nothing;
+    const { score } = s;
+    return html`${
+        score
+          ? html`<h4 style="margin-top:4px">
+                ${translateText("tsp_bot.points", {
+                  n: Math.round(PARTS.reduce((sum, k) => sum + score[k], 0)),
+                })}
+              </h4>
+              ${pointBars(score, score.max)}`
+          : nothing
+      }
+      <h4>${translateText("tsp_bot.tips")}</h4>
+      ${
+        s.tips.length === 0
+          ? html`<p>${translateText("tsp_bot.tips_none")}</p>`
+          : html`<ul class="tss-tips">
+              ${s.tips
+                .slice(0, 4)
+                .map(
+                  (tip) =>
+                    html`<li>
+                      <b>${translateText(`tsp_bot.do_${tip.k}`)}</b>${tipText(
+                        tip,
+                      )}
+                    </li>`,
+                )}
+            </ul>`
+      }
+      <h4>${translateText("tsp_bot.course")}</h4>`;
+  }
+
+  private match(s: Judged) {
     const [me, bot] = s.sides;
     const row = (name: string, value: (p: Side) => string | number) =>
       html`<tr>
@@ -489,7 +575,7 @@ export class TspTrainerStats extends LitElement {
         ${s.bombs.length > 0 ? html`<span>${text("bombs_key")}</span>` : nothing}
       </div>`;
     if (this.section === "lines") return lines;
-    return html`${lines}
+    return html`${this.verdict(s)} ${lines}
       <table>
         <thead>
           <tr>

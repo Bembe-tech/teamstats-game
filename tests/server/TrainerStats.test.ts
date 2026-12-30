@@ -4,10 +4,21 @@ import { describe, expect, it } from "vitest";
 
 const need = createRequire(import.meta.url);
 const { chart, judge } = need("../../teamstats/trainer-analysis.cjs");
-const { profile, ranking, rate } = need("../../teamstats/trainer-stats.cjs");
+const { profile, ranking, rate, groupEffects } = need(
+  "../../teamstats/trainer-stats.cjs",
+);
+const { score, total, tips, habits } = need(
+  "../../teamstats/trainer-score.cjs",
+);
 
 const SINCE = 1000;
 let made = 0;
+const points = (n: number) => ({
+  land: n - 30,
+  pace: 10,
+  fight: 10,
+  result: 10,
+});
 const match = (user: string, result: string, more: object = {}) => {
   const n = ++made;
   return {
@@ -22,6 +33,7 @@ const match = (user: string, result: string, more: object = {}) => {
     duration: 450,
     result,
     stats: 1,
+    score: points(result === "win" ? 80 : 40),
     ...more,
   };
 };
@@ -50,24 +62,107 @@ const numbers = async () => ({
 const see = (user: string, games: object[]) =>
   profile(user, games, SINCE, numbers, chart);
 
-describe("the skill rating", () => {
-  it("rises with a win, more with a quick one, and falls less after a long defence", () => {
-    const change = (result: string, duration: number) =>
-      rate([match("a", result, { duration })])[0].change;
-    expect(change("win", 200)).toBeGreaterThan(change("win", 800));
-    expect(change("win", 800)).toBeGreaterThan(0);
-    expect(change("loss", 200)).toBeLessThan(change("loss", 800));
-    expect(change("loss", 800)).toBeLessThan(0);
+describe("the points for a match", () => {
+  const g = (result: string, more: object = {}) => ({
+    map: "Australia",
+    compact: false,
+    result,
+    ...more,
+  });
+  // land in percent of both sides at the same second, 300 s of play
+  const s = (mine: number[], bots: number[], me: object = {}) => ({
+    land: 1000,
+    length: 300,
+    line: mine.flatMap((m, i) => [
+      30 * (i + 1),
+      m * 10,
+      500,
+      bots[i] * 10,
+      500,
+    ]),
+    bombs: [],
+    sides: [{ ...side(400), killed: 50000, lost: 50000, ...me }, side(400)],
+  });
+  const good = [0.5, 1.2, 2, 4.5, 8, 14, 20, 28, 35, 45];
+  const bad = [0.5, 0.9, 1.5, 2, 3, 5, 6, 8, 5, 1];
+
+  it("tell a good player from a weak one also when both lose", () => {
+    const strong = score(g("loss"), s(good, good));
+    const weak = score(g("loss"), s(bad, good));
+    expect(strong.pace).toBe(25);
+    expect(total(strong)).toBeGreaterThan(total(weak) + 25);
+    expect(score(g("win"), s(good, good)).result).toBe(15);
+    // held out for 300 of 900 seconds
+    expect(strong.result).toBe(4);
   });
 
-  it("settles above the bot for a player who beats it three times out of four", () => {
-    const ratings = rate(matches("a", "wwwl".repeat(40))).map(
-      (x: { rating: number }) => x.rating,
+  it("stop where the player left, and need two minutes when nobody won", () => {
+    const later = [...good.slice(0, 5), 0, 0, 0, 0, 0];
+    expect(score(g("left", { leftAt: 150 }), s(later, good))).toEqual({
+      ...score(g("left", { leftAt: 150 }), s(good, good)),
+    });
+    expect(score(g("left", { leftAt: 100 }), s(good, good))).toBeNull();
+    expect(score(g("loss", { leftAt: 100 }), s(good, good))).not.toBeNull();
+  });
+
+  it("come with advice only for what went wrong", () => {
+    const attacks = (n: number, sent: number) =>
+      Array.from({ length: n }, (_, i) => [100, sent, 30 + i * 4]).flat();
+    const fine = { attacks: attacks(40, 1200), silo: 160, curve: 0.3 };
+    expect(tips(g("win"), s(good, bad, fine))).toEqual([]);
+    const poor = { attacks: attacks(16, 3000), silo: null, curve: 0.45 };
+    const lost = s([...good.slice(0, 8), 10, 1], good, poor);
+    lost.bombs.push([245, 1, "H"] as never);
+    const keys = (list: { k: string }[]) => list.map((x) => x.k);
+    expect(keys(tips(g("loss"), lost))).toEqual([
+      "hydro",
+      "tribe_much",
+      "full",
+      "silo",
+    ]);
+    // silos and the pace of attacks are known from Normal maps only
+    expect(keys(tips(g("loss", { compact: true }), lost))).not.toContain(
+      "silo",
     );
-    const last = ratings.slice(-40);
-    const mean = last.reduce((a: number, b: number) => a + b, 0) / last.length;
-    expect(mean).toBeGreaterThan(1600);
-    expect(mean).toBeLessThan(1800);
+    expect(habits([[{ k: "a" }], [{ k: "a" }], [{ k: "b" }], [], []])).toEqual([
+      { k: "a", n: 2, of: 5 },
+    ]);
+  });
+});
+
+describe("the skill rating", () => {
+  const scored = (user: string, n: number, more: object = {}) =>
+    match(user, "loss", { score: points(n), ...more });
+
+  it("is the average of the last 20 matches, the newer ones weighing more", () => {
+    const last = (list: number[]) =>
+      rate(list.map((n) => scored("a", n))).at(-1).rating;
+    expect(last([60])).toBe(60);
+    expect(last([40, 60])).toBeGreaterThan(50);
+    expect(last([60, 40])).toBeLessThan(50);
+    expect(last([30, ...Array(20).fill(70)])).toBe(70);
+  });
+
+  it("does not fall for everybody when a stronger bot comes", () => {
+    const users = ["a", "b", "c", "d"];
+    const games = [
+      ...Array.from({ length: 40 }, (_, i) =>
+        scored(users[i % 4], 60 + 5 * (i % 4)),
+      ),
+      ...Array.from({ length: 40 }, (_, i) =>
+        scored(users[i % 4], 40 + 5 * (i % 4), { bot: "3.00" }),
+      ),
+    ];
+    const effects = groupEffects(games);
+    const gap =
+      effects.get("2.12|Australia|false") - effects.get("3.00|Australia|false");
+    expect(gap).toBeGreaterThan(13);
+    expect(gap).toBeLessThanOrEqual(20);
+    // one player's bad day against a new version changes little
+    const few = [...games.slice(0, 40), scored("a", 20, { bot: "4.00" })];
+    expect(
+      Math.abs(groupEffects(few).get("4.00|Australia|false")),
+    ).toBeLessThan(6);
   });
 });
 
@@ -77,7 +172,7 @@ describe("the ranking", () => {
       ...matches("a", "wllll"),
       ...matches("b", "wwwww"),
       ...matches("c", "w"),
-      match("d", "left", { leftEarly: true }),
+      match("d", "left", { leftEarly: true, score: null }),
     ];
     const me = await see("a", games);
     expect(me.ranking.map((p: { player: string }) => p.player)).toEqual([
@@ -103,9 +198,10 @@ describe("the ranking", () => {
 });
 
 describe("a player's statistics", () => {
-  it("count matches from now on, and leaving only after the first minute", async () => {
+  it("count matches from now on, an undecided one neither as won nor as lost", async () => {
     const me = await see("a", [
       match("a", "win", { start: SINCE - 1 }),
+      match("a", "left", { duration: 100, leftEarly: true, score: null }),
       match("a", "left", { duration: 200, leftEarly: true }), // nobody far ahead
       match("a", "loss", { duration: 200, leftEarly: true }),
       match("a", "win", { duration: 300 }),
@@ -113,14 +209,15 @@ describe("a player's statistics", () => {
       match("b", "win", { duration: 100 }),
     ]);
     expect(me).toMatchObject({
-      games: 3,
+      games: 4,
       wins: 2,
-      left: 1,
+      losses: 1,
+      left: 2,
       streak: 2,
       bestStreak: 2,
-      time: 780,
+      time: 980,
       records: { win: { value: 280 }, land: { value: 50 } },
-      maps: [{ map: "Australia", games: 3, wins: 2 }],
+      maps: [{ map: "Australia", games: 4, wins: 2, losses: 1 }],
     });
   });
 
@@ -143,7 +240,7 @@ describe("a player's statistics", () => {
     expect(await see("nobody", matches("a", "wwwww"))).toMatchObject({
       games: 0,
       average: null,
-      rating: { now: 1200, history: [], place: null, placement: 5 },
+      rating: { now: 0, parts: null, history: [], place: null, placement: 5 },
       ranking: [{ player: "Nick a" }],
     });
   });
@@ -193,13 +290,8 @@ describe("a match that the player left", () => {
     expect(judge(rec([gone(900), gone(950, false)], 3900), long)).toBe("loss");
   });
 
-  it("gives less for such a win and keeps it out of the fastest ones", () => {
-    const quick = { duration: 200 };
-    const [whole] = rate([match("a", "win", quick)]);
-    const left = match("a", "win", { ...quick, leftEarly: true });
-    const [early] = rate([left]);
-    expect(early.change).toBeGreaterThan(0);
-    expect(early.change).toBeLessThan(whole.change);
+  it("is not one of the fastest wins", () => {
+    const left = match("a", "win", { duration: 200, leftEarly: true });
     expect(ranking([left], SINCE)[0].fastest).toBeNull();
   });
 });

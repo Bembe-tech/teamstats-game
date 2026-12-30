@@ -20,8 +20,10 @@ import {
   ME,
   niceStep,
   paint,
+  pointBars,
   STYLE as STATS_STYLE,
   type MatchStats,
+  type Points,
   type Side,
 } from "./TspTrainerStats";
 import { dateLocale, translateText } from "./Utils";
@@ -42,8 +44,12 @@ interface RatedMatch {
   result: Result;
   map: string;
   compact: boolean;
+  /** of 100, for this match alone */
+  points: number;
+  /** added to them for the bot version and the map */
+  shift: number;
   rating: number;
-  change: number;
+  change: number | null;
 }
 interface Group {
   map: string;
@@ -51,6 +57,7 @@ interface Group {
   bot: string;
   games: number;
   wins: number;
+  losses: number;
   fastest: number | null;
 }
 interface RankedPlayer {
@@ -59,8 +66,9 @@ interface RankedPlayer {
   tier: Tier;
   games: number;
   wins: number;
+  losses: number;
   fastest: number | null;
-  form: (0 | 1)[];
+  form: Result[];
   last: number;
   me: boolean;
 }
@@ -70,10 +78,9 @@ interface Profile {
   rating: {
     now: number;
     best: number;
-    bot: number;
+    parts: Points | null;
     placement: number;
     of: number;
-    chance: number;
     tier: Tier;
     from: number;
     next: Tier | null;
@@ -83,6 +90,7 @@ interface Profile {
   };
   games: number;
   wins: number;
+  losses: number;
   left: number;
   streak: number;
   bestStreak: number;
@@ -91,6 +99,7 @@ interface Profile {
   maps: Group[];
   bots: Group[];
   records: { win: Best; land: Best; killed: Best; gold: Best };
+  advice: { of: number; tips: { k: string; n: number; of: number }[] };
   measured: number;
   average: MatchStats | null;
   won: Side | null;
@@ -113,14 +122,16 @@ const TIER_COLOR: Record<Tier, string> = {
 };
 // where the tiers start, as in trainer-stats.cjs
 const TIER_LINES: [Tier, number][] = [
-  ["bronze", 1100],
-  ["silver", 1250],
-  ["gold", 1400],
-  ["platinum", 1550],
-  ["diamond", 1700],
-  ["master", 1850],
-  ["grandmaster", 2000],
+  ["bronze", 30],
+  ["silver", 40],
+  ["gold", 50],
+  ["platinum", 60],
+  ["diamond", 70],
+  ["master", 80],
+  ["grandmaster", 90],
 ];
+// the parts of the points, as in trainer-score.cjs
+const MAX_POINTS: Points = { land: 40, pace: 25, fight: 20, result: 15 };
 const WIN = "#46d07d";
 const LOSS = "#ff7b6b";
 const PAGE = 20;
@@ -208,7 +219,7 @@ const STYLE = `
 .tsb-list .me,.tsb tr.me td{color:#57e6ff;font-weight:700}
 .tsb-num{font-variant-numeric:tabular-nums;font-weight:700;color:#fff}
 .tsb-res{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;font:700 13px/1 "Inter",sans-serif}
-.tsb-res.w{background:#1c4a34;color:#a9f3c8}.tsb-res.l{background:#50282a;color:#ffc4bc}
+.tsb-res{background:#2b3852;color:#d5deeb}.tsb-res.w{background:#1c4a34;color:#a9f3c8}.tsb-res.l{background:#50282a;color:#ffc4bc}
 .tsb-up{color:#7ee2a8}.tsb-down{color:#ffb4a8}
 .tsb-form{display:inline-flex;gap:4px}
 .tsb-link{margin-top:12px;padding:0;border:0;background:none;color:#57e6ff;font:700 14px/1.3 "Inter",sans-serif;cursor:pointer}
@@ -363,7 +374,10 @@ export class TspTrainerPanel extends LitElement {
     >`;
   }
 
-  private result(won: boolean) {
+  private result(r: Result) {
+    if (r === "left")
+      return html`<span class="tsb-res" title=${text("undecided")}>–</span>`;
+    const won = r === "win";
     return html`<span
       class="tsb-res ${won ? "w" : "l"}"
       title=${text(won ? "won" : "lost")}
@@ -371,14 +385,12 @@ export class TspTrainerPanel extends LitElement {
     >`;
   }
 
-  private change(n: number) {
-    return html`<span class="tsb-num ${n < 0 ? "tsb-down" : "tsb-up"}"
-      >${signed(n)}</span
-    >`;
+  private points(m: RatedMatch) {
+    return html`<span class="tsb-num">${text("pts", { n: m.points })}</span>`;
   }
 
-  private winRate(g: { games: number; wins: number }) {
-    const p = percent(g.wins, g.games);
+  private winRate(g: { wins: number; losses: number }) {
+    const p = percent(g.wins, g.wins + g.losses);
     return html`<span class="tsb-rate" aria-hidden="true"
         ><i style="width:${p}%"></i></span
       >${p}%`;
@@ -399,20 +411,20 @@ export class TspTrainerPanel extends LitElement {
       <div class="tsb-ring">
         <svg viewBox="0 0 196 196" aria-hidden="true">
           ${svg`<circle cx="98" cy="98" r=${R} fill="none" stroke="#26334c" stroke-width="10"></circle>
-            <circle cx="98" cy="98" r=${R} fill="none" stroke=${me.games === 0 ? "none" : color} stroke-width="10" stroke-linecap="round"
+            <circle cx="98" cy="98" r=${R} fill="none" stroke=${r.history.length === 0 ? "none" : color} stroke-width="10" stroke-linecap="round"
               stroke-dasharray="${Math.max(0.1, part * around)} ${around}" transform="rotate(-90 98 98)"></circle>`}
         </svg>
         <div>
-          <b>${me.games === 0 ? "–" : r.now}</b>
+          <b>${r.history.length === 0 ? "–" : r.now}</b>
           <span style="color:${color}"
-            >${me.games === 0 ? "" : text(`tier_${r.tier}`)}</span
+            >${r.history.length === 0 ? "" : text(`tier_${r.tier}`)}</span
           >
         </div>
       </div>
       <div class="tsb-say">
         <h2>${text("rating")}</h2>
         ${
-          me.games === 0
+          r.history.length === 0
             ? html`<p class="tsb-dim">${text("no_rating")}</p>`
             : html`${
                   r.place === null
@@ -431,13 +443,15 @@ export class TspTrainerPanel extends LitElement {
                       </p>`
                     : nothing
                 }
-                <p>${text("chance", { p: r.chance })}</p>
                 <p class="tsb-dim">
                   ${
                     r.next === null || r.to === null
                       ? text("top_tier")
                       : text("to_next", {
-                          n: Math.max(1, r.to - r.now),
+                          n: Math.max(
+                            0.1,
+                            Math.round((r.to - r.now) * 10) / 10,
+                          ),
                           tier: text(`tier_${r.next}`),
                         })
                   }
@@ -457,6 +471,11 @@ export class TspTrainerPanel extends LitElement {
         }
       </div>
       ${
+        r.parts
+          ? html`<div class="tsb-chart">${pointBars(r.parts, MAX_POINTS)}</div>`
+          : nothing
+      }
+      ${
         r.history.length > 1
           ? html`<div class="tsb-chart tss">
               <div class="tss-plot tsb-rating">
@@ -466,7 +485,7 @@ export class TspTrainerPanel extends LitElement {
               <div class="tss-key">
                 <span><i style="background:${WIN}"></i>${text("won")}</span>
                 <span><i style="background:${LOSS}"></i>${text("lost")}</span>
-                <span>${text("bot_line", { n: r.bot })}</span>
+                <span>${text("rating_line")}</span>
               </div>
             </div>`
           : nothing
@@ -483,9 +502,8 @@ export class TspTrainerPanel extends LitElement {
     const { g, w, h } = c;
     const all = r.history;
     const values = all.map((m) => m.rating);
-    // the bot is always on the chart
-    const low = Math.min(...values, r.bot) - 30;
-    const high = Math.max(...values, r.bot) + 30;
+    const low = Math.max(0, Math.min(...values) - 5);
+    const high = Math.min(100, Math.max(...values) + 5);
     const step = niceStep(high - low, 4);
     const min = Math.floor(low / step) * step;
     const max = Math.ceil(high / step) * step;
@@ -519,14 +537,6 @@ export class TspTrainerPanel extends LitElement {
       g.textAlign = "right";
       g.fillText(String(v), left - 8, Y(v) + 4);
     }
-    g.strokeStyle = "#b9c4d6";
-    g.lineWidth = 1.5;
-    g.setLineDash([6, 4]);
-    g.beginPath();
-    g.moveTo(left, Y(r.bot));
-    g.lineTo(w - right, Y(r.bot));
-    g.stroke();
-    g.setLineDash([]);
     g.strokeStyle = ME;
     g.lineWidth = 2;
     g.lineJoin = "round";
@@ -539,7 +549,8 @@ export class TspTrainerPanel extends LitElement {
       all.forEach((m, i) => {
         g.beginPath();
         g.arc(X(i), Y(m.rating), gap >= 16 ? 5 : 3, 0, 7);
-        g.fillStyle = m.result === "win" ? WIN : LOSS;
+        g.fillStyle =
+          m.result === "win" ? WIN : m.result === "loss" ? LOSS : "#b9c4d6";
         g.fill();
         if (gap < 16) return;
         g.strokeStyle = "#0a101d";
@@ -558,18 +569,45 @@ export class TspTrainerPanel extends LitElement {
         x: X(i),
         y: Y(m.rating),
         lines: [
-          `${m.rating} (${signed(m.change)})`,
-          `${text(m.result === "win" ? "won" : "lost")}, ${mapName(m)}`,
+          m.change === null
+            ? `${m.rating}`
+            : `${m.rating} (${signed(m.change)})`,
+          text("points", { n: m.points }),
+          `${text(m.result === "win" ? "won" : m.result === "loss" ? "lost" : "undecided")}, ${mapName(m)}`,
           when(m.end),
         ],
       };
     });
   }
 
+  /** The mistakes that keep coming back, and what to do instead. */
+  private advice(me: Profile) {
+    const { tips, of } = me.advice;
+    if (of === 0) return nothing;
+    return html`<section class="tsb-card tss" style="margin:0">
+      <h3>${text("advice")}</h3>
+      ${
+        tips.length === 0
+          ? html`<p class="tsb-dim">${text("advice_none", { n: of })}</p>`
+          : html`<ul class="tss-tips">
+                ${tips.slice(0, 3).map(
+                  (tip) =>
+                    html`<li>
+                      <b>${text(`do_${tip.k}`)}</b>${text(`why_${tip.k}`)}
+                      <span class="tsb-dim"
+                        >${text("advice_times", { n: tip.n, of: tip.of })}</span
+                      >
+                    </li>`,
+                )}
+              </ul>
+              <p class="tsb-dim" style="margin-top:12px">${text("advice_more")}</p>`
+      }
+    </section>`;
+  }
+
   // ---- numbers ----
 
   private kpis(me: Profile) {
-    const losses = me.games - me.wins;
     const tile = (value: string | number, name: string, more = "") =>
       html`<div>
         <b>${value}</b>${name}${more ? html`<small>${more}</small>` : nothing}
@@ -579,8 +617,8 @@ export class TspTrainerPanel extends LitElement {
     const m = Math.floor((me.time % 3600) / 60);
     return html`<div class="tsb-kpis">
       ${tile(me.games, text("matches"))}
-      ${tile(me.games ? `${percent(me.wins, me.games)}%` : "–", text("win_rate"))}
-      ${tile(`${me.wins} : ${losses}`, text("won_lost"), me.left > 0 ? text("with_left", { n: me.left }) : "")}
+      ${tile(me.wins + me.losses ? `${percent(me.wins, me.wins + me.losses)}%` : "–", text("win_rate"))}
+      ${tile(`${me.wins} : ${me.losses}`, text("won_lost"), me.left > 0 ? text("with_left", { n: me.left }) : "")}
       ${tile(
         Math.abs(me.streak),
         text(me.streak < 0 ? "losing_streak" : "win_streak"),
@@ -668,10 +706,9 @@ export class TspTrainerPanel extends LitElement {
                     ${last.map(
                       (m) =>
                         html`<div>
-                          ${this.result(m.result === "win")}<span
-                            class="tsb-cut"
+                          ${this.result(m.result)}<span class="tsb-cut"
                             >${mapName(m)}<small>${when(m.end)}</small></span
-                          >${this.change(m.change)}
+                          >${this.points(m)}
                         </div>`,
                     )}
                   </div>
@@ -686,7 +723,7 @@ export class TspTrainerPanel extends LitElement {
         </section>
       </div>
       <div class="tsb-col">
-        ${this.hero(me)} ${this.kpis(me)}
+        ${this.hero(me)} ${this.kpis(me)} ${this.advice(me)}
         <section class="tsb-card">
           <h3>${text("average_match")}</h3>
           ${this.duel(me)}
@@ -868,7 +905,7 @@ export class TspTrainerPanel extends LitElement {
           <span class=${g.result === "win" ? "tsb-up" : "tsb-down"}
             >${g.result === "left" ? translateText("tsp_trainer.left") : text(g.result === "win" ? "won" : "lost")}</span
           >
-          ${rated ? html`<span>${this.change(rated.change)}</span>` : nothing}
+          ${rated ? html`<span>${this.points(rated)}</span>` : nothing}
         </h4>
         <p class="tsb-dim">
           ${clock(g.duration)} · ${when(g.end)} ·
@@ -1021,13 +1058,13 @@ export class TspTrainerPanel extends LitElement {
                           <td class="tsb-num">${p.rating}</td>
                           <td class="l tsb-wide">${this.badge(p.tier)}</td>
                           <td>${p.games}</td>
-                          <td>${percent(p.wins, p.games)}%</td>
+                          <td>${percent(p.wins, p.wins + p.losses)}%</td>
                           <td class="tsb-wide">
                             ${p.fastest === null ? "–" : clock(p.fastest)}
                           </td>
                           <td class="tsb-wide">
                             <span class="tsb-form"
-                              >${p.form.map((f) => this.result(f === 1))}</span
+                              >${p.form.map((f) => this.result(f))}</span
                             >
                           </td>
                         </tr>`,
@@ -1039,8 +1076,9 @@ export class TspTrainerPanel extends LitElement {
       </section>
       <section class="tsb-card tsb-how">
         <h3>${text("how")}</h3>
-        <p>${text("how_1", { n: r.bot })}</p>
+        <p>${text("how_1")}</p>
         <p>${text("how_2")}</p>
+        <p>${text("how_5")}</p>
         <p>${text("how_3")}</p>
         <p>
           ${text("how_4", {

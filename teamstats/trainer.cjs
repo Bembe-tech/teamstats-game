@@ -21,6 +21,7 @@ const zlib = require("zlib");
 const panel = require("./trainer-stats.cjs");
 
 const { chart } = require("./trainer-analysis.cjs");
+const { total, VERSION: SCORE_VERSION } = require("./trainer-score.cjs");
 
 const BOT_NAME = "Teamstats.PRO";
 // the maps of OpenFront's ranked 1v1 (src/server/MapPlaylist.ts get1v1Config)
@@ -256,6 +257,9 @@ function report(games, readRecord) {
       `## ${g.gameID}: ${g.map}${g.compact ? " (compact)" : ""}, ${g.player}`,
       "",
       `- Kiedy: ${new Date(g.start).toISOString().slice(0, 16).replace("T", " ")} UTC, długość ${clock(g.duration)}`,
+      ...(g.score
+        ? [`- Ocena gry gracza: ${Math.round(total(g.score))}/100`]
+        : []),
       `- Wynik: ${RESULT[g.result]}${g.leftEarly && g.result !== "left" ? " (gracz wyszedł przed końcem, wynik z przewagi lądu)" : ""}`,
       `- Wersja bota: ${g.bot}, wersja gry: ${g.commit}`,
       "",
@@ -453,20 +457,23 @@ module.exports = function trainer({ dir, build, ...front }) {
   // matches from before the statistics, or cut off by a restart
   for (const g of finished()) analysis.add(g, false);
 
-  // Matches kept before spawns and leavers were looked at (Bembe 2026-12-30).
+  // Matches kept before spawns and leavers were looked at, or scored by an older formula (Bembe 2026-12-30).
   async function lookAgain() {
     let looked = 0;
     for (const g of finished()) {
-      if (g.noSpawn !== undefined || g.gone) continue;
-      try {
-        const data = await fs.promises.readFile(recordFile(g.gameID));
-        g.noSpawn = !spawned(JSON.parse(zlib.gunzipSync(data).toString()));
-      } catch {
+      const first = g.noSpawn === undefined && !g.gone;
+      if (first)
+        try {
+          const data = await fs.promises.readFile(recordFile(g.gameID));
+          g.noSpawn = !spawned(JSON.parse(zlib.gunzipSync(data).toString()));
+        } catch {
+          continue;
+        }
+      else if (g.stats !== 1 || g.noSpawn || g.scored === SCORE_VERSION)
         continue;
-      }
       looked++;
       await analysis.check(g);
-      if (g.noSpawn || g.leftEarly)
+      if (first && (g.noSpawn || g.leftEarly))
         console.log(
           `Trainer game ${g.gameID}: ${g.noSpawn ? "never spawned" : `left early, ${g.result}`}`,
         );

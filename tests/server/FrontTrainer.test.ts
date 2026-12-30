@@ -271,9 +271,8 @@ describe("the 1v1 bot training", () => {
     expect(all.games).toMatchObject([
       { gameID: "TRAIN1", user: PLAYER, player: "Tester", replay: true },
     ]);
-    expect(all.players).toMatchObject([
-      { user: PLAYER, games: 1, wins: 0, rated: false },
-    ]);
+    // nothing was played in it, so there are no points and no rating
+    expect(all.players).toEqual([]);
     const zip = async (ids: string) =>
       Buffer.from(
         await (await asAdminPanel(`/report?ids=${ids}`)).arrayBuffer(),
@@ -408,6 +407,7 @@ describe("the statistics of a match", () => {
         expect(await (await stats(OTHER, gameID)).json()).toMatchObject({
           state: "ready",
           sides: [{ chart: { n: 1 } }, { chart: { n: 1 } }],
+          score: { max: { land: 40 } },
         }),
       { timeout: 60_000, interval: 500 },
     );
@@ -419,7 +419,8 @@ describe("the statistics of a match", () => {
       waiting: 0,
       measured: 1,
       average: { sides: [{ chart: { n: 1 } }, { chart: { n: 1 } }] },
-      ranking: [],
+      rating: { place: 1, history: [{ gameID, result: "loss" }] },
+      ranking: [{ games: 1, losses: 1, me: true }],
     });
     // an admin's own total does not mix in the games of others
     expect(await (await stats(ADMIN)).json()).toMatchObject({ games: 0 });
