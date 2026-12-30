@@ -28,7 +28,6 @@ export interface TspMe {
   name?: string;
   tag?: string;
   avatar?: string;
-  profile?: string;
   site?: string;
   login?: string | null;
 }
@@ -405,7 +404,7 @@ export class TspProfileButton extends LitElement {
     }
     this.rateBusy = false;
   }
-  private rateBox(p: TspGallerySkin, site: string) {
+  private rateBox(p: TspGallerySkin) {
     const r = this.rates;
     const own = !!r?.own.includes(p.id);
     const mine = r?.mine[p.id] ?? 0;
@@ -482,13 +481,6 @@ export class TspProfileButton extends LitElement {
     >
       <div style="font-size:13px;margin-bottom:6px">${avg}</div>
       ${body}
-      <a
-        href=${site + "/skin-gallery.html"}
-        target="_blank"
-        rel="noopener"
-        style="display:block;margin-top:8px;color:#6ea8ff;font-size:12.5px"
-        >${translateText("tsp_profile.comments")}</a
-      >
     </div>`;
   }
   private currentSkin(): TspGallerySkin | null {
@@ -551,7 +543,6 @@ export class TspProfileButton extends LitElement {
 
   // The gallery window: big grid, search, sort, preview and "Use this skin".
   private skinWindow() {
-    const site = this.me?.site ?? "https://teamstats.pro";
     const q = this.skinQuery.trim().toLowerCase();
     const all = this.skins ?? [];
     const list = all
@@ -634,13 +625,6 @@ export class TspProfileButton extends LitElement {
               ${translateText("tsp_profile.gallery_intro")}
             </div>
           </div>
-          <a
-            href=${site + "/skin-creator.html"}
-            target="_blank"
-            rel="noopener"
-            style=${S.main}
-            >${translateText("tsp_profile.create_skin")}</a
-          >
           <button
             style=${S.btn}
             @click=${close}
@@ -732,7 +716,7 @@ export class TspProfileButton extends LitElement {
                             ${translateText("tsp_profile.use")}
                           </button>`
                     }
-                    ${this.rateBox(p, site)}`
+                    ${this.rateBox(p)}`
                 : html`<div style=${S.muted}>
                     ${translateText("tsp_profile.click_skin")}
                   </div>`
@@ -754,13 +738,7 @@ export class TspProfileButton extends LitElement {
                 >${translateText("tsp_profile.free_always")}</b
               >
               ${translateText("tsp_profile.free_text")}
-              <a
-                href=${site + "/skin-creator.html"}
-                target="_blank"
-                rel="noopener"
-                style="color:#6ea8ff"
-                >${translateText("tsp_profile.creator")}</a
-              >${translateText("tsp_profile.free_share")}
+              ${translateText("tsp_profile.creator")}${translateText("tsp_profile.free_share")}
               ${
                 this.reloadAfterPick
                   ? translateText("tsp_profile.pick_now")
@@ -1004,17 +982,6 @@ export class TspProfileButton extends LitElement {
                 <div
                   style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"
                 >
-                  ${
-                    me.profile
-                      ? html`<a
-                          style=${S.main}
-                          href=${me.profile}
-                          target="_blank"
-                          rel="noopener"
-                          >${translateText("tsp_profile.my_games")}</a
-                        >`
-                      : nothing
-                  }
                   ${
                     syncState === "declined" || syncState === "error"
                       ? html`<button

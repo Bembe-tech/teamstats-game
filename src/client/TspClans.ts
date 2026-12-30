@@ -15,11 +15,6 @@ type Role = "leader" | "officer" | "member";
 interface ClanRow {
   tag: string;
   name: string;
-  elo: number | null;
-  rank: number | null;
-  players: number;
-  wins: number;
-  games: number;
   here: number;
   open: boolean;
   led: boolean;
@@ -29,7 +24,6 @@ interface Person {
   id: string;
   name: string;
   avatar: string;
-  player: string | null;
 }
 interface ClanView extends ClanRow {
   about: string;
@@ -49,7 +43,6 @@ interface ClanMe {
   waiting: number;
   applied: string[];
   cooldownUntil: number;
-  linked: boolean;
 }
 export interface ClanCall {
   gameID: string;
@@ -144,7 +137,7 @@ export function shownClans(
   rows: ClanRow[],
   query: string,
   filter: "all" | "here" | "open",
-  sort: "elo" | "players" | "tag",
+  sort: "players" | "tag",
 ): ClanRow[] {
   const q = query
     .trim()
@@ -157,10 +150,9 @@ export function shownClans(
         c.name.toLowerCase().includes(q)) &&
       (filter === "all" || (filter === "here" ? c.here > 0 : c.open)),
   );
-  if (sort === "players")
-    out.sort((a, b) => b.players - a.players || a.tag.localeCompare(b.tag));
-  else if (sort === "tag") out.sort((a, b) => a.tag.localeCompare(b.tag));
-  // the exact tag comes first; the rest keeps the server's order (Clan ELO)
+  // the server's order: most members first
+  if (sort === "tag") out.sort((a, b) => a.tag.localeCompare(b.tag));
+  // the exact tag comes first; the rest keeps its order
   if (q)
     out.sort(
       (a, b) =>
@@ -180,7 +172,7 @@ const STYLE = `
 .tsc :is(input,select,textarea){box-sizing:border-box;padding:10px 12px;border:1px solid #2a3750;border-radius:4px;background:#070b14;color:#fff;font:400 15px/1.3 "Inter",sans-serif}
 .tsc-tools input{flex:1 1 180px;min-width:0}
 .tsc :is(input,select,textarea,button,a):focus-visible{outline:2px solid #57e6ff;outline-offset:2px}
-.tsc-row{display:grid;grid-template-columns:72px minmax(0,1fr) 84px 96px 90px;align-items:center;gap:12px;width:100%;padding:11px 8px;border:0;border-top:1px solid #1f2a3e;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.tsc-row{display:grid;grid-template-columns:72px minmax(0,1fr) 96px 90px;align-items:center;gap:12px;width:100%;padding:11px 8px;border:0;border-top:1px solid #1f2a3e;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .tsc-row:hover{background:#141d30}
 .tsc-row.head{border:0;padding-block:4px;color:#8f9bab;font-size:13px;cursor:default;background:none}
 .tsc-row>:nth-child(3),.tsc-row>:nth-child(4){text-align:right;font-variant-numeric:tabular-nums}
@@ -203,7 +195,7 @@ const STYLE = `
 .tsc-form label.on{display:flex;align-items:center;gap:9px}.tsc-form label.on input{width:18px;height:18px}
 .tsc-form small{font-weight:400;color:#b9c4d6;font-size:13px}
 .tsc-err{margin:12px 0;padding:10px 12px;border-radius:4px;background:#3a141b;color:#ffc4cb}
-@media (min-width:1024px) and (max-width:1279px){.tsc-row{grid-template-columns:64px minmax(0,1fr) 72px 60px}.tsc-row>:nth-child(5){display:none}}
+@media (min-width:1024px) and (max-width:1279px){.tsc-row{grid-template-columns:64px minmax(0,1fr) 60px 72px}}
 @media (max-width:639px){.tsc-tools input{flex-basis:100%}.tsc-tools select{flex:1 1 40%;min-width:0;padding-inline:8px}.tsc-row{grid-template-columns:62px minmax(0,1fr) 56px;gap:8px}.tsc-row>:nth-child(n+4){display:none}.tsc :is(input,select,textarea){font-size:16px}}
 `;
 
@@ -212,14 +204,13 @@ export class TspClans extends LitElement {
   @state() private user: TspMe | null = null;
   @state() private me: ClanMe | null = null;
   @state() private rows: ClanRow[] | null = null;
-  @state() private statsReady = true;
   @state() private view: "list" | "clan" | "create" = "list";
   @state() private clan: ClanView | null = null;
   @state() private error = "";
   @state() private busy = false;
   @state() private query = "";
   @state() private filter: "all" | "here" | "open" = "all";
-  @state() private sort: "elo" | "players" | "tag" = "elo";
+  @state() private sort: "players" | "tag" = "players";
   @state() private limit = PAGE;
   // the button that asks "sure?" right now
   @state() private sure = "";
@@ -250,11 +241,8 @@ export class TspClans extends LitElement {
   }
   private async loadList() {
     try {
-      const d = await api<{ clans: ClanRow[]; statsReady: boolean }>(
-        "/api/tsp/clans",
-      );
+      const d = await api<{ clans: ClanRow[] }>("/api/tsp/clans");
       this.rows = d.clans;
-      this.statsReady = d.statsReady;
     } catch (e) {
       this.rows = this.rows ?? [];
       this.error = (e as Error).message;
@@ -364,7 +352,6 @@ export class TspClans extends LitElement {
             (this.sort = (e.target as HTMLSelectElement)
               .value as typeof this.sort)}
         >
-          <option value="elo">${translateText("tsp_clans.by_elo")}</option>
           <option value="players">
             ${translateText("tsp_clans.by_players")}
           </option>
@@ -372,16 +359,10 @@ export class TspClans extends LitElement {
         </select>
       </div>
       ${
-        this.statsReady
-          ? nothing
-          : html`<p>${translateText("tsp_clans.no_elo")}</p>`
-      }
-      ${
         all.length
           ? html`<div class="tsc-row head">
                 <span>${translateText("tsp_clans.tag")}</span
                 ><span>${translateText("tsp_clans.clan")}</span
-                ><span>${translateText("tsp_clans.elo")}</span
                 ><span>${translateText("tsp_clans.players")}</span
                 ><span>${translateText("tsp_clans.joining")}</span>
               </div>
@@ -393,23 +374,8 @@ export class TspClans extends LitElement {
                     @click=${() => void this.open(c.tag)}
                   >
                     <span class="tsc-tag">${c.tag}</span>
-                    <span class="tsc-cut"
-                      >${
-                        c.name ||
-                        html`<span class="tsc-dim"
-                          >${translateText("tsp_clans.won_of", { wins: c.wins, games: c.games })}</span
-                        >`
-                      }
-                      ${
-                        c.here
-                          ? html`<span class="tsc-dim"
-                              >${translateText("tsp_clans.here", { n: c.here })}</span
-                            >`
-                          : nothing
-                      }</span
-                    >
-                    <span>${c.elo ?? translateText("tsp_look.none")}</span>
-                    <span>${c.players || c.here}</span>
+                    <span class="tsc-cut">${c.name}</span>
+                    <span>${c.here}</span>
                     <span
                       >${c.open ? translateText("tsp_clans.open") : translateText("tsp_clans.apply")}</span
                     >
@@ -482,7 +448,6 @@ export class TspClans extends LitElement {
             ? nothing
             : html`<p>
                 ${translateText("tsp_clans.no_leader_apply", { tag: c.tag })}
-                ${this.joinAtOnce(c)}
               </p>`
         }
         <form
@@ -507,25 +472,7 @@ export class TspClans extends LitElement {
             </button>
           </div>
         </form>`;
-    return html`<p>
-      ${translateText("tsp_clans.no_leader", { tag: c.tag })}
-      ${this.joinAtOnce(c)}
-    </p>`;
-  }
-
-  /** How a player of the clan gets in without an answer. */
-  private joinAtOnce(c: ClanView) {
-    return this.me?.linked
-      ? translateText("tsp_clans.at_once")
-      : html`${translateText("tsp_clans.play_for", { tag: c.tag })}
-          <a
-            href=${(this.user?.site ?? "") + "/account.html"}
-            target="_blank"
-            rel="noopener"
-            style="color:#57e6ff"
-            >${translateText("tsp_clans.link_player")}</a
-          >
-          ${translateText("tsp_clans.and_at_once")}`;
+    return html`<p>${translateText("tsp_clans.no_leader", { tag: c.tag })}</p>`;
   }
 
   private person(p: Person, line: string, acts: unknown) {
@@ -537,13 +484,6 @@ export class TspClans extends LitElement {
       }
       <div>
         <b>${p.name}</b>
-        ${
-          p.player && p.player !== p.name
-            ? html`<span class="tsc-dim"
-                >${translateText("tsp_clans.plays_as", { name: p.player })}</span
-              >`
-            : nothing
-        }
         <div class="tsc-dim">${line}</div>
       </div>
       ${acts}
@@ -619,24 +559,6 @@ export class TspClans extends LitElement {
       | null;
     return html`<div class="tsc-big"><b>${c.tag}</b><span>${c.name}</span></div>
       <ul class="tsc-nums">
-        ${
-          c.elo === null
-            ? nothing
-            : html`<li>
-                <b>${c.elo}</b
-                >${c.rank ? translateText("tsp_clans.elo_place", { rank: c.rank }) : translateText("tsp_clans.elo")}
-              </li>`
-        }
-        ${
-          c.games
-            ? html`<li>
-                <b
-                  >${translateText("tsp_clans.n_of", { n: c.wins, all: c.games })}</b
-                >
-                ${translateText("tsp_clans.won_season")}
-              </li>`
-            : nothing
-        }
         <li><b>${c.here}</b> ${translateText("tsp_clans.members_here")}</li>
       </ul>
       ${c.about ? html`<p>${c.about}</p>` : nothing}
@@ -675,17 +597,6 @@ export class TspClans extends LitElement {
                 >${translateText("tsp_clans.discord")}</a
               >`
             : nothing
-        }
-        ${
-          c.own || !this.user?.site
-            ? nothing
-            : html`<a
-                class="tsc-btn"
-                href=${`${this.user.site}/clan/${c.tag}`}
-                target="_blank"
-                rel="noopener"
-                >${translateText("tsp_clans.stats")}</a
-              >`
         }
       </div>
       ${this.renderJoin(c)}

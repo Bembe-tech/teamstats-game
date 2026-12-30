@@ -73,13 +73,12 @@ afterAll(() => {
 });
 
 describe("the front's scenarios", () => {
-  it("lists the gallery's, with the way to it and to the editor", async () => {
+  it("lists the gallery's, without links to the site", async () => {
     const list = await (await get("/api/tsp/scenarios")).json();
     expect(list.failed).toBe(false);
     expect(list.items).toHaveLength(1);
     expect(list.items[0]).toMatchObject({ ...item, teams: 0, rating: 0 });
-    expect(list.gallery).toMatch(/\/scenario-gallery\.html$/);
-    expect(list.editor).toMatch(/\/scenario-editor\.html$/);
+    expect(Object.keys(list).sort()).toEqual(["failed", "items"]);
   });
 
   it("asks the gallery only for scenarios it lists, and known files", async () => {

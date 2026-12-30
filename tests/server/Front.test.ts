@@ -54,7 +54,9 @@ beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "front-"));
   // the front finds static/ next to its own folder
   fs.mkdirSync(path.join(dir, "teamstats"));
-  for (const file of ["front.cjs", "trainer.cjs"])
+  for (const file of fs
+    .readdirSync(path.join(root, "teamstats"))
+    .filter((f) => f.endsWith(".cjs")))
     fs.copyFileSync(
       path.join(root, "teamstats", file),
       path.join(dir, "teamstats", file),
