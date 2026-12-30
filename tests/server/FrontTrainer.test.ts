@@ -240,6 +240,30 @@ describe("the 1v1 bot training", () => {
   });
 });
 
+// as teamstats.pro asks for the file of a match or of the best speedrun
+const data = (
+  id: string,
+  game: string,
+  change: object = {},
+  url = "TRAIN2",
+) => {
+  const b = Buffer.from(
+    JSON.stringify({
+      id,
+      game,
+      aud: "teamstats-bot-data",
+      exp: Date.now() + 60_000,
+      ...change,
+    }),
+  ).toString("base64url");
+  const sig = crypto
+    .sign(null, Buffer.from(b), keys.privateKey)
+    .toString("base64url");
+  return fetch(`${base}/api/tsp/trainer/data/${url}`, {
+    headers: { Authorization: `Bearer ${b}.${sig}` },
+  });
+};
+
 describe("the bot's speedruns", () => {
   it("shows the recorded runs and opens the best one", async () => {
     const { version, runs } = JSON.parse(
@@ -264,29 +288,35 @@ describe("the bot's speedruns", () => {
     for (const id of [NOBODY, "guest"])
       expect((await ask(id, url)).status).toBe(404);
   });
+
+  it("gives teamstats.pro the best one for its Replay Player, from the start of play", async () => {
+    const { speedruns } = await (await ask(PLAYER, "/api/tsp/trainer")).json();
+    const run = (id: string) =>
+      data(id, speedruns.replay, {}, speedruns.replay);
+    // made by the server itself when it starts
+    await vi.waitFor(async () => expect((await run(PLAYER)).status).toBe(200), {
+      timeout: 120_000,
+      interval: 1000,
+    });
+    const file = gunzipSync(
+      Buffer.from(await (await run(PLAYER)).arrayBuffer()),
+    );
+    const header = JSON.parse(
+      file.subarray(4, 4 + file.readUInt32LE(0)).toString(),
+    );
+    expect(header).toMatchObject({
+      map: "Australia",
+      spawnEnd: 0,
+      ticks: speedruns.best * 10,
+    });
+    expect(header.frameTicks.at(-1)).toBe(header.ticks);
+    expect((await run(NOBODY)).status).toBe(404);
+  }, 150_000);
 });
 
 describe("the statistics of a match", () => {
   const stats = async (id: string, game = "") =>
     ask(id, "/api/tsp/trainer/stats" + (game && `?game=${game}`));
-  // as teamstats.pro asks for the file of soothxng tool
-  const data = (id: string, game: string, change: object = {}) => {
-    const b = Buffer.from(
-      JSON.stringify({
-        id,
-        game,
-        aud: "teamstats-bot-data",
-        exp: Date.now() + 60_000,
-        ...change,
-      }),
-    ).toString("base64url");
-    const sig = crypto
-      .sign(null, Buffer.from(b), keys.privateKey)
-      .toString("base64url");
-    return fetch(`${base}/api/tsp/trainer/data/TRAIN2`, {
-      headers: { Authorization: `Bearer ${b}.${sig}` },
-    });
-  };
 
   it("are counted after it and only its player and the admin see them", async () => {
     vi.spyOn(console, "debug").mockImplementation(() => {});

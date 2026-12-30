@@ -6,7 +6,8 @@
 //   POST /api/tsp/trainer/comment  { gameID, text }
 //   GET  /api/tsp/trainer also tells how fast the bot is in speedruns (bot-speedruns.json, below)
 //   GET  /api/tsp/trainer/stats    all my games together, or ?game=<gameID> (trainer-analysis.cjs)
-//   GET  /api/tsp/trainer/data/<gameID>   for soothxng tool on teamstats.pro, with a ticket signed by the site
+//   GET  /api/tsp/trainer/data/<gameID>   for soothxng tool on teamstats.pro, with a ticket signed by the site;
+//        with the id of the best speedrun: the file of the site's Replay Player (speedrun-replay.cjs)
 //   GET  /api/tsp/trainer/report   ?what=new|all, admin only: one .zip with the games and the comments
 // The games are kept apart from "Last games": <dir>/index.json and <dir>/<gameID>.json.gz. A report's
 // games are watched again by the bot's developer with scripts/trainer/ReplayTrainerGame.ts.
@@ -106,10 +107,13 @@ try {
   // none recorded
 }
 
+const bestRun = () =>
+  speedruns?.runs.reduce((a, b) => (b.time < a.time ? b : a)) ?? null;
+
 function speedrunStats() {
   if (!speedruns) return null;
   const { runs, version, made } = speedruns;
-  const best = runs.reduce((a, b) => (b.time < a.time ? b : a));
+  const best = bestRun();
   return {
     map: "Australia",
     version,
@@ -263,6 +267,13 @@ module.exports = function trainer({ dir, build, ...front }) {
   }
   const recordFile = (id) => path.join(dir, `${id}.json.gz`);
   const analysis = require("./trainer-analysis.cjs")({ dir, recordFile, save });
+  const best = bestRun();
+  const bestReplay = require("./speedrun-replay.cjs")({
+    dir,
+    run: best,
+    record: best && speedrunRecord(best.id, build || "DEV"),
+    analysis,
+  });
   let writing = Promise.resolve();
   function save() {
     const data = JSON.stringify({ lastReport, games: index });
@@ -373,6 +384,11 @@ module.exports = function trainer({ dir, build, ...front }) {
       String(req.headers.authorization || "").replace(/^Bearer /, ""),
       "teamstats-bot-data",
     );
+    if (best && t && t.game === gameID && gameID === best.id) {
+      if (!(await rightsOf(String(t.id))).trainer)
+        return front.sendJson(res, 404, { error: "not found" });
+      return bestReplay.send(res, front.sendJson);
+    }
     const g =
       t &&
       t.game === gameID &&
@@ -396,6 +412,7 @@ module.exports = function trainer({ dir, build, ...front }) {
     res.end(body);
   }
 
+  bestReplay.prepare();
   // matches from before the statistics, or cut off by a restart
   for (const g of finished()) analysis.add(g, false);
 

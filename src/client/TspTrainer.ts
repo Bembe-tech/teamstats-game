@@ -49,6 +49,8 @@ export interface TrainerInfo {
 }
 
 const PATH = "/api/tsp/trainer";
+// the bot's best speedrun in the Replay Player of the site (teamstats/speedrun-replay.cjs)
+const REPLAY_PLAYER = "https://teamstats.pro/replay-player.html?play=1&bot=";
 const CHOICE_KEY = "tsp.trainer.choice";
 const MAX_COMMENT = 3000;
 const PAGE = 20;
@@ -382,7 +384,11 @@ export class TspTrainer extends LitElement {
                   ${fact("tsp_trainer.runs", r.runs)}
                 </dl>
               </div>
-              <a class="tst-go" href=${"/game/" + r.replay}
+              <a
+                class="tst-go"
+                href=${REPLAY_PLAYER + encodeURIComponent(r.replay)}
+                target="_blank"
+                rel="noopener"
                 >${translateText("tsp_trainer.watch_best")}</a
               >`
           : html`<p style="margin-top:14px">

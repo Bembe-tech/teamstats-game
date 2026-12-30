@@ -13,16 +13,16 @@ const os = require("os");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const SCRIPT = path.join(ROOT, "scripts", "trainer", "analyse.ts");
+const script = (name) => path.join(ROOT, "scripts", "trainer", name);
 const TIMEOUT_MS = 15 * 60 * 1000;
 const MAX_HEAP_MB = 1536;
 const EXIT = { 0: 1, 3: "old", 4: "short" };
 
-/** One replay; resolves with the value of game.stats. */
-function replay(record, full, short) {
+/** One replay by a script of scripts/trainer/; resolves with the value of game.stats. */
+function replay(name, record, ...out) {
   return new Promise((resolve) => {
     let err = "";
-    const child = fork(SCRIPT, [record, full, short], {
+    const child = fork(script(name), [record, ...out], {
       cwd: ROOT,
       execArgv: ["--import", "tsx", `--max-old-space-size=${MAX_HEAP_MB}`],
       stdio: ["ignore", "ignore", "pipe", "ipc"],
@@ -102,9 +102,13 @@ module.exports = function analysis({ dir, recordFile, save }) {
     busy = true;
     while (queue.length) {
       const g = queue.shift();
+      if (typeof g === "function") {
+        await g().catch((e) => console.error("Trainer statistics:", e.message));
+        continue;
+      }
       const id = g.gameID;
       const tmp = [fullFile(id) + ".tmp", shortFile(id) + ".tmp"];
-      let result = await replay(recordFile(id), ...tmp);
+      let result = await replay("analyse.ts", recordFile(id), ...tmp);
       if (result === 1)
         try {
           await fs.promises.rename(tmp[0], fullFile(id));
@@ -140,6 +144,11 @@ module.exports = function analysis({ dir, recordFile, save }) {
       if (g.stats !== undefined || queue.includes(g)) return;
       if (first) queue.unshift(g);
       else queue.push(g);
+      void run();
+    },
+    /** Another replay that waits in the same line, before the matches: an async function. */
+    first(job) {
+      queue.unshift(job);
       void run();
     },
     remove,
@@ -180,3 +189,4 @@ module.exports = function analysis({ dir, recordFile, save }) {
   };
 };
 module.exports.chart = chart;
+module.exports.replay = replay;
