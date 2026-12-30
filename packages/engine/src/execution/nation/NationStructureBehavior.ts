@@ -51,6 +51,7 @@ import {
   trainerCityStack,
   trainerMaxCities,
   trainerOpponentOf,
+  trainerPostPlan,
   trainerSiloWar,
   trainerTribesGone,
   trainerPolicy,
@@ -365,6 +366,21 @@ const PROACTIVE_DEFENSE_POST_HOSTILE_TROOP_RATIO: Partial<
 
 /** Random tiles tried when looking for a defense post spot */
 const DEFENSE_POST_SAMPLE_ATTEMPTS = 150;
+
+// TRAINER.PRO posts (trainerPosts): border tiles with the opponent that are worth one, how near
+// a city or silo makes a stretch count double, and the eight ways inland from the border
+const TRAINER_POST_MIN_FRONT = 20;
+const TRAINER_POST_DEAR_DIST = 100;
+const TRAINER_POST_SIDES: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
 
 // Reusable neighbor buffer for hot loops; the simulation is single-threaded.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -709,14 +725,92 @@ export class NationStructureBehavior implements NukeFund {
     return true;
   }
 
+  /**
+   * TRAINER.PRO (Kris, 2026-12-30: "should build at least one defense post"): around a post an
+   * attack loses five times the troops and is three times slower, for 50k gold, and it has to
+   * stand before the big attack starts. One at a time, where it covers the most of our border
+   * with the opponent, and stretches near our cities and silo first.
+   */
+  private trainerPosts(): boolean {
+    const game = this.game;
+    const player = this.player;
+    const plan = trainerPostPlan(game, this.trainerName());
+    if (plan === null || this.trainerBuilding()) return false;
+    const type = UnitType.DefensePost;
+    if (game.config().isUnitDisabled(type)) return false;
+    if (this.cityCount() < plan.cities) return false;
+    if (player.gold() < this.cost(type) * BigInt(plan.gold)) return false;
+    const opponent = trainerOpponentOf(game, player);
+    if (opponent === null || !player.sharesBorderWith(opponent)) return false;
+    // Posts left behind by a border that moved on still count for the price
+    if (player.units(type).length >= plan.posts * 2) return false;
+    // Far ahead, the gold does more elsewhere
+    if (
+      game.config().maxTroops(player) >
+      game.config().maxTroops(opponent) * 1.5
+    ) {
+      return false;
+    }
+    const range = game.config().defensePostRange();
+    const front = this.borderTilesFacing(new Set([opponent]));
+    // A short touch or a border already covered needs none
+    if (front.length < TRAINER_POST_MIN_FRONT) return false;
+    if (
+      this.countDefensePostsNearFront(front, range, plan.posts) >= plan.posts
+    ) {
+      return false;
+    }
+    const dear = player.units(UnitType.City, UnitType.MissileSilo);
+    const near = TRAINER_POST_DEAR_DIST ** 2;
+    const posts = player.units(type);
+    const step = Math.ceil(front.length / 200);
+    const open: { tile: TileRef; weight: number }[] = [];
+    for (let i = 0; i < front.length; i += step) {
+      const tile = front[i];
+      const within = (u: Unit, d2: number) =>
+        game.euclideanDistSquared(u.tile(), tile) <= d2;
+      if (posts.some((u) => within(u, range * range))) continue;
+      open.push({ tile, weight: dear.some((u) => within(u, near)) ? 2 : 1 });
+    }
+    let best: { tile: TileRef; score: number } | null = null;
+    const deep = Math.floor(range / 3);
+    const every = Math.ceil(open.length / 30);
+    for (let i = 0; i < open.length; i += every) {
+      const x = game.x(open[i].tile);
+      const y = game.y(open[i].tile);
+      for (const [dx, dy] of TRAINER_POST_SIDES) {
+        if (!game.isValidCoord(x + dx * deep, y + dy * deep)) continue;
+        const tile = game.ref(x + dx * deep, y + dy * deep);
+        if (game.owner(tile) !== player) continue;
+        let score = 0;
+        let edge = Infinity;
+        for (const f of open) {
+          const d = game.euclideanDistSquared(tile, f.tile);
+          edge = Math.min(edge, d);
+          if (d <= range * range) score += f.weight;
+        }
+        // Not on the border itself, where the first tiles taken take the post with them
+        if (edge < (deep * deep) / 2) continue;
+        if (best !== null && score <= best.score) continue;
+        if (player.canBuild(type, tile) === false) continue;
+        best = { tile, score };
+      }
+    }
+    if (best === null) return false;
+    game.addExecution(new ConstructionExecution(player, type, best.tile));
+    this.trainerOrderTick = game.ticks();
+    return true;
+  }
+
   handleStructures(): boolean {
     this.updateNukeFund();
+    if (this.trainerPosts()) return true;
 
     // Defense posts are handled outside the normal pacing/counter system:
     // they don't increment placementsCount or lastStructureTick, and they
     // are never built as the very first structure.
     if (
-      // TRAINER.PRO: no defense posts (strong players saw them land in random spots)
+      // TRAINER.PRO: only trainerPosts (strong players saw these land in random spots)
       !isTrainerGame(this.game) &&
       this.placementsCount > 0 &&
       !this.game.config().isUnitDisabled(UnitType.DefensePost)

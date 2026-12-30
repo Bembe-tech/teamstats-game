@@ -67,6 +67,9 @@ export interface TrainerPolicy {
     cityStack?: number; // with this many cities the next ones are levels of the first, which are there at once; 0 = always a new city where there is room
     spread?: number; // 1 = buildings out of reach of one hydrogen bomb from each other where there is room; 0 = of one atom bomb
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
+    posts?: number; // defense posts along our border with the opponent (trainerPosts); 0 = none
+    postCities?: number; // cities before the first of them; 2 by default
+    postGold?: number; // gold to have before one, times its price, so it never slows the cities down; 8 by default
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
   };
   // Solo speedruns only (SpeedrunFinish.ts): hydrogen bombs on far tribes at the end
@@ -226,6 +229,22 @@ export function trainerCityStack(
   if (!isTrainerGame(game)) return null;
   const stack = trainerPolicy(game, playerName)?.structures?.cityStack ?? 0;
   return stack >= 1 ? Math.round(stack) : null;
+}
+
+/** Defense posts the trainer bot keeps at its border with the opponent, and from how many cities on. */
+export function trainerPostPlan(
+  game: Game,
+  playerName?: string,
+): { posts: number; cities: number; gold: number } | null {
+  if (!isTrainerGame(game)) return null;
+  const learned = trainerPolicy(game, playerName)?.structures;
+  const posts = Math.round(clamp(learned?.posts, 0, 6) ?? 0);
+  if (posts === 0) return null;
+  return {
+    posts,
+    cities: Math.round(clamp(learned?.postCities, 0, 5) ?? 2),
+    gold: Math.round(clamp(learned?.postGold, 1, 100) ?? 8),
+  };
 }
 
 /** The policy's spawnRoom. */

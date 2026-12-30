@@ -185,3 +185,55 @@ test("1v1 Trainer bot: answers the opponent's spawn from its list", async () => 
   expect(at(140, 100)).toBeNull();
   expect(trainerSpawnReply(game, undefined, "bot")).toBeNull();
 });
+
+// Kris (2026-12-30): "should build at least one defense post"
+describe("1v1 Trainer bot: defense posts at the border with the human", () => {
+  const play = async (structures: object, gold = 4_000_000n) => {
+    const { game, bot, human } = await match({
+      attack: {},
+      structures: { siloWar: 1, maxCities: 2, ...structures },
+    });
+    for (const y of [20, 100])
+      bot.buildUnit(UnitType.City, game.ref(40, y), {});
+    // An even match: far ahead the bot builds none
+    for (const y of [20, 60, 100, 140])
+      human.buildUnit(UnitType.City, game.ref(180, y), {});
+    bot.addGold(gold - bot.gold());
+    const structuresOf = new NationStructureBehavior(
+      new PseudoRandom(1),
+      game,
+      bot,
+    );
+    for (let i = 0; i < 40; i++) {
+      structuresOf.handleStructures();
+      game.executeNextTick();
+    }
+    return { game, posts: bot.units(UnitType.DefensePost) };
+  };
+
+  test("as many as the numbers say, near the border and apart", async () => {
+    const { game, posts } = await play({ posts: 2, postCities: 2 });
+    expect(posts).toHaveLength(2);
+    const range = game.config().defensePostRange();
+    for (const post of posts) {
+      // The border is at x = 119
+      expect(119 - game.x(post.tile())).toBeGreaterThan(3);
+      expect(119 - game.x(post.tile())).toBeLessThan(range / 2);
+    }
+    expect(
+      Math.abs(game.y(posts[0].tile()) - game.y(posts[1].tile())),
+    ).toBeGreaterThan(range);
+  });
+
+  test("only with several times its price in gold", async () => {
+    const numbers = { posts: 2, postCities: 2, postGold: 8 };
+    expect((await play(numbers, 300_000n)).posts).toHaveLength(0);
+    // 50k for the first, 100k for the second
+    expect((await play(numbers, 500_000n)).posts).toHaveLength(1);
+  });
+
+  test("none before enough cities, and none without the number", async () => {
+    expect((await play({ posts: 2, postCities: 5 })).posts).toHaveLength(0);
+    expect((await play({})).posts).toHaveLength(0);
+  });
+});

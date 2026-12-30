@@ -88,9 +88,14 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["structures.siloCities", 1, 10, 2, true],
   ["structures.siloWar", 1, 1, 1],
   ["structures.spread", 1, 1, 1],
+  // Bots hardly ever throw their whole army at each other, humans do: self-play would find
+  // that posts are a waste (Kris's win, 2026-12-30), so training keeps what is there
+  ["structures.posts", 0, 6, 3, true],
 ];
 
-const FREE = PARAMS.filter(([, lo, hi]) => hi > lo);
+const FREE = PARAMS.filter(
+  ([k, lo, hi]) => hi > lo && k !== "structures.posts",
+);
 
 // Whole ways of playing 1v1: training can leave a style that is only locally best, and a
 // challenger must hold up against them (beating only itself goes round in circles).
