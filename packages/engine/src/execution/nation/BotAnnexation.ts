@@ -31,11 +31,15 @@ export function walledInBots(
 // left to be annexed for free, and the bots walling them in go first. `lookahead` (TRAINER.PRO,
 // Kris/Bembe 2026-10-13: bot choice decides how fast you grow) also counts the land of the bots
 // behind a front bot that only taking it opens up, shared between the front bots touching them.
+// `landCost` is what a bot's land costs us besides its army, `wallWeight` how much the land it
+// helps to wall in counts.
 export function planBotAttacks(
   game: Game,
   player: Player,
   bots: Player[],
   lookahead = 0,
+  landCost: (bot: Player) => number = () => 0,
+  wallWeight = 1,
 ): Player[] {
   const scanner = new BotScanner(game, player);
   const region = new Map<Player, BotSurroundings>();
@@ -99,8 +103,10 @@ export function planBotAttacks(
 
   // Most land per bot troop, counting the land it walls in (and opens up)
   const value = (bot: Player) =>
-    (bot.numTilesOwned() + (walledIn.get(bot) ?? 0) + (opensUp.get(bot) ?? 0)) /
-    Math.max(1, bot.troops());
+    (bot.numTilesOwned() +
+      (walledIn.get(bot) ?? 0) * wallWeight +
+      (opensUp.get(bot) ?? 0)) /
+    (Math.max(1, bot.troops()) + landCost(bot));
   const byValue = (a: Player, b: Player) => value(b) - value(a);
   const targets = bots
     .filter((bot) => {

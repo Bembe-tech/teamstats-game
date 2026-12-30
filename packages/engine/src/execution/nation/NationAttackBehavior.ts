@@ -1814,11 +1814,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     let ordered: Player[];
     if (this.annexesBots()) {
+      const learned = trainerAttackPlan(this.game, this.player.name());
+      const land = learned?.tribeLand ?? 0;
       ordered = planBotAttacks(
         this.game,
         this.player,
         bots,
-        trainerAttackPlan(this.game, this.player.name())?.lookahead ?? 0,
+        learned?.lookahead ?? 0,
+        land > 0 ? (bot) => this.botLandLoss(bot) * land : undefined,
+        learned?.tribeWall,
       );
     } else {
       const density = (p: Player) => p.troops() / p.numTilesOwned();
@@ -1977,7 +1981,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (!this.annexesBots()) return;
     const bots = this.neighboringBots();
     if (bots.length === 0) return;
-    const troops = Math.floor(this.homeTroops() / 100);
+    // Most of it is lost before the bot is handed over, so a speedrun sends far less
+    const part =
+      trainerAttackPlan(this.game, this.player.name())?.annexPart ?? 100;
+    const troops = Math.floor(this.homeTroops() / part);
     if (troops < 1) return;
     for (const bot of walledInBots(this.game, this.player, bots)) {
       this.send(new AttackExecution(troops, this.player, bot.id()), troops);
@@ -2422,6 +2429,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return Math.ceil(this.homeTroops() * 0.05);
   }
 
+  // A few free tiles late in a speedrun kept nearly the whole army busy for up to 12 seconds
+  private freeLandCap(): number {
+    const speedrun = speedrunPlan(this.game, this.player.name());
+    return speedrun === null
+      ? Infinity
+      : Math.floor(this.player.troops() * speedrun.freeShare);
+  }
+
   // `opponent` is a player we take on on purpose (retaliation, runaway leader):
   // it doesn't count toward troopSendCap's threats, and troops already
   // attacking it count toward the too-weak check
@@ -2451,7 +2466,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       troops,
       target.isPlayer()
         ? this.troopSendCap(opponent)
-        : this.expansionTroopCap(),
+        : Math.min(this.expansionTroopCap(), this.freeLandCap()),
     );
 
     if (troops < 1) {
@@ -2841,7 +2856,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
           ) {
             return 0;
           }
-          const want = target.troops() * ratio - stack;
+          const need =
+            plan!.tribeNeed > 0
+              ? this.botLandLoss(target) * plan!.tribeNeed
+              : 0;
+          const want = Math.max(target.troops() * ratio, need) - stack;
           return want >= 1 && want <= maxTroops ? want : 0;
         }
         // Top up what already attacks the bot, or wait until we can send it all
@@ -2860,6 +2879,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const stack = Math.max(1, bot.troops() / CHEAPEST_TROOP_RATIO);
     const tiles = Math.max(0, bot.numTilesOwned() - 100);
     return Math.max(stack, tiles * this.botTileLoss(bot, stack));
+  }
+
+  // Troops lost on all of the bot's land, at the cheapest loss rate
+  private botLandLoss(bot: Player): number {
+    const stack = Math.max(1, bot.troops() / CHEAPEST_TROOP_RATIO);
+    return bot.numTilesOwned() * this.botTileLoss(bot, stack);
   }
 
   // Troops lost per tile at that stack: Impossible reads the terrain on a 6x6 grid

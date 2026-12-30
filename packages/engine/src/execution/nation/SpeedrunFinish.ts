@@ -20,6 +20,7 @@ export interface SpeedrunPlan {
   stopShare: number; // no more cities once we own this share of the land: gold for the bombs
   finishShare: number; // from this share on, the army goes all out:
   finishHome: number; // only this share of the troop cap stays home
+  freeShare: number; // most of the troops at home that go into free land at once
   silos: number;
   bombs: number;
 }
@@ -39,6 +40,7 @@ export function speedrunPlan(
     stopShare: num(s.stopShare, 0.05, 1, 0.35),
     finishShare: num(s.finishShare, 0.05, 1, 1),
     finishHome: num(s.finishHome, 0.02, 0.6, 0.33),
+    freeShare: num(s.freeShare, 0.005, 1, 1),
     silos: Math.round(num(s.silos, 1, 6, 2)),
     bombs: Math.round(num(s.bombs, 0, 10, 4)),
   };

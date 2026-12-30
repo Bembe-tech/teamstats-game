@@ -46,6 +46,10 @@ export interface TrainerPolicy {
     tribeRatio?: number; // an attack on a tribe carries this many times its troops; under 1 = worked out per tile
     landFirst?: number; // 1 = tribes only in the order of land per troop; 0 = coast, wrapped and contested ones first
     tribeTopUp?: number; // more troops into an attack on a tribe only once it is down to this many times the tribe's; 0 = always
+    annexPart?: number; // one in this many of the troops at home goes at a walled-in tribe, which makes it hand itself over; 100 by default
+    tribeNeed?: number; // an attack on a tribe carries at least this many times what its land costs; 0 = off
+    tribeWall?: number; // weight of the land that taking a tribe helps to wall in; 1 by default
+    tribeLand?: number; // weight of the losses on a tribe's land when choosing one, next to its army; 0 = off
     opening?: number; // share of our troops sent into free land each second of the opening, so the army grows; 0 = off
     openingTicks?: number; // that long after the spawn phase, then openingLate
     openingTribes?: number; // tribes are attacked too from this many ticks after the spawn phase on; 600 = only once the free land is gone
@@ -69,6 +73,7 @@ export interface TrainerPolicy {
     stopShare?: number;
     finishShare?: number;
     finishHome?: number;
+    freeShare?: number;
     silos?: number;
     bombs?: number;
   };
@@ -366,6 +371,10 @@ export interface TrainerAttackPlan {
   tribeRatio: number | null;
   landFirst: boolean;
   tribeTopUp: number;
+  annexPart: number;
+  tribeNeed: number;
+  tribeWall: number;
+  tribeLand: number;
   opening: {
     share: number;
     ticks: number;
@@ -431,6 +440,10 @@ export function trainerAttackPlan(
           },
     landFirst: (learned?.landFirst ?? 0) >= 0.5,
     tribeTopUp: clamp(learned?.tribeTopUp, 0, 5) ?? 0,
+    annexPart: clamp(learned?.annexPart, 20, 10000) ?? 100,
+    tribeNeed: clamp(learned?.tribeNeed, 0, 3) ?? 0,
+    tribeWall: clamp(learned?.tribeWall, 0, 50) ?? 1,
+    tribeLand: clamp(learned?.tribeLand, 0, 100) ?? 0,
     contactShare: contactShare < 0.1 ? null : contactShare,
     holdForHydro: (learned?.holdForHydro ?? 0) >= 0.5,
     contactRatio: contactRatio < 0.1 ? null : contactRatio,
