@@ -3973,7 +3973,7 @@
     "how": "How the rating is counted",
     "how_1": "The rating compares you with our bot, which always stands at {n}. At the same number you win every second match.",
     "how_2": "A win raises it, and a quick win raises it more. A loss lowers it, and the longer you hold out the less you lose.",
-    "how_3": "Leaving a match counts as a loss, except in the first minute.",
+    "how_3": "Leaving a match counts as a loss, except in the first minute. A match in which you did not spawn does not count.",
     "how_4": "Matches count from {date}. Older ones do not.",
     "l": "L",
     "last_matches": "Last matches",

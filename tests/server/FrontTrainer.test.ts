@@ -85,11 +85,12 @@ const adminTicket = (change: object = {}) => {
     .toString("base64url");
   return `${b}.${sig}`;
 };
-const asAdminPanel = (url: string, ticket = adminTicket()) =>
+const asAdminPanel = (url: string, ticket = adminTicket(), json?: object) =>
   fetch(`${base}/api/tsp/trainer${url}`, {
     headers: { "x-tsp-admin": ticket },
+    ...(json && { method: "POST", body: JSON.stringify(json) }),
   });
-const finish = (gameID: string, winner: unknown) =>
+const finish = (gameID: string, winner: unknown, spawn = true) =>
   fetch(base + "/internal/game-record", {
     method: "POST",
     headers: { "x-tsp-internal": "inner" },
@@ -105,7 +106,14 @@ const finish = (gameID: string, winner: unknown) =>
           { clientID: "AAAA1111", username: "Tester", persistentID: "secret" },
         ],
       },
-      turns: [],
+      turns: spawn
+        ? [
+            {
+              turnNumber: 1,
+              intents: [{ type: "spawn", tile: 5, clientID: "AAAA1111" }],
+            },
+          ]
+        : [],
     }),
   });
 
@@ -435,6 +443,55 @@ describe("the statistics of a match", () => {
       404,
     );
   }, 90_000);
+});
+
+describe("a match that should not count", () => {
+  const change = (what: string, ids: string[], ticket = adminTicket()) =>
+    asAdminPanel("/admin", ticket, { do: what, ids });
+  const admin = async () => (await asAdminPanel("/admin")).json();
+  const row = async (id: string) =>
+    (await admin()).games.find((g: { gameID: string }) => g.gameID === id);
+  const played = async () =>
+    (await (await ask(PLAYER, "/api/tsp/trainer/stats")).json()).games;
+
+  it("is left out when the player never spawned", async () => {
+    const { gameID } = await (
+      await ask(PLAYER, "/api/tsp/trainer/start", { map: "Asia" })
+    ).json();
+    await finish(gameID, null, false);
+    expect(await row(gameID)).toMatchObject({ noSpawn: true, counts: false });
+    expect(await row("TRAIN1")).toMatchObject({ noSpawn: false, counts: true });
+    expect(await played()).toBe(1);
+  });
+
+  it("can be excluded by an admin and counted again", async () => {
+    expect((await change("exclude", ["TRAIN1"], "x.y")).status).toBe(403);
+    expect((await change("hide", ["TRAIN1"])).status).toBe(400);
+    const r = await change("exclude", ["TRAIN1", "OTHER1"]);
+    expect(await r.json()).toEqual({ changed: 1 });
+    expect(await row("TRAIN1")).toMatchObject({ out: true, counts: false });
+    expect(await played()).toBe(0);
+    // the player still has the replay
+    expect((await ask(PLAYER, "/api/tsp/game/TRAIN1")).status).toBe(200);
+    await change("include", ["TRAIN1"]);
+    expect(await played()).toBe(1);
+  });
+
+  it("can be deleted for good, with its files", async () => {
+    expect((await change("delete", ["TRAIN2"])).status).toBe(200);
+    expect(await row("TRAIN2")).toBeUndefined();
+    expect(await row("TRAIN1")).toBeDefined();
+    expect((await ask(OTHER, "/api/tsp/game/TRAIN2")).status).toBe(404);
+    const kept = fs.readdirSync(path.join(dir, "records/trainer"));
+    await vi.waitFor(() =>
+      expect(
+        fs
+          .readdirSync(path.join(dir, "records/trainer"))
+          .filter((f) => f.startsWith("TRAIN2")),
+      ).toEqual([]),
+    );
+    expect(kept).toContain("TRAIN1.json.gz");
+  });
 });
 
 describe("a normal lobby", () => {

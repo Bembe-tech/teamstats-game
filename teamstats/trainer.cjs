@@ -8,6 +8,8 @@
 //   GET  /api/tsp/trainer/stats    my panel: skill rating, statistics, ranking (trainer-stats.cjs),
 //        or one match of mine: ?game=<gameID> (trainer-analysis.cjs)
 //   GET  /api/tsp/trainer/admin    everybody's games for the admin panel of teamstats.pro, ticket in x-tsp-admin
+//   POST /api/tsp/trainer/admin    { do: "exclude"|"include"|"delete", ids }, the same ticket: matches out of the player's
+//        statistics, back in, or gone for good
 //   GET  /api/tsp/trainer/data/<gameID>   for soothxng tool on teamstats.pro, with a ticket signed by the site;
 //        with the id of the best speedrun: the file of the site's Replay Player (speedrun-replay.cjs)
 //   GET  /api/tsp/trainer/report   ?what=new|all or ?ids=<gameID>,..., admin or that ticket: one .zip with the games and the comments
@@ -208,6 +210,12 @@ function zip(files) {
   end.writeUInt32LE(at, 16);
   return Buffer.concat([...parts, dir, end]);
 }
+
+/** Did the player choose a place to start? Nobody else in the match gives orders. */
+const spawned = (rec) =>
+  (rec.turns || []).some((t) =>
+    (t.intents || []).some((i) => i.type === "spawn"),
+  );
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const RESULT = {
@@ -436,11 +444,32 @@ module.exports = function trainer({ dir, build, ...front }) {
   // matches from before the statistics, or cut off by a restart
   for (const g of finished()) analysis.add(g, false);
 
+  // Matches kept before "never spawned" was noticed (Bembe 2026-12-30).
+  async function findUnspawned() {
+    let looked = 0;
+    for (const g of panel.counted(finished(), since)) {
+      if (g.noSpawn !== undefined || g.gone) continue;
+      try {
+        const data = await fs.promises.readFile(recordFile(g.gameID));
+        g.noSpawn = !spawned(JSON.parse(zlib.gunzipSync(data).toString()));
+      } catch {
+        continue;
+      }
+      looked++;
+      await analysis.checkLand(g);
+      if (g.noSpawn)
+        console.log(`Trainer game ${g.gameID}: never spawned, not counted`);
+    }
+    if (looked) await save();
+  }
+  if (dir) void findUnspawned();
+
   const isNew = (g) => Math.max(g.end, g.commentAt || 0) > lastReport;
 
   /** Everybody's games: for the admin panel of teamstats.pro, which signs a ticket for its admins. */
   function everything(res) {
     const games = finished();
+    const counts = new Set(panel.counted(games, since).map((g) => g.gameID));
     front.sendJson(res, 200, {
       bot: String(bot.version),
       since,
@@ -449,9 +478,35 @@ module.exports = function trainer({ dir, build, ...front }) {
       players: panel.ranking(games, since),
       games: games.slice(0, 1000).map(({ size, ...g }) => ({
         ...g,
+        counts: counts.has(g.gameID),
         replay: replays(g),
       })),
     });
+  }
+
+  /** Matches out of the statistics, back in, or deleted: the rating and the ranking are counted anew each time. */
+  async function change(req, res) {
+    const b = await front.readJson(req, 20000);
+    const what = b?.do;
+    if (
+      !["exclude", "include", "delete"].includes(what) ||
+      !Array.isArray(b.ids)
+    )
+      return front.sendJson(res, 400, { error: "Bad request." });
+    const ids = new Set(b.ids);
+    const picked = finished().filter((g) => ids.has(g.gameID));
+    for (const g of picked) {
+      if (what === "exclude") g.out = true;
+      else if (what === "include") delete g.out;
+      else {
+        g.deleted = true; // for the analysis that may be running
+        await fs.promises.unlink(recordFile(g.gameID)).catch(() => {});
+        analysis.remove(g.gameID);
+      }
+    }
+    if (what === "delete") index = index.filter((g) => !g.deleted);
+    await save();
+    return front.sendJson(res, 200, { changed: picked.length });
   }
 
   async function download(query, res) {
@@ -506,6 +561,7 @@ module.exports = function trainer({ dir, build, ...front }) {
         result: w === null ? "left" : w[0] === "player" ? "win" : "loss",
         commit: String(rec.gitCommit || "").slice(0, 40),
         size: data.length,
+        noSpawn: !spawned(rec),
       });
       // the replays of the oldest go away, their results stay for the statistics
       for (const old of finished()
@@ -545,10 +601,11 @@ module.exports = function trainer({ dir, build, ...front }) {
       }
       const op = `${req.method} ${u.pathname.slice("/api/tsp/trainer".length)}`;
       const ticket = req.headers["x-tsp-admin"];
-      if (dir && ticket && /^GET \/(admin|report)$/.test(op)) {
+      if (dir && ticket && /^(GET \/(admin|report)|POST \/admin)$/.test(op)) {
         if (!(await front.readTicket(String(ticket), "teamstats-game-admin")))
           front.sendJson(res, 403, { error: "No permission." });
         else if (op === "GET /admin") everything(res);
+        else if (op === "POST /admin") await change(req, res);
         else await download(u.searchParams, res);
         return true;
       }

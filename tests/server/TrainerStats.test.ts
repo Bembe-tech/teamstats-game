@@ -141,3 +141,16 @@ describe("a player's statistics", () => {
     });
   });
 });
+
+describe("matches that do not count", () => {
+  it("leave the rating as if they had never been played", () => {
+    const games = matches("a", "wlwwl");
+    const bad = [
+      match("a", "loss", { out: true }),
+      match("a", "left", { noSpawn: true, duration: 75 }),
+    ];
+    const without = ranking(games, SINCE)[0];
+    expect(ranking([...games, ...bad], SINCE)[0]).toEqual(without);
+    expect(ranking(bad, SINCE)).toEqual([]);
+  });
+});

@@ -7,6 +7,7 @@
 //   win  + K * (1 - chance) * pace      loss  - K * chance * pace
 // K is 64 in the first PLACEMENT matches and 32 later. pace is 1.5 for a match that ends at once and 0.75 for one that
 // takes all its time: a quick win gives more, a long defence loses less. Leaving counts as a loss, except in the first minute.
+// A match in which the player never spawned does not count at all.
 const START = 1200;
 const BOT_RATING = 1500;
 const PLACEMENT = 5;
@@ -36,6 +37,8 @@ const counted = (games, since) =>
       (g) =>
         g.end &&
         g.start >= since &&
+        !g.out && // excluded by an admin
+        !g.noSpawn &&
         !(g.result === "left" && g.duration < LEFT_TOO_SOON),
     )
     .sort((a, b) => a.end - b.end);

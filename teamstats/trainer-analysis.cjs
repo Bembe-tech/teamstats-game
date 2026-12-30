@@ -121,7 +121,9 @@ module.exports = function analysis({ dir, recordFile, save }) {
       for (const f of tmp) fs.promises.unlink(f).catch(() => {});
       // its record went away meanwhile (too many are kept): so do these
       if (!fs.existsSync(recordFile(id))) forget(id);
+      if (g.deleted) remove(id);
       g.stats = result;
+      await checkLand(g);
       await save();
     }
     busy = false;
@@ -130,6 +132,17 @@ module.exports = function analysis({ dir, recordFile, save }) {
   /** The big file goes away with the record; the few numbers stay, the player's statistics count them. */
   function forget(id) {
     fs.promises.unlink(fullFile(id)).catch(() => {});
+  }
+  /** A match deleted for good. */
+  function remove(id) {
+    forget(id);
+    kept.delete(id);
+    fs.promises.unlink(shortFile(id)).catch(() => {});
+  }
+  /** Whoever never had a tile never spawned, even with a click on a place where one cannot. */
+  async function checkLand(g) {
+    if (g.stats !== 1 || g.noSpawn) return;
+    if ((await read(g.gameID))?.sides[0].peak === 0) g.noSpawn = true;
   }
   const read = async (id) => {
     try {
@@ -153,6 +166,8 @@ module.exports = function analysis({ dir, recordFile, save }) {
       void run();
     },
     forget,
+    remove,
+    checkLand,
     fullFile,
 
     /** One match: { state } or its numbers, the player's side first and the bot's second. */
