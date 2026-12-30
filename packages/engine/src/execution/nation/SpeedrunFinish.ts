@@ -23,6 +23,8 @@ export interface SpeedrunPlan {
   freeShare: number; // most of the troops at home that go into free land at once
   silos: number;
   bombs: number;
+  bombShare: number; // no more bombs from this share on: they would land after the win
+  keepPower: number; // how much many neighbors speak against surrounding a tribe (planBotAttacks)
 }
 
 /** The bot plays a solo speedrun (TrainerPolicy.speedrun), or null. */
@@ -43,6 +45,8 @@ export function speedrunPlan(
     freeShare: num(s.freeShare, 0.005, 1, 1),
     silos: Math.round(num(s.silos, 1, 6, 2)),
     bombs: Math.round(num(s.bombs, 0, 10, 4)),
+    bombShare: num(s.bombShare, 0.05, 1, 1),
+    keepPower: num(s.keepPower, 0, 4, 0),
   };
 }
 
@@ -154,11 +158,9 @@ export class SpeedrunFinish {
   /** Gold is kept for the bombs: no more cities. */
   saving(): boolean {
     const plan = speedrunPlan(this.game, this.player.name());
-    return (
-      plan !== null &&
-      this.sent.length < plan.bombs &&
-      speedrunShare(this.game, this.player) >= plan.stopShare
-    );
+    if (plan === null || this.sent.length >= plan.bombs) return false;
+    const share = speedrunShare(this.game, this.player);
+    return share >= plan.stopShare && share < plan.bombShare;
   }
 
   /** Called once a second. */

@@ -59,6 +59,7 @@ import {
   TRAINER_HYDRO_GOLD,
   trainerPolicy,
   nearestFreeLand,
+  trainerSpawnDense,
   trainerSpawnReply,
   trainerSpawnRoom,
   trainerSiloWar,
@@ -451,6 +452,7 @@ export class NationExecution implements Execution {
 
     this.attackBehavior.followUpLandings();
     this.attackBehavior.endTrainerRaid();
+    this.attackBehavior.trainerPullOut();
     if (ticks % this.attackRate !== this.attackTick) {
       this.attackBehavior.trainerTribes();
       // A silo of theirs gets its bomb within a second, before it fires at ours
@@ -752,6 +754,63 @@ export class NationExecution implements Execution {
    * spawn got ringed and annexed by Bembe, 2026-11-01) and stays away from the human.
    */
   private trainerBestSpawn(): TileRef | null {
+    const spot = this.trainerSpawnSpot();
+    const radius = trainerSpawnDense(this.mg, this.nation.playerInfo.name);
+    return spot === null || radius <= 0 ? spot : this.densestNear(spot, radius);
+  }
+
+  // Bane (2026-12-30): "when spawning bot density is a big factor that can lead to a faster or a slower
+  // silo". The spot within `radius` with the most cheap tribes around, on plains.
+  private densestNear(spot: TileRef, radius: number): TileRef {
+    const mg = this.mg;
+    const reach =
+      Math.max(40, Math.round(Math.min(mg.width(), mg.height()) / 12)) * 1.5;
+    const tribes = mg
+      .allPlayers()
+      .filter((p) => p.type() === PlayerType.Bot && p.isAlive())
+      .map((p) => ({
+        tile: p.spawnTile(),
+        worth: p.numTilesOwned() / Math.max(1, p.troops()),
+      }));
+    const human = this.spawnRival()?.spawnTile();
+    const away = (t: TileRef) =>
+      human === undefined ? Infinity : mg.euclideanDistSquared(t, human);
+    const score = (t: TileRef) => {
+      let cheap = 0;
+      for (const { tile, worth } of tribes) {
+        if (tile === undefined) continue;
+        const d = Math.sqrt(mg.euclideanDistSquared(t, tile));
+        if (d < reach) cheap += worth * (1 - d / reach);
+      }
+      const plains = this.plainsAround(t, Math.round(reach / 1.5));
+      return cheap * plains * plains;
+    };
+    const step = Math.max(6, Math.round(radius / 5));
+    let best = spot;
+    let bestScore = score(spot);
+    for (let dy = -radius; dy <= radius; dy += step) {
+      for (let dx = -radius; dx <= radius; dx += step) {
+        const x = mg.x(spot) + Math.round(dx);
+        const y = mg.y(spot) + Math.round(dy);
+        if (dx * dx + dy * dy > radius * radius || !mg.isValidCoord(x, y)) {
+          continue;
+        }
+        const t = mg.ref(x, y);
+        if (!mg.isLand(t) || mg.hasOwner(t) || mg.isImpassable(t)) continue;
+        // Not closer to them than the spot is
+        if (away(t) < away(spot)) continue;
+        if (getSpawnTiles(mg, t, false).length < 10) continue;
+        const s = score(t);
+        if (s > bestScore) {
+          best = t;
+          bestScore = s;
+        }
+      }
+    }
+    return best;
+  }
+
+  private trainerSpawnSpot(): TileRef | null {
     const mg = this.mg;
     // Where the simulations went best (scripts/trainer/spawns.ts)
     const humanTile = this.spawnRival()?.spawnTile();

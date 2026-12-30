@@ -63,9 +63,15 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.braceTicks", 0, 600, 150, true],
   ["attack.atomGold", 0, 5_000_000, 0, true],
   ["attack.defend", 0, 1, 1, true],
-  // Not trained: bots do not bait each other, humans do (Kris, 2026-12-30)
-  ["attack.defendEdge", 1.5, 1.5, 1.5],
-  ["attack.hydroEdge", 1.5, 1.5, 1.5],
+  ["attack.defendEdge", 1, 2.5, 1.5],
+  ["attack.hydroEdge", 1, 2.5, 1.5],
+  // Bane and Bembe, 2026-12-30
+  ["attack.pullOut", 20, 150, 50],
+  ["attack.postCare", 0, 2, 1],
+  ["attack.siloRace", 0.1, 0.35, 0.2],
+  ["attack.deny", 0, 1, 0.3],
+  ["attack.tribeNeed", 0.8, 1.5, 1.1],
+  ["attack.tribeLand", 0, 2, 1],
   ["attack.tribeEvery", 5, 40, 10, true],
   ["attack.tribeRatio", 1.2, 3, 2.2],
   ["attack.tribeTopUp", 0, 2, 1.5],

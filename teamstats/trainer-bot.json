@@ -1,5 +1,5 @@
 {
-  "version": "2.11",
+  "version": "2.12",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
   "trainings": 6,
   "round": 881,
@@ -10,8 +10,9 @@
       "spawnReplies": [
         [1224, 760, 1300, 900],
         [1175, 745, 1290, 793],
-        [1270, 815, 1222, 700],
-        [1125, 700, 1342, 790]
+        [1125, 700, 1342, 790],
+        [1245, 800, 1164, 741],
+        [1325, 821, 1225, 821]
       ],
       "attack": {
         "triggerRatio": 0.5,
@@ -48,14 +49,25 @@
         "contactShare": 0.4,
         "compactShare": 0.5,
         "holdForHydro": 1,
-        "contactRatio": 0,
+        "contactRatio": 0.9,
         "cutTiles": 10000,
         "strike": 1,
-        "endgame": 1
+        "endgame": 1,
+        "annexPart": 5000,
+        "tribeNeed": 1.1,
+        "tribeLand": 1,
+        "pullOut": 22,
+        "postCare": 1,
+        "siloRace": 0.2,
+        "leadCrush": 1.4,
+        "wide": 0.5,
+        "bank": 0.42,
+        "deny": 0.3
       },
       "boats": {
         "every": 300,
-        "early": 1
+        "early": 1,
+        "hop": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -66,7 +78,8 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 2500000
+        "hydroGuard": 2500000,
+        "cityGap": 80
       },
       "spawn": 2,
       "spawnRoom": 1.375
@@ -109,14 +122,23 @@
         "contactShare": 0.472,
         "compactShare": 0.5,
         "holdForHydro": 1,
-        "contactRatio": 0,
+        "contactRatio": 0.9,
         "cutTiles": 10000,
         "strike": 1,
-        "endgame": 1
+        "endgame": 1,
+        "annexPart": 5000,
+        "tribeNeed": 1.1,
+        "tribeLand": 1,
+        "pullOut": 22,
+        "postCare": 1,
+        "siloRace": 0.2,
+        "leadCrush": 1.4,
+        "wide": 0.5
       },
       "boats": {
         "every": 300,
-        "early": 1
+        "early": 1,
+        "hop": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -127,7 +149,8 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 2500000
+        "hydroGuard": 2500000,
+        "cityGap": 80
       },
       "spawn": 2,
       "spawnRoom": 1.3
@@ -162,7 +185,7 @@
         "tribeRatio": 2.2,
         "contactShare": 0.4,
         "holdForHydro": 1,
-        "contactRatio": 0,
+        "contactRatio": 0.9,
         "cutTiles": 10000,
         "strike": 1,
         "endgame": 1,
@@ -171,11 +194,21 @@
         "opening": 0.03,
         "openingLate": 0.03,
         "openingTribes": 250,
-        "landFirst": 1
+        "landFirst": 1,
+        "annexPart": 5000,
+        "tribeNeed": 1.1,
+        "tribeLand": 1,
+        "pullOut": 22,
+        "postCare": 1,
+        "siloRace": 0.2,
+        "leadCrush": 1.4,
+        "wide": 0.5,
+        "deny": 0.3
       },
       "boats": {
         "every": 300,
-        "early": 1
+        "early": 1,
+        "hop": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -186,7 +219,8 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 2500000
+        "hydroGuard": 2500000,
+        "cityGap": 80
       },
       "spawn": 2,
       "spawnRoom": 1.3
@@ -198,10 +232,10 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.33,
+        "homeShare": 0.3866,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
-        "crushRatio": 2,
+        "crushRatio": 1.3012,
         "raidEvery": 0,
         "raidTicks": 30,
         "cutoffWeight": 0.2,
@@ -215,11 +249,11 @@
         "braceTicks": 150,
         "atomGold": 0,
         "defend": 1,
-        "defendEdge": 1.5,
-        "hydroEdge": 1.5,
+        "defendEdge": 1.2272,
+        "hydroEdge": 2.0638,
         "tribeEvery": 10,
-        "tribeRatio": 1.66,
-        "contactShare": 0.4,
+        "tribeRatio": 2.22,
+        "contactShare": 0.54,
         "holdForHydro": 1,
         "contactRatio": 0,
         "cutTiles": 10000,
@@ -228,11 +262,21 @@
         "compactShare": 0.5,
         "tribeTopUp": 0,
         "opening": 0.03,
-        "openingLate": 0.03
+        "openingLate": 0.03,
+        "annexPart": 5000,
+        "tribeNeed": 1.1,
+        "tribeLand": 1,
+        "pullOut": 22,
+        "postCare": 1,
+        "siloRace": 0.2,
+        "leadCrush": 1.4,
+        "wide": 0.5,
+        "deny": 0.3
       },
       "boats": {
         "every": 300,
-        "early": 1
+        "early": 1,
+        "hop": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -243,10 +287,12 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 0,
-        "hydroGuard": 2500000
+        "hydroGuard": 2500000,
+        "cityGap": 80
       },
       "spawn": 2,
-      "spawnReplies": [[1480, 466, 1697, 376]]
+      "spawnReplies": [[1480, 466, 1697, 376]],
+      "spawnDense": 60
     }
   },
   "pool": {},
@@ -316,7 +362,8 @@
       "bombs": 4,
       "finishShare": 0.45,
       "finishHome": 0.02,
-      "freeShare": 0.05
+      "freeShare": 0.05,
+      "keepPower": 1.3
     }
   }
 }

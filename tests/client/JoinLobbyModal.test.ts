@@ -266,6 +266,33 @@ describe("JoinLobbyModal spectate link", () => {
 // shell. These tests pin the gating and the wiring; whether the dialog
 // actually renders is OPE-200's acceptance criterion and needs a packaged
 // Steam build to verify.
+describe("JoinLobbyModal replay link", () => {
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  async function open(link: string, archived: "success" | "not_found") {
+    history.replaceState(null, "", link);
+    const modal = new JoinLobbyModal();
+    const live = vi.fn(async () => true);
+    Object.assign(modal, {
+      checkActiveLobby: live,
+      checkArchivedGame: vi.fn(async () => archived),
+    });
+    await (
+      modal as unknown as { handleUrlJoin(id: string): Promise<void> }
+    ).handleUrlJoin("aHoeUNZSHa");
+    return live;
+  }
+
+  it("opens the replay although somebody is still in the won match", async () => {
+    expect(await open("/game/aHoeUNZSHa?replay", "success")).not.toBeCalled();
+  });
+
+  it("opens the match while its record is not there, and without the flag", async () => {
+    expect(await open("/game/aHoeUNZSHa?replay", "not_found")).toBeCalled();
+    expect(await open("/game/aHoeUNZSHa", "success")).toBeCalled();
+  });
+});
+
 describe("JoinLobbyModal Steam invite button", () => {
   const INVITE = "[data-test-invite-friends]";
 

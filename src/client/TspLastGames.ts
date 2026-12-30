@@ -158,7 +158,7 @@ export class TspLastGames extends LitElement {
                   ${
                     g.replay
                       ? html`<a
-                          href=${"/game/" + g.gameID}
+                          href=${"/game/" + g.gameID + "?replay"}
                           style="padding:8px 14px;border-radius:10px;background:#3d7dff;color:#fff;font-weight:800;text-decoration:none;flex:none"
                           >${translateText("tsp_home.watch")}</a
                         >`

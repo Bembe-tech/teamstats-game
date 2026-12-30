@@ -49,6 +49,15 @@ export interface TrainerPolicy {
     annexPart?: number; // one in this many of the troops at home goes at a walled-in tribe, which makes it hand itself over; 100 by default
     tribeNeed?: number; // an attack on a tribe carries at least this many times what its land costs; 0 = off
     tribeWall?: number; // weight of the land that taking a tribe helps to wall in; 1 by default
+    pullOut?: number; // an attack on the opponent that loses more troops than this a tile (raw, 10 = 1 on screen) for 2 s goes home; 0 = off
+    postCare?: number; // an all-in needs this much more of an army where their whole front has defense posts or fallout; 0 = off
+    bank?: number; // troops at home above this share of the cap go into a tribe attack (Bane's "bot bank"); 0 = off
+    boatBank?: number; // cut off from the tribes, troops above this share of the cap go to sea against the opponent; 0 = off
+    behindShare?: number; // share of the cap kept home next to an opponent with a quarter more land; 0 = off
+    wide?: number; // tribes that make our narrow strips wider count this many times their land more; 0 = off
+    leadCrush?: number; // crushRatio once we hold a quarter more land than the opponent; 0 = off
+    siloRace?: number; // with our silo shot down, keep only this share of the cap home while taking tribes; 0 = off
+    deny?: number; // weight of the land that taking a tribe wins from the opponent in the race for tribes (TrainerDeny.ts); 0 = off
     tribeLand?: number; // weight of the losses on a tribe's land when choosing one, next to its army; 0 = off
     opening?: number; // share of our troops sent into free land each second of the opening, so the army grows; 0 = off
     openingTicks?: number; // that long after the spawn phase, then openingLate
@@ -61,6 +70,7 @@ export interface TrainerPolicy {
   boats?: {
     early?: number; // 1 = boats to the tribes behind the opponent from the first coast on, not only from the first contact
     every?: number; // ticks between boats to bots / free land
+    hop?: number; // 1 = the nearest tribe we can't walk to, a new coast each time; 0 = as far as possible
   };
   structures?: {
     ratioPerCity?: Partial<Record<"port" | "fac" | "sam" | "silo", number>>;
@@ -71,6 +81,7 @@ export interface TrainerPolicy {
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
     hydroGuard?: number; // once they have a silo and this much gold, we rebuild ours with only a silo and one atom bomb paid, to kill theirs before the hydrogen bomb; 0 = off
     posts?: number; // defense posts along our border with the opponent (trainerPosts); 0 = none
+    cityGap?: number; // cities at least this many tiles from the opponent's land where there is room; 0 = off
     postCities?: number; // cities before the first of them; 2 by default
     postGold?: number; // gold to have before one, times its price, so it never slows the cities down; 8 by default
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
@@ -83,8 +94,11 @@ export interface TrainerPolicy {
     freeShare?: number;
     silos?: number;
     bombs?: number;
+    bombShare?: number;
+    keepPower?: number;
   };
   spawn?: number; // 2 = most good land nearer to us than to them; 1 = the middle with plains around; 0 = the first choice
+  spawnDense?: number; // around the spot to spawn at, look this many tiles for where tribes stand closest together; 0 = off
   spawnRoom?: number; // how close to the opponent spawn 2 may be: times the reach (a twelfth of the map); 2 by default
   // [their x, y, our x, y]: where to spawn when the opponent stands within a reach of their spot,
   // found by playing dozens of spots against it (scripts/trainer/spawns.ts); before spawn 2
@@ -194,7 +208,7 @@ const FAR_BOAT_RATIO = 0.01;
 export function trainerBoatPlan(
   game: Game,
   playerName?: string,
-): { every: number; ratio: number; early: boolean } | null {
+): { every: number; ratio: number; early: boolean; hop: boolean } | null {
   if (!isTrainerGame(game)) return null;
   const learned = trainerPolicy(game, playerName)?.boats;
   const every = clamp(learned?.every, 100, 1800);
@@ -202,6 +216,7 @@ export function trainerBoatPlan(
     every: every === undefined ? DEFAULT_BOAT_EVERY : Math.round(every),
     ratio: FAR_BOAT_RATIO,
     early: (learned?.early ?? 0) >= 0.5,
+    hop: (learned?.hop ?? 0) >= 0.5,
   };
 }
 
@@ -248,6 +263,18 @@ export function trainerPostPlan(
     cities: Math.round(clamp(learned?.postCities, 0, 5) ?? 2),
     gold: Math.round(clamp(learned?.postGold, 1, 100) ?? 8),
   };
+}
+
+/** Tiles between the trainer bot's cities and the opponent's land, 0 = no rule. */
+export function trainerCityGap(game: Game, playerName?: string): number {
+  if (!isTrainerGame(game)) return 0;
+  const gap = trainerPolicy(game, playerName)?.structures?.cityGap;
+  return Math.round(clamp(gap, 0, 300) ?? 0);
+}
+
+/** The policy's spawnDense. */
+export function trainerSpawnDense(game: Game, playerName?: string): number {
+  return clamp(trainerPolicy(game, playerName)?.spawnDense, 0, 200) ?? 0;
 }
 
 /** The policy's spawnRoom. */
@@ -421,6 +448,15 @@ export interface TrainerAttackPlan {
   tribeNeed: number;
   tribeWall: number;
   tribeLand: number;
+  pullOut: number;
+  postCare: number;
+  siloRace: number;
+  leadCrush: number;
+  bank: number;
+  boatBank: number;
+  behindShare: number;
+  wide: number;
+  deny: number;
   opening: {
     share: number;
     ticks: number;
@@ -491,6 +527,15 @@ export function trainerAttackPlan(
     annexPart: clamp(learned?.annexPart, 20, 10000) ?? 100,
     tribeNeed: clamp(learned?.tribeNeed, 0, 3) ?? 0,
     tribeWall: clamp(learned?.tribeWall, 0, 50) ?? 1,
+    pullOut: clamp(learned?.pullOut, 0, 1000) ?? 0,
+    postCare: clamp(learned?.postCare, 0, 5) ?? 0,
+    siloRace: clamp(learned?.siloRace, 0, 0.6) ?? 0,
+    leadCrush: clamp(learned?.leadCrush, 0, 5) ?? 0,
+    bank: clamp(learned?.bank, 0, 1) ?? 0,
+    boatBank: clamp(learned?.boatBank, 0, 1) ?? 0,
+    behindShare: clamp(learned?.behindShare, 0, 0.8) ?? 0,
+    wide: clamp(learned?.wide, 0, 3) ?? 0,
+    deny: clamp(learned?.deny, 0, 10) ?? 0,
     tribeLand: clamp(learned?.tribeLand, 0, 100) ?? 0,
     contactShare: contactShare < 0.1 ? null : contactShare,
     holdForHydro: (learned?.holdForHydro ?? 0) >= 0.5,

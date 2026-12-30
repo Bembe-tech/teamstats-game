@@ -891,6 +891,12 @@ export class JoinLobbyModal extends BaseModal {
     spectator = false,
   ): Promise<void> {
     try {
+      // A won game runs on for whoever stays in it, so its replay link would open the match
+      // itself. Without a stored record (still being written) it does, as before.
+      if (new URLSearchParams(window.location.search).has("replay")) {
+        const replay = await this.checkArchivedGame(lobbyId);
+        if (replay === "success" || replay === "redirected") return;
+      }
       const gameExists = await this.checkActiveLobby(lobbyId, spectator);
       if (gameExists) return;
 

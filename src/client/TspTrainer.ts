@@ -434,7 +434,7 @@ export class TspTrainer extends LitElement {
         </span>
         ${
           g.replay
-            ? html`<a class="tst-btn" href=${"/game/" + g.gameID}
+            ? html`<a class="tst-btn" href=${"/game/" + g.gameID + "?replay"}
                 >${translateText("tsp_home.watch")}</a
               >`
             : html`<span

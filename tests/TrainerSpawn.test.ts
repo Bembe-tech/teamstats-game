@@ -106,3 +106,37 @@ describe("TRAINER.PRO bot spawn", () => {
     expect(bot.numTilesOwned()).toBeGreaterThan(0);
   });
 });
+
+test("spawns where the tribes stand closest together, not nearer to the human", async () => {
+  const nation = new Nation(
+    new Cell(50, 50),
+    new PlayerInfo("Teamstats.PRO", PlayerType.Nation, null, "bot_id"),
+  );
+  const tribes = Array.from(
+    { length: 6 },
+    (_, i) => new PlayerInfo(`t${i}`, PlayerType.Bot, null, `t${i}_id`),
+  );
+  const game = await setup(
+    "big_plains",
+    { difficulty: Difficulty.Impossible, trainerBotName: "Teamstats.PRO" },
+    [],
+    undefined,
+    TestConfig,
+    false,
+    [nation],
+  );
+  const human = new PlayerInfo("human", PlayerType.Human, "c_h", "human_id");
+  game.addExecution(new SpawnExecution(GAME_ID, human, game.ref(20, 100)));
+  tribes.forEach((t, i) =>
+    game.addExecution(
+      new SpawnExecution(GAME_ID, t, game.ref(140 + (i % 3) * 14, 90 + i * 5)),
+    ),
+  );
+  for (let i = 0; i < 3; i++) game.executeNextTick();
+  const exec = new NationExecution(GAME_ID, nation);
+  exec.init(game);
+  const near = (
+    exec as unknown as { densestNear(t: number, radius: number): number }
+  ).densestNear(game.ref(110, 100), 40);
+  expect(game.x(near)).toBeGreaterThan(110);
+});

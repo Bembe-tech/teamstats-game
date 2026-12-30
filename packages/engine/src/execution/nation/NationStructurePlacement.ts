@@ -10,7 +10,12 @@ import { Game, Player, Unit } from "../../game/Game";
 import { Cluster } from "../../game/TrainStation";
 import { nearestTileDist, nearestTileDistCapped } from "../Util";
 import { randTerritoryTileArray } from "./NationUtils";
-import { isTrainerGame, trainerPolicy } from "./TrainerPolicy";
+import {
+  isTrainerGame,
+  trainerCityGap,
+  trainerOpponentOf,
+  trainerPolicy,
+} from "./TrainerPolicy";
 
 /**
  * Minimum number of full-map water tiles a water body must have for the AI to
@@ -85,10 +90,28 @@ export class NationStructurePlacement {
           ? far
           : tiles.filter((t) => this.outOfNukeReachOfCities(t));
     }
+    if (type === UnitType.City) tiles = this.awayFromOpponent(tiles);
     if (tiles.length === 0) return null;
     const valueFunction = this.structureSpawnTileValue(type, coverLand);
     if (valueFunction === null) return null;
     return this.bestTile(type, tiles, valueFunction);
+  }
+
+  // Bembe (2026-12-30): a city close to the opponent falls to one small attack (6 tiles from Bane
+  // in aHoeUNZSHa). Without room that far, the farthest quarter of the spots.
+  private awayFromOpponent(tiles: TileRef[]): TileRef[] {
+    const gap = trainerCityGap(this.game, this.player.name());
+    const opponent = gap > 0 ? trainerOpponentOf(this.game, this.player) : null;
+    if (opponent === null) return tiles;
+    const border = opponent.borderTiles();
+    const dist = new Map(
+      tiles.map((t) => [t, nearestTileDistCapped(this.game, border, t, gap)]),
+    );
+    const far = tiles.filter((t) => dist.get(t)! >= gap);
+    if (far.length > 0) return far;
+    return [...tiles]
+      .sort((a, b) => dist.get(b)! - dist.get(a)!)
+      .slice(0, Math.ceil(tiles.length / 4));
   }
 
   // No atom bomb can hit this tile and one of our cities, ports or silos at once: they

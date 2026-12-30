@@ -1,5 +1,6 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { PlayerType, Structures } from "@openfront/engine-api/game/GameTypes";
+import { pow } from "@openfront/engine-lib/DetMath";
 import { Game, Player } from "../../game/Game";
 
 // What a bot's territory touches, seen from the player planning to take it
@@ -32,7 +33,7 @@ export function walledInBots(
 // Kris/Bembe 2026-10-13: bot choice decides how fast you grow) also counts the land of the bots
 // behind a front bot that only taking it opens up, shared between the front bots touching them.
 // `landCost` is what a bot's land costs us besides its army, `wallWeight` how much the land it
-// helps to wall in counts.
+// helps to wall in counts. `bonusLand` is land it is worth on top of its own.
 export function planBotAttacks(
   game: Game,
   player: Player,
@@ -40,6 +41,8 @@ export function planBotAttacks(
   lookahead = 0,
   landCost: (bot: Player) => number = () => 0,
   wallWeight = 1,
+  keepPower = 0,
+  bonusLand: (bot: Player) => number = () => 0,
 ): Player[] {
   const scanner = new BotScanner(game, player);
   const region = new Map<Player, BotSurroundings>();
@@ -57,7 +60,10 @@ export function planBotAttacks(
   }
   const attacking = attackedBy(player);
 
-  // Largest first, bots that don't border each other; each neighbor earns a share of the land it walls in
+  // Most land first, divided by the number of bots around to the power keepPower: many of them
+  // take long to clear away. Bots that don't border each other; each neighbor earns a share of the land it walls in
+  const worth = (s: BotSurroundings) =>
+    s.bot.numTilesOwned() / pow(s.bots.size, keepPower);
   const candidates = [...region.values()]
     .filter(
       (s) =>
@@ -66,7 +72,7 @@ export function planBotAttacks(
         !attacking.has(s.bot) &&
         !ownsStructures(s.bot),
     )
-    .sort((a, b) => b.bot.numTilesOwned() - a.bot.numTilesOwned());
+    .sort((a, b) => worth(b) - worth(a));
   const kept = new Set<Player>();
   const nextToKept = new Set<Player>();
   const walledIn = new Map<Player, number>();
@@ -101,9 +107,11 @@ export function planBotAttacks(
     }
   }
 
+  const bonus = new Map(bots.map((bot) => [bot, bonusLand(bot)]));
   // Most land per bot troop, counting the land it walls in (and opens up)
   const value = (bot: Player) =>
     (bot.numTilesOwned() +
+      bonus.get(bot)! +
       (walledIn.get(bot) ?? 0) * wallWeight +
       (opensUp.get(bot) ?? 0)) /
     (Math.max(1, bot.troops()) + landCost(bot));

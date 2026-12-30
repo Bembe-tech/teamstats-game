@@ -60,6 +60,8 @@ import {
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
 import { speedrunPlan, speedrunShare } from "./SpeedrunFinish";
+import { findTrainerCut } from "./TrainerCut";
+import { TribeRace } from "./TrainerDeny";
 import {
   TRAINER_RAID_EDGE,
   TRAINER_RING_BREAK,
@@ -94,6 +96,8 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
+/** Ticks into the game from which tribes that shut the opponent off count more */
+const TRAINER_DENY_FROM = 1200;
 // TRAINER.PRO defense (trainerDefend): home share kept when answering an attack, and the
 // incoming share of our army from which our attacks on bots are called back.
 const TRAINER_DEFEND_KEEP = 0.05;
@@ -196,6 +200,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.stack = null;
     this.lastStack = -Infinity;
     this.pendingStack = null;
+    this.landings = [];
+    this.strikes = new Map();
+    this.bankBoats = new Map();
+    this.race = null;
+    this.neck = null;
     this.lastRaid = -Infinity;
     this.raid = null;
   }
@@ -282,6 +291,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     ) {
       return speedrun.finishHome;
     }
+    // The plan follows the game: with a fifth less land than them a strike is what comes next,
+    // so more of the army stays home
+    if (plan.behindShare > 0 && this.trainerContact() && this.isBehind()) {
+      return plan.behindShare;
+    }
     if (plan.contactRatio !== null && this.trainerContact()) {
       // Bane (2026-12-29): "stayed too high on troops early". Enough against what they
       // have at home, never more than contactShare; the rest goes into tribes
@@ -290,13 +304,34 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const share = ((opponent?.troops() ?? 0) * plan.contactRatio) / max;
       return Math.min(
         plan.contactShare ?? 0.6,
-        Math.max(plan.homeShare, share),
+        Math.max(this.siloRace(plan) ?? plan.homeShare, share),
       );
     }
     if (plan.contactShare !== null && this.trainerContact()) {
       return plan.contactShare;
     }
-    return Math.min(this.reserveRatio, plan.homeShare);
+    return Math.min(this.reserveRatio, this.siloRace(plan) ?? plan.homeShare);
+  }
+
+  private isBehind(): boolean {
+    const opponent = trainerOpponentOf(this.game, this.player);
+    return (
+      opponent !== null &&
+      this.player.numTilesOwned() < opponent.numTilesOwned() * 0.8
+    );
+  }
+
+  // TRAINER.PRO (Bane, 2026-12-30): both sides keep shooting each other's silo. Whoever gets the gold
+  // for the next one first wins that, so tribes are taken fast then, with a smaller army at home.
+  private siloRace(plan: TrainerAttackPlan): number | null {
+    if (
+      plan.siloRace <= 0 ||
+      this.player.units(UnitType.MissileSilo).length > 0 ||
+      this.player.unitsConstructed(UnitType.MissileSilo) === 0
+    ) {
+      return null;
+    }
+    return Math.min(plan.homeShare, plan.siloRace);
   }
 
   // TRAINER.PRO: land away from the opponent is taken with a small army at home; next to them
@@ -352,6 +387,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // Walled off from bots and free land: boat out three times as often
     const every = this.isCutOff() ? Math.round(plan.every / 3) : plan.every;
     if (now - this.lastFarBoat < every) return;
+    if (this.bankNeedsBoats()) return;
     if (
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
       this.player.unitCount(UnitType.TransportShip) >=
@@ -377,13 +413,40 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const launch = canBuildTransportShip(this.game, this.player, tile);
       if (launch === false) continue;
       const dist = this.game.manhattanDist(launch, tile);
-      if (best === null || dist > best.dist) best = { tile, launch, dist };
+      if (plan.hop && !this.newCoast(tile, owner)) continue;
+      if (best === null || (plan.hop ? dist < best.dist : dist > best.dist))
+        best = { tile, launch, dist };
     }
     if (best === null || this.sail(best.launch, best.tile).blocker !== null) {
       return;
     }
+    this.landings.push({ tile: best.tile, tick: now });
     this.game.addExecution(
       new TransportShipExecution(this.player, best.tile, troops),
+    );
+  }
+
+  // Bane (2026-12-30): "sending 3 boats far away will stop you from banking". Cut off from the
+  // tribes, one boat at a time looks for land, the others are the bank's.
+  private bankNeedsBoats(): boolean {
+    const bank =
+      trainerAttackPlan(this.game, this.player.name())?.boatBank ?? 0;
+    return (
+      this.banksOnBoats(trainerOpponentOf(this.game, this.player), bank) &&
+      this.player.unitCount(UnitType.TransportShip) >= 1
+    );
+  }
+
+  // TRAINER.PRO (Bembe, 2026-12-30): boats sailed 1000+ tiles, some to the same place. With hop
+  // they go to the nearest tribe we can't walk to, none within 80 tiles of a landing of the last
+  // two minutes, so each lands a bit farther than the one before.
+  private landings: { tile: TileRef; tick: number }[] = [];
+  private newCoast(tile: TileRef, owner: Player | TerraNullius): boolean {
+    if (owner.isPlayer() && this.player.sharesBorderWith(owner)) return false;
+    const now = this.game.ticks();
+    this.landings = this.landings.filter((l) => now - l.tick < 1200);
+    return this.landings.every(
+      (l) => this.game.manhattanDist(l.tile, tile) >= 80,
     );
   }
 
@@ -407,6 +470,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (this.behindBoat?.exec.isActive()) return;
     const now = this.game.ticks();
     if (now - this.lastBehindBoat < 200) return;
+    if (this.bankNeedsBoats()) return;
     if (
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
       this.player.unitCount(UnitType.TransportShip) >=
@@ -438,12 +502,17 @@ export class NationAttackBehavior extends AiAttackBehavior {
       tried++;
       const coast = targetTransportTile(this.game, this.player, home);
       if (coast === null) continue;
-      const score =
+      let score =
         this.game.manhattanDist(ours, coast) -
         this.game.manhattanDist(theirs, coast);
-      if (score <= 0 || (best !== null && score <= best.score)) continue;
-      if (canBuildTransportShip(this.game, this.player, coast) === false) {
-        continue;
+      if (score <= 0) continue;
+      if (plan.hop && !this.newCoast(coast, bot)) continue;
+      if (!plan.hop && best !== null && score <= best.score) continue;
+      const launch = canBuildTransportShip(this.game, this.player, coast);
+      if (launch === false) continue;
+      if (plan.hop) {
+        score = -this.game.manhattanDist(launch, coast);
+        if (best !== null && score <= best.score) continue;
       }
       best = { tile: coast, score };
     }
@@ -453,6 +522,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       best.tile,
       Math.max(1, Math.floor(this.player.troops() / 100)),
     );
+    this.landings.push({ tile: best.tile, tick: now });
     this.game.addExecution(exec);
     this.behindBoat = { exec, tile: best.tile };
   }
@@ -623,6 +693,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     freeLand: boolean,
     plan: TrainerAttackPlan,
   ): void {
+    this.recallBank(plan);
     if (this.retaliate()) return;
     this.annexWalledInBots();
     const opponent =
@@ -646,7 +717,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       opponent !== null &&
       this.game.ticks() - this.game.config().numSpawnPhaseTurns() > 900 &&
       this.bordersByLand(opponent) &&
-      this.player.troops() >= opponent.troops() * plan.crush &&
+      this.player.troops() >=
+        opponent.troops() *
+          this.crushRatio(opponent, plan) *
+          this.frontCost(opponent, plan) &&
       !this.player.outgoingAttacks().some((a) => a.target() === opponent)
     ) {
       const keep = this.game.config().maxTroops(this.player) * this.expandRatio;
@@ -664,6 +738,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // the opponent while bots were left, which works against itself but just feeds a
     // human. While we still border a bot, only the crush above touches the opponent.
     if (this.neighboringBots().length > 0) return;
+    this.trainerBoatBank(opponent, plan);
     if (this.trainerStack(opponent, plan)) return;
     if (this.trainerRaid(opponent, plan)) return;
     const max = this.game.config().maxTroops(this.player);
@@ -723,11 +798,21 @@ export class NationAttackBehavior extends AiAttackBehavior {
   ): void {
     const now = this.game.ticks();
     if (now - this.lastStrike < 200 || !this.bordersByLand(opponent)) return;
-    const ours = this.player.troops();
+    // What landed from the boat bank fights along
+    const landed =
+      plan.boatBank > 0
+        ? this.player
+            .outgoingAttacks()
+            .filter((a) => a.target() === opponent && a.sourceTile() !== null)
+            .reduce((sum, a) => sum + a.troops(), 0)
+        : 0;
+    const home = this.player.troops();
+    const ours = home + landed;
     const theirs = opponent.troops();
     const full = ours >= max * TRAINER_FULL && ours >= theirs;
-    if (ours < theirs * plan.press && !full) return;
-    const troops = Math.floor(ours - max * 0.1);
+    const cost = this.frontCost(opponent, plan);
+    if (ours < theirs * plan.press * cost && !(full && cost < 1.5)) return;
+    const troops = Math.floor(home - max * 0.1);
     if (troops <= 0) return;
     this.lastStrike = now;
     this.game.addExecution(
@@ -1054,6 +1139,89 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   /** Called every tick: pulls a raid back once its time is up. */
+  // TRAINER.PRO (Bane, 2026-12-30: "it needs to learn translating a winning position into a win"): in
+  // aFLVU8HNmx the bot had 609k land to 484k and 455k troops to 285k, waited for twice the army and lost.
+  // With a quarter more land than them the strike comes at leadCrush.
+  private crushRatio(opponent: Player, plan: TrainerAttackPlan): number {
+    return plan.leadCrush > 0 &&
+      this.player.numTilesOwned() >= opponent.numTilesOwned() * 1.25
+      ? Math.min(plan.crush, plan.leadCrush)
+      : plan.crush;
+  }
+
+  // TRAINER.PRO (Bane, 2026-12-30: "it has to understand that defense posts are op"): their land next to
+  // ours that lies under a defense post or fallout costs 3-5 times the troops. How many times
+  // more of an army an all-in needs there: 1 when none of the front does.
+  private frontCost(opponent: Player, plan: TrainerAttackPlan): number {
+    if (plan.postCare <= 0) return 1;
+    const range = this.game.config().defensePostRange();
+    let front = 0;
+    let hard = 0;
+    opponent.borderTiles().forEach((t) => {
+      if (
+        !this.game.neighbors(t).some((n) => this.game.owner(n) === this.player)
+      ) {
+        return;
+      }
+      front++;
+      if (
+        this.game.hasFallout(t) ||
+        this.game.hasUnitNearby(t, range, UnitType.DefensePost, opponent.id())
+      ) {
+        hard++;
+      }
+    });
+    return front === 0 ? 1 : 1 + (plan.postCare * hard) / front;
+  }
+
+  // TRAINER.PRO (Bane, 2026-12-30: "when fullsending it has to pull out at some point"): in ao1cb26bxa
+  // 139k went in and took 5k tiles, 250 troops a tile, down to the last man. Good strikes
+  // pay 8-30. Two bad seconds in a row and what is left comes home (a retreat costs 25%). The
+  // first second does not count: the attack is still cancelling theirs out.
+  private strikes = new Map<
+    string,
+    { troops: number; land: number; bad: number; first: boolean }
+  >();
+  trainerPullOut(): void {
+    if (this.game.ticks() % 10 !== 0) return;
+    const pay = trainerAttackPlan(this.game, this.player.name())?.pullOut ?? 0;
+    if (pay <= 0) return;
+    const min = this.game.config().maxTroops(this.player) * 0.03;
+    const running = new Set<string>();
+    for (const attack of this.player.outgoingAttacks()) {
+      const target = attack.target();
+      if (
+        !target.isPlayer() ||
+        target.type() === PlayerType.Bot ||
+        attack.retreating() ||
+        attack.troops() < min
+      ) {
+        continue;
+      }
+      const id = attack.id();
+      const troops = attack.troops();
+      const land = target.numTilesOwned();
+      running.add(id);
+      const last = this.strikes.get(id);
+      if (last === undefined) {
+        this.strikes.set(id, { troops, land, bad: 0, first: true });
+        continue;
+      }
+      const lost = last.troops - troops;
+      const taken = Math.max(1, last.land - land);
+      const bad = !last.first && lost > 0 && lost > taken * pay;
+      const count = bad ? last.bad + 1 : 0;
+      this.strikes.set(id, { troops, land, bad: count, first: false });
+      // Hardly anyone left over there: finish it
+      if (count >= 2 && target.troops() > troops * 0.4) {
+        this.game.addExecution(new RetreatExecution(this.player, id));
+      }
+    }
+    for (const id of this.strikes.keys()) {
+      if (!running.has(id)) this.strikes.delete(id);
+    }
+  }
+
   endTrainerRaid(): void {
     if (this.raid === null || this.game.ticks() < this.raid.until) return;
     for (const attack of this.player.outgoingAttacks()) {
@@ -1066,6 +1234,67 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
     }
     this.raid = null;
+  }
+
+  // TRAINER.PRO (Bane, 2026-12-30), "boat banks": cut off from the tribes and past the fastest growth, a
+  // country hardly grows any more. What is above it goes on boats at the opponent's far coast: at
+  // sea it does not slow the growth, and it all lands behind them as one more front.
+  private bankBoats = new Map<number, number>(); // boat -> tick first seen
+  private banksOnBoats(opponent: Player | null, bank: number): boolean {
+    // Only to finish a game we lead: in an even one those troops were missed at home (self-play)
+    return (
+      bank > 0 &&
+      opponent !== null &&
+      this.player.numTilesOwned() >= opponent.numTilesOwned() * 1.15 &&
+      this.neighboringBots().length === 0
+    );
+  }
+  private trainerBoatBank(opponent: Player, plan: TrainerAttackPlan): void {
+    if (
+      !this.banksOnBoats(opponent, plan.boatBank) ||
+      this.game.config().isUnitDisabled(UnitType.TransportShip) ||
+      this.findIncomingAttackPlayer() !== null ||
+      this.player.unitCount(UnitType.TransportShip) >=
+        this.game.config().boatMaxNumber()
+    ) {
+      return;
+    }
+    const max = this.game.config().maxTroops(this.player);
+    const home = this.player.troops();
+    if (home < max * (plan.boatBank + 0.05)) return;
+    // Never fewer at home than what they could send
+    const spare = home - Math.max(max * plan.boatBank, opponent.troops());
+    if (spare < max * 0.05) return;
+    const landing = this.trainerPunchTile(opponent, false, "long");
+    if (landing === null) return;
+    this.game.addExecution(
+      new TransportShipExecution(this.player, landing, Math.floor(spare)),
+    );
+  }
+
+  // Attacked with more than half of what is at home: boats that only just left turn back
+  private recallBank(plan: TrainerAttackPlan): void {
+    if (plan.boatBank <= 0) return;
+    const now = this.game.ticks();
+    const big = this.game.config().maxTroops(this.player) * 0.04;
+    const boats = this.player
+      .units(UnitType.TransportShip)
+      .filter((u) => u.troops() >= big);
+    const seen = new Map<number, number>();
+    for (const u of boats) {
+      seen.set(u.id(), this.bankBoats.get(u.id()) ?? now);
+    }
+    this.bankBoats = seen;
+    const incoming = this.player
+      .incomingAttacks()
+      .filter((a) => a.attacker().type() !== PlayerType.Bot)
+      .reduce((sum, a) => sum + a.troops(), 0);
+    if (incoming < this.player.troops() * 0.5) return;
+    for (const u of boats) {
+      if (u.transportShipState().isRetreating) continue;
+      if (now - seen.get(u.id())! > 80) continue;
+      this.game.addExecution(new BoatRetreatExecution(this.player, u.id()));
+    }
   }
 
   // Boats of `punch` of our troops at the opponent's coast, while `spare` lasts (max 3 now)
@@ -1830,6 +2059,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         learned?.lookahead ?? 0,
         land > 0 ? (bot) => this.botLandLoss(bot) * land : undefined,
         learned?.tribeWall,
+        speedrunPlan(this.game, this.player.name())?.keepPower,
+        this.extraLand(learned),
       );
     } else {
       const density = (p: Player) => p.troops() / p.numTilesOwned();
@@ -1900,6 +2131,69 @@ export class NationAttackBehavior extends AiAttackBehavior {
           .outgoingAttacks()
           .some((attack) => reducedBots.some((bot) => bot === attack.target())))
     );
+  }
+
+  // TRAINER.PRO: what each tribe is worth for cutting the opponent off. The map of the tribes is
+  // drawn again every 3 s.
+  private race: { tick: number; race: TribeRace } | null = null;
+  private denyLand(weight: number): ((bot: Player) => number) | undefined {
+    const opponent =
+      weight > 0 ? trainerOpponentOf(this.game, this.player) : null;
+    if (opponent === null) return undefined;
+    const now = this.game.ticks();
+    // Growing comes first: from the start on, it cost a tenth of the land at 2:00 (self-play)
+    if (now - this.game.config().numSpawnPhaseTurns() < TRAINER_DENY_FROM) {
+      return undefined;
+    }
+    if (this.race === null || now - this.race.tick >= 30) {
+      this.race = {
+        tick: now,
+        race: new TribeRace(this.game, this.player, opponent),
+      };
+    }
+    const { race } = this.race;
+    // At most `weight` times its own land, or it goes for dear tribes and falls behind itself
+    return (bot) => bot.numTilesOwned() * race.contested(bot) * weight;
+  }
+
+  // TRAINER.PRO (Bembe, 2026-12-30: "beware of narrow strips, one atom bomb and a small attack and
+  // it is all annexed"). A tribe we hardly touch and they do would hang on such a strip: worth
+  // less. One next to the spot where a bomb would cut the most of our land off makes it wide:
+  // worth more.
+  private neck: { tick: number; tile: TileRef | null } | null = null;
+  private extraLand(
+    plan: TrainerAttackPlan | null,
+  ): ((bot: Player) => number) | undefined {
+    const deny = this.denyLand(plan?.deny ?? 0);
+    const wide = plan?.wide ?? 0;
+    const opponent =
+      wide > 0 ? trainerOpponentOf(this.game, this.player) : null;
+    if (opponent === null) return deny;
+    const now = this.game.ticks();
+    if (this.neck === null || now - this.neck.tick >= 50) {
+      const radius = this.game.config().nukeMagnitudes(UnitType.AtomBomb).inner;
+      const cut = this.player.sharesBorderWith(opponent)
+        ? findTrainerCut(this.game, opponent, this.player, radius, () => true)
+        : null;
+      this.neck = { tick: now, tile: cut?.tile ?? null };
+    }
+    const { tile } = this.neck;
+    return (bot) => {
+      let land = deny?.(bot) ?? 0;
+      const own = bot.numTilesOwned();
+      if (opponent.sharesBorderWith(bot) && this.wrapShare(bot) < 0.12) {
+        land -= own * 0.5 * Math.min(1, wide);
+      }
+      const box = bot.largestClusterBoundingBox;
+      if (tile !== null && box) {
+        const x = this.game.x(tile);
+        const y = this.game.y(tile);
+        const dx = Math.max(box.min.x - x, x - box.max.x, 0);
+        const dy = Math.max(box.min.y - y, y - box.max.y, 0);
+        if (dx + dy < 30) land += own * wide;
+      }
+      return land;
+    };
   }
 
   /** Share of the bot's border tiles that touch our land (0..1). */
@@ -2867,7 +3161,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
             plan!.tribeNeed > 0
               ? this.botLandLoss(target) * plan!.tribeNeed
               : 0;
-          const want = Math.max(target.troops() * ratio, need) - stack;
+          let want = Math.max(target.troops() * ratio, need) - stack;
+          // Bane (2026-12-30), "bot banks": troops in an attack don't count for the growth, and a
+          // tribe costs a bigger stack no more. What is above the fastest growth waits there.
+          if (plan!.bank > 0 && stack <= 0) {
+            const max = this.game.config().maxTroops(this.player);
+            const spare = this.player.troops() - max * plan!.bank;
+            want = Math.max(want, Math.min(spare, maxTroops));
+          }
           return want >= 1 && want <= maxTroops ? want : 0;
         }
         // Top up what already attacks the bot, or wait until we can send it all
