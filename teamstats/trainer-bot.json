@@ -1,5 +1,5 @@
 {
-  "version": "2.07",
+  "version": "2.08",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
   "trainings": 6,
   "round": 881,
@@ -267,7 +267,7 @@
       "strike": 1,
       "endgame": 1,
       "compactShare": 0.5,
-      "tribeTopUp": 1.5,
+      "tribeTopUp": 1.711,
       "opening": 0.03,
       "openingLate": 0.03,
       "landFirst": 1,
@@ -288,7 +288,8 @@
       "siloCities": 10,
       "maxCities": 0,
       "siloWar": 0,
-      "spread": 1
+      "spread": 1,
+      "cityStack": 1
     },
     "spawn": 2,
     "speedrun": {

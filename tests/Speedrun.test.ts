@@ -13,7 +13,7 @@ import {
 } from "@openfront/engine/execution/nation/SpeedrunFinish";
 import { nearestFreeLand } from "@openfront/engine/execution/nation/TrainerPolicy";
 import fs from "fs";
-import { runSpeedrun } from "../scripts/trainer/speedrun";
+import { runSpeedrun, speedrunConfig } from "../scripts/trainer/speedrun";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
 
@@ -109,12 +109,14 @@ describe("speedrun bot", () => {
 
   // When this fails after a change of the engine or the numbers, record the runs again:
   //   node --import tsx scripts/trainer/speedrun.ts --record
-  test("the best run in the BOT window plays the same again", async () => {
+  test("the best runs in the BOT window play the same again", async () => {
     const read = (file: string) =>
       JSON.parse(fs.readFileSync(`teamstats/${file}`, "utf8"));
-    const { version, runs } = read("bot-speedruns.json") as {
+    type Run = { id: string; time: number; turns: number };
+    const { version, runs, record } = read("bot-speedruns.json") as {
       version: string;
-      runs: { id: string; time: number; turns: number }[];
+      runs: Run[];
+      record?: Run & { policy: object };
     };
     expect(version).toBe(read("trainer-bot.json").version);
     const best = runs.reduce((a, b) => (b.time < a.time ? b : a));
@@ -122,5 +124,10 @@ describe("speedrun bot", () => {
       time: best.time,
       turns: best.turns,
     });
+    if (record) {
+      expect(
+        await runSpeedrun(record.id, speedrunConfig(record.policy)),
+      ).toEqual({ time: record.time, turns: record.turns });
+    }
   }, 120_000);
 });

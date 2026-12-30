@@ -2,6 +2,8 @@
 //   node --import tsx scripts/trainer/speedrun.ts [seed ...]     prints the times
 //   node --import tsx scripts/trainer/speedrun.ts --record [n]   n runs (100) on all cores ->
 //     teamstats/bot-speedruns.json, the times and the replay in the BOT window
+//   node --import tsx scripts/trainer/speedrun.ts --chosen <seed> <numbers.json>   one run on a chosen
+//     start with numbers of its own -> the record in that file, not part of the average
 // Record again after every change of the engine or of the bot's speedrun numbers: a replay plays
 // the game again, so it only shows the same run on the same rules (tests/Speedrun.test.ts).
 // Only our own engine: no games of OpenFront's players are used anywhere here.
@@ -19,7 +21,7 @@ const ROOT = path.join(import.meta.dirname, "../..");
 export const { speedrunConfig, BOT_VERSION } = createRequire(import.meta.url)(
   "../../teamstats/trainer.cjs",
 ) as {
-  speedrunConfig: () => GameStartInfo["config"];
+  speedrunConfig: (policy?: object) => GameStartInfo["config"];
   BOT_VERSION: string;
 };
 export const RUNS_FILE = path.join(ROOT, "teamstats/bot-speedruns.json");
@@ -114,11 +116,24 @@ async function record(n: number): Promise<void> {
   );
 }
 
+/** One run on a chosen start, kept next to the runs on random ones. */
+async function recordChosen(id: string, numbers: string): Promise<void> {
+  const policy = JSON.parse(fs.readFileSync(numbers, "utf8"));
+  const run = await runSpeedrun(id, speedrunConfig(policy));
+  if (run === null) throw new Error(`${id} did not finish`);
+  const file = JSON.parse(fs.readFileSync(RUNS_FILE, "utf8"));
+  file.record = { id, ...run, policy };
+  fs.writeFileSync(RUNS_FILE, JSON.stringify(file, null, 1) + "\n");
+  process.stdout.write(`${id} ${run.time} ${run.turns}\n`);
+}
+
 if (process.argv[1] === import.meta.filename) {
   console.log = console.warn = console.debug = console.info = () => {};
   const args = process.argv.slice(2);
   if (args[0] === "--record") {
     await record(Number(args[1] ?? 100));
+  } else if (args[0] === "--chosen") {
+    await recordChosen(args[1], args[2]);
   } else {
     for (const seed of args.length > 0 ? args : ["1"]) {
       const r = await runSpeedrun(seed);

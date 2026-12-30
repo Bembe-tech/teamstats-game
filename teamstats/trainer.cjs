@@ -74,7 +74,7 @@ function gameConfig(map, compact) {
 
 // The bot alone against 400 tribes, by the rules of Speedruns Solo on teamstats.pro. Nobody plays
 // these games on the server: scripts/trainer/speedrun.ts did, and a replay plays them again.
-function speedrunConfig() {
+function speedrunConfig(policy = bot.speedrun) {
   return {
     gameMap: "Australia",
     gameMapSize: "Normal",
@@ -91,12 +91,14 @@ function speedrunConfig() {
     randomSpawn: false,
     disabledUnits: [],
     trainerBotName: BOT_NAME,
-    trainerPolicy: JSON.stringify(bot.speedrun ?? { v: 1 }),
+    trainerPolicy: JSON.stringify(policy ?? { v: 1 }),
     ...(botPattern ? { trainerBotPattern: botPattern } : {}),
   };
 }
 
-// The runs of this version of the bot: { version, made, runs: [{ id, time, turns }] }
+// The runs of this version of the bot: { version, made, runs: [{ id, time, turns }], record? }
+// runs are on random starts, by bot.speedrun. record is one run on a chosen start, with numbers found
+// for that start alone (Bembe 2026-12-30): { id, time, turns, policy }. It never counts in the average.
 let speedruns = null;
 try {
   const d = JSON.parse(
@@ -108,7 +110,15 @@ try {
 }
 
 const bestRun = () =>
-  speedruns?.runs.reduce((a, b) => (b.time < a.time ? b : a)) ?? null;
+  speedruns
+    ? [...speedruns.runs, speedruns.record ?? speedruns.runs[0]].reduce(
+        (a, b) => (b.time < a.time ? b : a),
+      )
+    : null;
+const speedrunById = (id) =>
+  speedruns
+    ? [...speedruns.runs, speedruns.record].find((r) => r?.id === id)
+    : undefined;
 
 function speedrunStats() {
   if (!speedruns) return null;
@@ -127,7 +137,7 @@ function speedrunStats() {
 
 /** The record of one of those runs: nobody gives an order in it, so its turns are empty. */
 function speedrunRecord(id, build) {
-  const run = speedruns?.runs.find((r) => r.id === id);
+  const run = speedrunById(id);
   if (!run) return null;
   const start = Date.parse(speedruns.made);
   const duration = Math.round(run.turns / 10);
@@ -139,7 +149,7 @@ function speedrunRecord(id, build) {
         gameID: id,
         lobbyCreatedAt: start,
         lobbyFillTime: 0,
-        config: speedrunConfig(),
+        config: speedrunConfig(run.policy),
         players: [],
         start,
         end: start + duration * 1000,
@@ -477,7 +487,7 @@ module.exports = function trainer({ dir, build, ...front }) {
 
     /** The packed record for its player or an admin, else null. */
     async read(id, req) {
-      if (speedruns?.runs.some((r) => r.id === id)) {
+      if (speedrunById(id)) {
         const { trainer } = await rightsOf(front.userId(req));
         return trainer ? speedrunRecord(id, build || "DEV") : null;
       }

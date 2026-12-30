@@ -266,25 +266,34 @@ const data = (
 
 describe("the bot's speedruns", () => {
   it("shows the recorded runs and opens the best one", async () => {
-    const { version, runs } = JSON.parse(
+    const { version, runs, record } = JSON.parse(
       fs.readFileSync("teamstats/bot-speedruns.json", "utf8"),
-    ) as { version: string; runs: { id: string; time: number }[] };
+    ) as {
+      version: string;
+      runs: { id: string; time: number }[];
+      record?: { id: string; time: number; policy: object };
+    };
     const times = runs.map((r) => r.time);
     const { speedruns } = await (await ask(PLAYER, "/api/tsp/trainer")).json();
     expect(speedruns).toMatchObject({
       map: "Australia",
       version,
       runs: runs.length,
-      best: Math.min(...times),
+      best: Math.min(...times, record?.time ?? Infinity),
     });
+    if (record) expect(speedruns.replay).toBe(record.id);
     expect(speedruns.average).toBeCloseTo(
       times.reduce((a, b) => a + b, 0) / times.length,
     );
     const url = `/api/tsp/game/${speedruns.replay}`;
     const r = await ask(PLAYER, url);
     expect(r.status).toBe(200);
-    const record = GameRecordSchema.parse(await r.json());
-    expect(record.info.players).toEqual([]);
+    const played = GameRecordSchema.parse(await r.json());
+    expect(played.info.players).toEqual([]);
+    if (record)
+      expect(played.info.config.trainerPolicy).toBe(
+        JSON.stringify(record.policy),
+      );
     for (const id of [NOBODY, "guest"])
       expect((await ask(id, url)).status).toBe(404);
   });
