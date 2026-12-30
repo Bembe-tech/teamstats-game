@@ -1,5 +1,5 @@
 {
-  "version": "2.06",
+  "version": "2.07",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
   "trainings": 6,
   "round": 881,
@@ -259,7 +259,7 @@
       "atomGold": 0,
       "defend": 1,
       "tribeEvery": 10,
-      "tribeRatio": 2.2,
+      "tribeRatio": 1.8,
       "contactShare": 0.4,
       "holdForHydro": 1,
       "contactRatio": 0,
@@ -271,7 +271,10 @@
       "opening": 0.03,
       "openingLate": 0.03,
       "landFirst": 1,
-      "openingTribes": 250
+      "openingTribes": 250,
+      "tribeLand": 1,
+      "tribeNeed": 1.1,
+      "annexPart": 5000
     },
     "boats": {
       "every": 300,
@@ -293,7 +296,8 @@
       "silos": 3,
       "bombs": 4,
       "finishShare": 0.45,
-      "finishHome": 0.02
+      "finishHome": 0.02,
+      "freeShare": 0.05
     }
   }
 }
