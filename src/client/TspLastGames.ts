@@ -5,12 +5,15 @@
 import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { publishedScenarioName } from "./scenario/ScenarioName";
 import { loadTspMaps } from "./TspMapsClient";
 import { dateLocale, translateText } from "./Utils";
 
 interface LastGame {
   gameID: string;
   map: string;
+  /** Gallery id of the scenario it is played on. */
+  scenario?: string | null;
   mode: string;
   teams: string | null;
   fog: boolean;
@@ -88,6 +91,15 @@ export class TspLastGames extends LitElement {
     return translateText("tsp_home.no_winner");
   }
 
+  // A scenario's map is just "Custom"
+  private placeLabel(g: LastGame): string {
+    if (!g.scenario) return mapLabel(g.map);
+    return (
+      publishedScenarioName(g.scenario, () => this.requestUpdate()) ??
+      translateText("scenario_picker.lobby_label")
+    );
+  }
+
   render() {
     if (!this.loaded) return nothing;
     const list = this.games.slice(0, this.shown);
@@ -119,7 +131,7 @@ export class TspLastGames extends LitElement {
                     <div
                       style="font-weight:800;font-size:14px;color:#edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
                     >
-                      ${mapLabel(g.map) || translateText("tsp_home.game")}
+                      ${this.placeLabel(g) || translateText("tsp_home.game")}
                       <span style="color:#8f9bab;font-weight:600"
                         >·
                         ${nice(g.mode)}${

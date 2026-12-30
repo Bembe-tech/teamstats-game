@@ -94,6 +94,12 @@ import {
   rememberLobbyScenario,
 } from "./scenario/LobbyScenario";
 import {
+  publishedScenarioName,
+  scenarioThumbnailUrl,
+  showThumbnail,
+} from "./scenario/ScenarioName";
+import "./scenario/LobbyScenarioCard";
+import {
   type CustomMapEntry,
   type DownloadedScenario,
   downloadPlayableMap,
@@ -101,8 +107,8 @@ import {
   scenarioPickerAllowed,
   scenarioPlayErrorKey,
 } from "./scenario/ScenarioPicker";
-import "./scenario/LobbyScenarioCard";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
+import { tspScenarioAiNations } from "./TspScenariosClient";
 import "./scenario/ScenarioPickerPanel";
 import { UserSettings } from "./UserSettings";
 import {
@@ -123,6 +129,8 @@ import { serverText } from "./utilities/ServerText";
 import { getMapName } from "./Utils";
 import { buffsDescription } from "./ZilkaInfo";
 
+// Tabs with nothing to set while a scenario is on: it decides all of that.
+const SCENARIO_HIDDEN_TABS = new Set(["map", "mode", "options", "units"]);
 // How long a picked scenario shows before lobby info has it. Lobby info
 // comes back within a second or so; past this the server refused it.
 const PENDING_SCENARIO_MS = 10_000;
@@ -267,6 +275,11 @@ export class HostLobbyModal extends BaseModal {
   // without a reply, so it is dropped after a while if lobby info never does.
   @state() private pendingScenario: LobbyScenarioRef | null = null;
   private pendingScenarioTimer: number | null = null;
+  // TeamStats.Pro: the Scenario mode card is on: with no scenario on the lobby
+  // yet it shows the Scenario Gallery to pick from.
+  @state() private scenarioMode = false;
+  private scenarioOffUntil = 0;
+  @state() private scenarioPicks: { clientID: string; nationID: string }[] = [];
   // The players the shown scenario seats, one per nation: the cap the
   // server gives the lobby while it's set, listed or not.
   private scenarioSeats: number | undefined = undefined;
@@ -287,7 +300,6 @@ export class HostLobbyModal extends BaseModal {
   private browserPick: BrowserPick | null = null;
   // The lobby's mode as the server has it: a host returning to a lobby
   // (?host) doesn't load it into the mode setting.
-  @state() private lobbyGameMode: GameMode | undefined = undefined;
 
   @property({ attribute: false }) eventBus: EventBus | null = null;
   // Timers for debouncing slider changes
@@ -405,7 +417,11 @@ export class HostLobbyModal extends BaseModal {
     // maxPlayers: null and clear the lobby's cap. Only a cap the server
     // already has is adopted, so a fresh lobby's first broadcast can't undo
     // a limit the host just switched on.
-    if (this.playerLimitLoadedFor !== this.lobbyId) {
+    // (Not a scenario's cap: that one goes with the scenario.)
+    if (
+      this.playerLimitLoadedFor !== this.lobbyId &&
+      lobby.scenario === undefined
+    ) {
       this.playerLimitLoadedFor = this.lobbyId;
       const maxPlayers = lobby.gameConfig?.maxPlayers;
       if (maxPlayers !== undefined) {
@@ -435,7 +451,9 @@ export class HostLobbyModal extends BaseModal {
       this.serverTimeOffset = calculateServerTimeOffset(lobby.serverTime);
     }
     this.lobbyStartAt = lobby.startsAt ?? null;
-    const scenario = lobby.scenario ?? null;
+    // A lobby info sent before the server read that the host took it off
+    const scenario =
+      Date.now() < this.scenarioOffUntil ? null : (lobby.scenario ?? null);
     if (this.scenario !== null && scenario === null && lobby.gameConfig) {
       // Clearing a scenario gives the lobby back its own cap. The one read
       // while it was set was the scenario's, so adopt the lobby's again.
@@ -443,14 +461,19 @@ export class HostLobbyModal extends BaseModal {
       this.playerLimit = maxPlayers !== undefined;
       this.playerLimitValue = maxPlayers;
     }
+    if (scenario !== null && this.scenario === null) {
+      // Also a host back at their lobby (?host)
+      this.scenarioMode = true;
+      this.leaveScenarioTabs();
+    }
     this.scenario = scenario;
+    this.scenarioPicks = scenario?.picks ?? [];
     if (scenario !== null) {
       this.setPendingScenario(null);
       this.scenarioSeats = lobby.gameConfig?.maxPlayers;
     }
     this.customMap = lobby.gameConfig?.customMap ?? null;
     if (this.customMap !== null) this.setPendingCustomMap(null);
-    this.lobbyGameMode = lobby.gameConfig?.gameMode ?? this.lobbyGameMode;
     this.currentClientID = event.myClientID;
     this.lobbyCreatorClientID = lobby.lobbyCreatorClientID ?? "";
     if (lobby.clients) {
@@ -512,7 +535,10 @@ export class HostLobbyModal extends BaseModal {
     // (clearCustomMap), and wins. Not bumped here: that would also drop the
     // stock map's nation count still loading.
     const mapPick = this.customMapPicks;
-    const download = await downloadPlayableScenario(pick.entry.id);
+    const download = await downloadPlayableScenario(
+      pick.entry.id,
+      pick.entry.version,
+    );
     if (!this.isModalOpen || lobbyId !== this.lobbyId) return;
     if (mapPick !== this.customMapPicks) return;
     // A scenario picked in the panel meanwhile, still downloading, wins too:
@@ -838,12 +864,49 @@ export class HostLobbyModal extends BaseModal {
         <p class="ts-mode-text">${text}</p>
         ${extra}
       </div>`;
+    const scenarioCard = html`<div
+      class="ts-mode ts-mode-wide ${this.scenarioOn() ? "ts-mode-on" : ""}"
+      data-scenario-mode
+    >
+      <button
+        type="button"
+        class="ts-mode-head"
+        role="switch"
+        aria-checked=${this.scenarioOn() ? "true" : "false"}
+        @click=${() => this.toggleScenarioMode()}
+      >
+        <span class="ts-mode-ico">📜</span>
+        <span class="ts-mode-title"
+          >${translateText("tsp_modes.scenario")}</span
+        >
+        <span
+          class="ts-switch ${this.scenarioOn() ? "on" : ""}"
+          aria-hidden="true"
+        ></span>
+      </button>
+      ${
+        this.scenarioOn()
+          ? html`<span class="ts-mode-hint"
+                >🔒 ${translateText("scenario_picker.settings_locked")}</span
+              >${this.renderScenario()}`
+          : html`<p class="ts-mode-text">
+              ${translateText("tsp_modes.scenario_desc")}
+            </p>`
+      }
+    </div>`;
+    if (this.scenarioOn()) {
+      // The scenario brings its own rules: no other mode applies.
+      return html`<section class="ts-modes-tab">
+        <div class="ts-mode-grid">${scenarioCard}</div>
+      </section>`;
+    }
     return html`<section class="ts-modes-tab">
       <div class="ts-modes-intro">
         <h3 class="ts-h">${translateText("tsp_lobby.gamemodes")}</h3>
         <p>${translateText("tsp_modes.intro")}</p>
       </div>
       <div class="ts-mode-grid">
+        ${scenarioCard}
         ${card(
           this.fogOfWar,
           "🌫",
@@ -1131,8 +1194,11 @@ export class HostLobbyModal extends BaseModal {
       ["players", `${translateText("host_modal.players")} (${players})`, "👥"],
       ["profile", translateText("tsp_lobby.profile_tab"), "👤"],
     ];
+    const shown = this.scenarioOn()
+      ? tabs.filter(([key]) => !SCENARIO_HIDDEN_TABS.has(key))
+      : tabs;
     return html`<nav class="ts-tabs" role="tablist">
-      ${tabs.map(
+      ${shown.map(
         ([key, label, icon]) =>
           html`<button
             type="button"
@@ -1211,58 +1277,107 @@ export class HostLobbyModal extends BaseModal {
         : translateText("game_mode.ffa");
     const settings = notableLobbySettings(config, this.nations);
     const players = this.clients.filter((c) => !c.spectator).length;
+    const scenarioOn = this.scenarioOn();
+    const scenario = this.shownScenario();
+    if (scenarioOn) {
+      thumb =
+        scenario === null
+          ? null
+          : scenarioThumbnailUrl(scenario.id, scenario.version);
+    }
     const link = `${location.origin}/game/${this.lobbyId}`;
     // Streamer mode (hidden lobby ID): the code is masked on screen, the copied link is complete
     const hidden = !this.userSettings.lobbyIdVisibility();
     const shown = link.replace(/^https?:\/\//, "");
     return html`
-      <div class="ts-side-map" @click=${() => (this.tab = "map")}>
+      <div
+        class="ts-side-map"
+        @click=${() => (this.tab = scenarioOn ? "gamemodes" : "map")}
+      >
         ${
           thumb
-            ? html`<img src=${thumb} alt="" />`
+            ? html`<img
+                src=${thumb}
+                alt=""
+                @load=${showThumbnail}
+                @error=${showThumbnail}
+              />`
             : html`<div class="ts-side-map-q">?</div>`
         }
-        <div class="ts-side-map-name">${mapName}</div>
-      </div>
-      <div class="ts-side-facts">
-        <div>
-          <span>${translateText("host_modal.mode")}</span><b>${mode}</b>
-        </div>
-        <div>
-          <span>${translateText("difficulty.difficulty")}</span
-          ><b
-            >${translateText(
-              `difficulty.${String(this.selectedDifficulty).toLowerCase()}`,
-            )}</b
-          >
-        </div>
-        <div>
-          <span>${translateText("host_modal.players")}</span><b>${players}</b>
-        </div>
-        <div>
-          <span>${translateText("tsp_lobby.bots_nations")}</span
-          ><b>${this.bots} / ${this.seatNations()}</b>
+        <div class="ts-side-map-name">
+          ${
+            !scenarioOn
+              ? mapName
+              : scenario === null
+                ? translateText("scenario_picker.none_picked")
+                : (publishedScenarioName(scenario.id, () =>
+                    this.requestUpdate(),
+                  ) ?? translateText("scenario_picker.lobby_label"))
+          }
         </div>
       </div>
-      <div class="ts-side-opts">
-        <div class="ts-side-label">${translateText("tsp_lobby.enabled")}</div>
-        ${
-          settings.length === 0
-            ? html`<div class="ts-side-none">
-                ${translateText("tsp_lobby.standard_rules")}
+      ${
+        scenarioOn
+          ? html`<div class="ts-side-facts">
+              <div>
+                <span>${translateText("host_modal.mode")}</span
+                ><b>${translateText("tsp_modes.scenario")}</b>
+              </div>
+              <div>
+                <span>${translateText("host_modal.players")}</span
+                ><b
+                  >${players}${
+                    scenario !== null && this.scenarioSeats !== undefined
+                      ? ` / ${this.scenarioSeats}`
+                      : ""
+                  }</b
+                >
+              </div>
+            </div>`
+          : html`<div class="ts-side-facts">
+                <div>
+                  <span>${translateText("host_modal.mode")}</span><b>${mode}</b>
+                </div>
+                <div>
+                  <span>${translateText("difficulty.difficulty")}</span
+                  ><b
+                    >${translateText(
+                      `difficulty.${String(this.selectedDifficulty).toLowerCase()}`,
+                    )}</b
+                  >
+                </div>
+                <div>
+                  <span>${translateText("host_modal.players")}</span
+                  ><b>${players}</b>
+                </div>
+                <div>
+                  <span>${translateText("tsp_lobby.bots_nations")}</span
+                  ><b>${this.bots} / ${this.seatNations()}</b>
+                </div>
+              </div>
+              <div class="ts-side-opts">
+                <div class="ts-side-label">
+                  ${translateText("tsp_lobby.enabled")}
+                </div>
+                ${
+                  settings.length === 0
+                    ? html`<div class="ts-side-none">
+                        ${translateText("tsp_lobby.standard_rules")}
+                      </div>`
+                    : settings.map(
+                        (s) =>
+                          html`<span class="ts-opt"
+                            >${s.label}${
+                              s.value &&
+                              s.value !== translateText("common.enabled")
+                                ? html` <b>${s.value}</b>`
+                                : nothing
+                            }</span
+                          >`,
+                      )
+                }
               </div>`
-            : settings.map(
-                (s) =>
-                  html`<span class="ts-opt"
-                    >${s.label}${
-                      s.value && s.value !== translateText("common.enabled")
-                        ? html` <b>${s.value}</b>`
-                        : nothing
-                    }</span
-                  >`,
-              )
-        }
-      </div>
+      }
       ${
         this.createError !== null && !this.lobbyId
           ? html`<div class="ts-create-error" role="alert">
@@ -1328,6 +1443,7 @@ export class HostLobbyModal extends BaseModal {
   }
 
   protected renderBody() {
+    const lobbyScenario = this.shownScenario();
     const secondsRemaining =
       this.lobbyStartAt !== null
         ? getSecondsUntilServerTimestamp(
@@ -1734,6 +1850,7 @@ export class HostLobbyModal extends BaseModal {
 
             ${
               (this.commanders || this.buffSites) &&
+              !this.scenarioOn() &&
               this.tab === "players" &&
               !this.useRandomMap
                 ? html`<zilka-start-points
@@ -1761,13 +1878,22 @@ export class HostLobbyModal extends BaseModal {
             }
             <lobby-player-view
               class=${this.tab === "players" ? "block" : "hidden"}
-              .gameMode=${this.gameMode}
+              .gameMode=${this.scenarioOn() ? GameMode.FFA : this.gameMode}
               .clients=${this.clients}
               .lobbyCreatorClientID=${this.lobbyCreatorClientID}
               .currentClientID=${this.lobbyCreatorClientID}
               .teamCount=${this.teamCount}
-              .nationCount=${this.seatNations()}
-              .bossMode=${this.bossMode}
+              .nationCount=${
+                lobbyScenario !== null
+                  ? tspScenarioAiNations(
+                      lobbyScenario.id,
+                      this.clients.filter((c) => !c.spectator).length,
+                    )
+                  : this.scenarioOn()
+                    ? 0
+                    : this.seatNations()
+              }
+              .bossMode=${this.bossMode && !this.scenarioOn()}
               .onKickPlayer=${
                 this.publiclyListed
                   ? undefined
@@ -1808,7 +1934,9 @@ export class HostLobbyModal extends BaseModal {
                 .uppercase=${secondsRemaining === null}
                 ?disable=${
                   this.queued ||
-                  (this.lobbyStartAt === null && this.clients.length < 1)
+                  (this.lobbyStartAt === null && this.clients.length < 1) ||
+                  // Scenario is on, but none is on the lobby yet
+                  (this.scenarioOn() && this.scenario === null)
                 }
                 @click=${this.toggleGameStartTimer}
               ></o-button>
@@ -2164,9 +2292,10 @@ export class HostLobbyModal extends BaseModal {
     this.autoStartAt = null;
     this.scenarioAllowed = false;
     this.scenario = null;
+    this.scenarioMode = false;
+    this.scenarioPicks = [];
     this.setPendingScenario(null);
     this.clearCustomMap();
-    this.lobbyGameMode = undefined;
     this.querySelector("scenario-picker-panel")?.reset();
     // Not upgraded until the browser's chunk loads, and then never opened.
     const picker = this.querySelector("scenario-browser-picker");
@@ -2175,6 +2304,38 @@ export class HostLobbyModal extends BaseModal {
 
   private shownScenario(): LobbyScenarioRef | null {
     return this.scenario ?? this.pendingScenario;
+  }
+
+  private scenarioOn(): boolean {
+    return this.scenarioMode || this.shownScenario() !== null;
+  }
+
+  private leaveScenarioTabs() {
+    if (SCENARIO_HIDDEN_TABS.has(this.tab)) this.tab = "gamemodes";
+  }
+
+  private toggleScenarioMode() {
+    if (this.publiclyListed) return;
+    if (!this.scenarioOn()) {
+      this.scenarioMode = true;
+      return;
+    }
+    this.scenarioMode = false;
+    this.takeOffScenario();
+    // The lobby goes back to what this window has set.
+    void this.putGameConfig();
+  }
+
+  private takeOffScenario() {
+    this.querySelector("scenario-picker-panel")?.reset();
+    if (this.shownScenario() === null) return;
+    this.setPendingScenario(null);
+    // Gone here at once, the lobby info that confirms it comes right after
+    this.scenario = null;
+    this.scenarioPicks = [];
+    this.scenarioOffUntil = Date.now() + 1500;
+    this.playerLimitLoadedFor = "";
+    this.eventBus?.emit(new SendSetLobbyScenarioEvent(null));
   }
 
   private setPendingScenario(scenario: LobbyScenarioRef | null) {
@@ -2313,27 +2474,24 @@ export class HostLobbyModal extends BaseModal {
     const scenario = this.shownScenario();
     if (scenario !== null) {
       return html`<lobby-scenario-card
-        class="block mb-10"
+        class="block"
         .scenario=${scenario}
+        .picks=${this.scenarioPicks}
+        .clients=${this.clients}
+        .myClientID=${this.currentClientID || this.lobbyCreatorClientID}
+        .spectating=${this.isSpectating}
         .onClear=${
           // Players joined a listed lobby under its scenario, so it stays
           // (the server refuses changes too).
-          this.publiclyListed
-            ? undefined
-            : () => {
-                this.setPendingScenario(null);
-                this.eventBus?.emit(new SendSetLobbyScenarioEvent(null));
-              }
+          this.publiclyListed ? undefined : () => this.takeOffScenario()
         }
       ></lobby-scenario-card>`;
     }
-    // A listed lobby's scenario is frozen with its other settings.
-    if (!this.scenarioAllowed || this.publiclyListed) return nothing;
     return html`<scenario-picker-panel
-      class="block mb-10"
+      class="block"
       lobby
+      .players=${Math.max(1, this.seatedPlayerCount())}
       @choose-scenario=${this.chooseScenario}
-      @open-scenario-browser=${this.openBrowser}
     ></scenario-picker-panel>`;
   }
 
@@ -2344,18 +2502,6 @@ export class HostLobbyModal extends BaseModal {
 
   private applyScenario(download: DownloadedScenario): void {
     const { id, version, bundle, nations } = download;
-    if (
-      this.gameMode === GameMode.Team ||
-      this.lobbyGameMode === GameMode.Team
-    ) {
-      showToast(translateText("scenario_picker.lobby_team_mode"), "red");
-      return;
-    }
-    // The lobby seats one player per nation and needs two to start.
-    if (nations.length < 2) {
-      showToast(translateText("scenario_picker.lobby_too_few_nations"), "red");
-      return;
-    }
     const players = this.seatedPlayerCount();
     if (players > nations.length) {
       showToast(
@@ -2369,6 +2515,7 @@ export class HostLobbyModal extends BaseModal {
     }
     const ref = { id, version, hash: bundle.header.hash };
     this.clearCustomMap();
+    this.scenarioOffUntil = 0;
     rememberLobbyScenario(ref, bundle);
     this.setPendingScenario(ref);
     this.scenarioSeats = nations.length;
@@ -2967,7 +3114,6 @@ export class HostLobbyModal extends BaseModal {
 
   private async handleGameModeSelection(value: GameMode) {
     this.gameMode = value;
-    this.lobbyGameMode = value;
     this.gameModeLoadedFor = this.lobbyId || null;
     if (this.gameMode === GameMode.Team) {
       this.donateGold = true;

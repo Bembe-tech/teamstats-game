@@ -16,15 +16,26 @@ vi.mock(
   }),
 );
 
+const gallery = vi.hoisted(() => ({
+  loadTspScenario: vi.fn(),
+  loadTspScenarios: vi.fn(),
+}));
+vi.mock("../../../src/client/scenario/TspScenario", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadTspScenario: gallery.loadTspScenario,
+}));
+vi.mock("../../../src/client/TspScenariosClient", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadTspScenarios: gallery.loadTspScenarios,
+}));
+
 const bundles = vi.hoisted(() => ({
-  loadScenarioBundle: vi.fn(),
   loadMapBundle: vi.fn(),
 }));
 vi.mock(
   "../../../src/client/scenario/ScenarioBundle",
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    loadScenarioBundle: bundles.loadScenarioBundle,
     loadMapBundle: bundles.loadMapBundle,
   }),
 );
@@ -40,6 +51,7 @@ import {
   subscribedWorkshopScenarios,
 } from "../../../src/client/scenario/ScenarioPicker";
 import { MAX_BUNDLE_DOWNLOAD_BYTES } from "../../../src/client/scenario/ScenariosApi";
+import { ScenarioDownloadError } from "../../../src/client/scenario/TspScenario";
 
 const ID = "abcdefghijklmnopqrstuv";
 const GZIPPED = new Uint8Array([1, 2, 3]);
@@ -159,79 +171,52 @@ describe("downloadPlayableScenario", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    api.getPublishedScenario.mockResolvedValue({
-      id: ID,
-      name: "Europe",
-      description: "",
-      createdAt: "",
-      versions: [version(1, "1".repeat(64)), version(3, "3".repeat(64))],
-    });
-    api.downloadScenarioBundle.mockResolvedValue(GZIPPED);
-    bundles.loadScenarioBundle.mockResolvedValue(bundle);
+    gallery.loadTspScenario.mockResolvedValue(bundle);
+    gallery.loadTspScenarios.mockResolvedValue({ items: [], failed: false });
   });
 
-  it("downloads the latest version and checks it against its hash", async () => {
-    const result = await downloadPlayableScenario(ID);
-    expect(api.getPublishedScenario).toHaveBeenCalledWith(ID);
-    expect(api.downloadScenarioBundle).toHaveBeenCalledWith(ID, 3);
-    expect(bundles.loadScenarioBundle).toHaveBeenCalledWith(
-      GZIPPED,
-      "3".repeat(64),
-    );
-    expect(result).toEqual({
+  it("builds the gallery's version and lists its playable nations", async () => {
+    expect(await downloadPlayableScenario(ID, 3)).toEqual({
       id: ID,
       version: 3,
       bundle,
       nations: [FRANCE, ITALY],
     });
+    expect(gallery.loadTspScenario).toHaveBeenCalledWith(ID, 3);
   });
 
-  it("passes on why the scenario or its bundle couldn't be fetched", async () => {
-    api.getPublishedScenario.mockResolvedValueOnce("not_found");
-    expect(await downloadPlayableScenario(ID)).toBe("not_found");
-    expect(api.downloadScenarioBundle).not.toHaveBeenCalled();
-
-    api.downloadScenarioBundle.mockResolvedValueOnce("request_failed");
-    expect(await downloadPlayableScenario(ID)).toBe("request_failed");
-
-    api.downloadScenarioBundle.mockResolvedValueOnce("too_large");
-    expect(await downloadPlayableScenario(ID)).toBe("too_large");
-    expect(bundles.loadScenarioBundle).not.toHaveBeenCalled();
-  });
-
-  it("doesn't download a version listed as too large", async () => {
-    api.getPublishedScenario.mockResolvedValueOnce({
-      id: ID,
-      name: "Europe",
-      description: "",
-      createdAt: "",
-      versions: [version(1, "1".repeat(64), MAX_BUNDLE_DOWNLOAD_BYTES + 1)],
+  it("takes the newer version when the listed one is gone", async () => {
+    gallery.loadTspScenario.mockRejectedValueOnce(
+      new ScenarioDownloadError("not_found"),
+    );
+    gallery.loadTspScenarios.mockResolvedValueOnce({
+      items: [{ id: ID, v: 4 }],
+      failed: false,
     });
-    expect(await downloadPlayableScenario(ID)).toBe("too_large");
-    expect(api.downloadScenarioBundle).not.toHaveBeenCalled();
+    expect(await downloadPlayableScenario(ID, 3)).toMatchObject({ version: 4 });
+    expect(gallery.loadTspScenarios).toHaveBeenCalledWith(true);
   });
 
-  it("says why a bundle doesn't load", async () => {
-    for (const problem of [
-      "too_large",
-      "format",
-      "hash",
-      "malformed",
-    ] as const) {
-      bundles.loadScenarioBundle.mockRejectedValueOnce(
+  it("says why a scenario doesn't load", async () => {
+    for (const problem of ["not_found", "request_failed"] as const) {
+      gallery.loadTspScenario.mockRejectedValueOnce(
+        new ScenarioDownloadError(problem),
+      );
+      expect(await downloadPlayableScenario(ID, 3)).toBe(problem);
+    }
+    for (const problem of ["too_large", "malformed"] as const) {
+      gallery.loadTspScenario.mockRejectedValueOnce(
         new ScenarioBundleError(problem, "no"),
       );
-      expect(await downloadPlayableScenario(ID)).toBe(problem);
+      expect(await downloadPlayableScenario(ID, 3)).toBe(problem);
     }
-    bundles.loadScenarioBundle.mockRejectedValueOnce(new Error("?"));
-    expect(await downloadPlayableScenario(ID)).toBe("malformed");
+    gallery.loadTspScenario.mockRejectedValueOnce(new Error("?"));
+    expect(await downloadPlayableScenario(ID, 3)).toBe("malformed");
   });
 
   it("refuses a scenario with no nation to play", async () => {
-    bundles.loadScenarioBundle.mockResolvedValueOnce({
-      header: header([SPAIN]),
-    });
-    expect(await downloadPlayableScenario(ID)).toBe("no_playable");
+    gallery.loadTspScenario.mockResolvedValueOnce({ header: header([SPAIN]) });
+    expect(await downloadPlayableScenario(ID, 3)).toBe("no_playable");
   });
 });
 
@@ -345,7 +330,6 @@ describe("downloadPlayableMap", () => {
     });
     expect(api.downloadScenarioBundle).toHaveBeenCalledWith(ID, 4);
     expect(bundles.loadMapBundle).toHaveBeenCalledWith(GZIPPED, "4".repeat(64));
-    expect(bundles.loadScenarioBundle).not.toHaveBeenCalled();
   });
 
   it("passes on why the map or its bundle couldn't be fetched", async () => {

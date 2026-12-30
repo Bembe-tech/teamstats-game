@@ -3,7 +3,8 @@
  * "Multiplayer" and "Playing a map"): every client in the lobby downloads the
  * version lobby_info names and checks it against the lobby's hash while it
  * waits, so the start doesn't wait on the download. Only the lobby's current
- * scenario and current map are kept.
+ * scenario and current map are kept. TeamStats.Pro: a scenario is a document
+ * of our Scenario Gallery, which each client builds itself (TspScenario.ts).
  */
 
 import type { SnapshotHeader } from "@openfront/engine-api/game/SnapshotHeader";
@@ -12,13 +13,13 @@ import type { WireGameStartInfo } from "@openfront/shared/WireSchemas";
 import {
   checkSnapshotNations,
   loadMapBundle,
-  loadScenarioBundle,
   type MapBundle,
   type ScenarioBundle,
   ScenarioBundleError,
 } from "./ScenarioBundle";
 import { type ScenarioPlayError, scenarioPlayErrorKey } from "./ScenarioPicker";
 import { downloadScenarioBundle } from "./ScenariosApi";
+import { loadTspScenario, ScenarioDownloadError } from "./TspScenario";
 
 /** A published version and the hash its bundle must have. */
 export type LobbyScenarioRef = Pick<ScenarioStart, "id" | "version" | "hash">;
@@ -129,16 +130,14 @@ async function fetchLobbyScenario({
   hash,
 }: LobbyScenarioRef): Promise<LoadedLobbyScenario> {
   const name = `scenario ${id} v${version}`;
-  const gzipped = await downloadScenarioBundle(id, version);
-  if (typeof gzipped === "string") {
-    throw new LobbyScenarioError(gzipped, `${name}: download failed`);
-  }
   let bundle: ScenarioBundle;
   try {
-    bundle = await loadScenarioBundle(gzipped, hash);
+    bundle = await loadTspScenario(id, version, hash);
   } catch (e) {
     throw new LobbyScenarioError(
-      e instanceof ScenarioBundleError ? e.problem : "malformed",
+      e instanceof ScenarioBundleError || e instanceof ScenarioDownloadError
+        ? e.problem
+        : "malformed",
       `${name}: ${String(e)}`,
     );
   }

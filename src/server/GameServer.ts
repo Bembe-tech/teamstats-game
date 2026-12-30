@@ -1,4 +1,3 @@
-import { censorPlayer } from "./Censor";
 import {
   CustomGameMap,
   GameMapSize,
@@ -30,6 +29,7 @@ import {
   createPartialGameRecord,
   keptWhilePaused,
 } from "@openfront/shared/SharedUtil";
+import { resolveTspEffects, setTspEffects } from "@openfront/shared/TspEffects";
 import {
   ClientMessage,
   ClientReportMessage,
@@ -67,6 +67,7 @@ import { Logger } from "winston";
 import WebSocket from "ws";
 import { z } from "zod";
 import { archive, finalizeGameRecord } from "./Archive";
+import { censorPlayer } from "./Censor";
 import {
   clanOverflowApplies,
   countSeated,
@@ -76,9 +77,14 @@ import {
   SeatEntry,
   wouldNewcomerOverflow,
 } from "./ClanOverflow";
-import { resolveTspEffects, setTspEffects } from "@openfront/shared/TspEffects";
 import { Client } from "./Client";
-import { applyGameConfigPatch, hostCheatsEnabled } from "./ConfigPatch";
+import {
+  applyGameConfigPatch,
+  dropGameModes,
+  hostCheatsEnabled,
+  SCENARIO_KEYS,
+  type ScenarioKey,
+} from "./ConfigPatch";
 import { LiveStatsVote, voteKey, WinnerVote } from "./Consensus";
 import { fetchCustomTribes } from "./CustomTribes";
 import { DesyncDetector } from "./DesyncDetector";
@@ -313,7 +319,9 @@ export class GameServer {
   // the map and cap it had before, which clearing the scenario restores.
   private scenario?: {
     lobby: LobbyScenario;
-    previous: Pick<GameConfig, "gameMap" | "gameMapSize" | "maxPlayers">;
+    previous: Pick<GameConfig, ScenarioKey>;
+    // The nation each player picked (pick_scenario_nation), by clientID.
+    picks: Map<ClientID, string>;
   };
 
   // The stock map this private lobby had before its host set a custom map
@@ -443,11 +451,7 @@ export class GameServer {
     // applyGameConfigPatch leaves an undefined key alone.
     return {
       ...patch,
-      gameMap: undefined,
-      gameMapSize: undefined,
-      gameMode: undefined,
-      playerTeams: undefined,
-      maxPlayers: undefined,
+      ...Object.fromEntries(SCENARIO_KEYS.map((key) => [key, undefined])),
     };
   }
 
@@ -455,7 +459,8 @@ export class GameServer {
     client: Client | undefined,
     scenario: LobbyScenario,
   ): IntentOutcome {
-    if (client?.scenarioEditor !== true) {
+    // TeamStats.Pro: scenarios come from our own gallery, any host may use them.
+    if (ServerEnv.openFrontApi() && client?.scenarioEditor !== true) {
       return {
         status: 403,
         error: "hosting a scenario needs the scenario editor",
@@ -465,20 +470,25 @@ export class GameServer {
     if (this.playerCount() > scenario.nations.length) {
       return { status: 409, error: "more players than scenario nations" };
     }
-    // The scenario's nations are the sides; lobby teams don't apply.
-    if (this.gameConfig.gameMode === GameMode.Team) {
-      return { status: 409, error: "a scenario lobby can't be a team game" };
-    }
     this.clearCustomMap();
     this.scenario = {
       lobby: scenario,
       // Switching scenarios keeps what the lobby had before the first.
-      previous: this.scenario?.previous ?? {
-        gameMap: this.gameConfig.gameMap,
-        gameMapSize: this.gameConfig.gameMapSize,
-        maxPlayers: this.gameConfig.maxPlayers,
-      },
+      previous:
+        this.scenario?.previous ??
+        (Object.fromEntries(
+          SCENARIO_KEYS.map((key) => [key, this.gameConfig[key]]),
+        ) as Pick<GameConfig, ScenarioKey>),
+      picks: new Map(),
     };
+    // The scenario's nations are the sides; lobby teams don't apply. Nor do
+    // the modes played only on their own maps.
+    for (const key of SCENARIO_KEYS) {
+      if (key !== "gameMap" && key !== "gameMapSize" && key !== "gameMode") {
+        delete this.gameConfig[key];
+      }
+    }
+    this.gameConfig.gameMode = GameMode.FFA;
     // The map comes from the bundle, which every bundle has at Normal size.
     this.gameConfig.gameMap = CustomGameMap;
     this.gameConfig.gameMapSize = GameMapSize.Normal;
@@ -494,6 +504,45 @@ export class GameServer {
 
   public hasScenario(): boolean {
     return this.scenario !== undefined;
+  }
+
+  // The picked nations of the players still here: one who left frees theirs.
+  private scenarioPicks(): { clientID: ClientID; nationID: string }[] {
+    const picks = this.scenario?.picks;
+    if (picks === undefined || picks.size === 0) return [];
+    return this.clients.players().flatMap((c) => {
+      const nationID = picks.get(c.clientID);
+      return nationID === undefined ? [] : [{ clientID: c.clientID, nationID }];
+    });
+  }
+
+  // TeamStats.Pro: a player picks the nation they start as; null is a random
+  // one. First come, first served.
+  private pickScenarioNation(
+    clientID: ClientID,
+    nationID: string | null,
+  ): IntentOutcome {
+    if (this.scenario === undefined) {
+      return { status: 409, error: "the lobby has no scenario" };
+    }
+    const { picks, lobby } = this.scenario;
+    if (nationID === null) {
+      picks.delete(clientID);
+    } else {
+      if (!lobby.nations.includes(nationID)) {
+        return { status: 409, error: "the scenario has no such nation" };
+      }
+      const live = this.scenarioPicks();
+      if (
+        live.some((p) => p.nationID === nationID && p.clientID !== clientID)
+      ) {
+        return { status: 409, error: "nation already taken" };
+      }
+      this.scenario.picks = new Map(live.map((p) => [p.clientID, p.nationID]));
+      this.scenario.picks.set(clientID, nationID);
+    }
+    this.broadcastLobbyInfo();
+    return { status: 200 };
   }
 
   // Only the map changes: a custom map plays at any size, cap and teams.
@@ -630,6 +679,12 @@ export class GameServer {
         );
       }
 
+      case "pick_scenario_nation": {
+        return finish(
+          this.pickScenarioNation(stamped.clientID, stamped.nationID),
+        );
+      }
+
       case "toggle_game_start_timer": {
         if (this.startsAt) {
           this.startsAt = undefined;
@@ -656,6 +711,7 @@ export class GameServer {
         if (outcome.status === 200 && !this.ended && !this.hasStarted()) {
           this.reconcileClanOverflow();
           this.markFullIfAutoStarting();
+          this.broadcastLobbyInfo();
         }
         return finish(outcome);
       }
@@ -1637,8 +1693,15 @@ export class GameServer {
     let scenario: ScenarioStart | undefined;
     if (this.scenario !== undefined) {
       const { id, version, hash } = this.scenario.lobby;
-      // Each player gets a random nation, drawn here so no client picks.
-      const dealt = dealScenarioNations(this.scenario.lobby, players.length);
+      // Players get the nation they picked, the others a random one.
+      const picks = new Map(
+        this.scenarioPicks().map((p) => [p.clientID, p.nationID]),
+      );
+      const dealt = dealScenarioNations(
+        this.scenario.lobby,
+        players.length,
+        players.map((c) => picks.get(c.clientID)),
+      );
       scenario = {
         id,
         version,
@@ -1658,6 +1721,9 @@ export class GameServer {
     // Keep them out of gameStartInfo: its config goes to every client in the
     // start message and into the publicly downloadable game record.
     const config = sanitizeConfigForWire(this.gameConfig);
+    // The scenario's own settings play, not the lobby's modes: the record
+    // must not name any.
+    if (this.scenario !== undefined) dropGameModes(config);
     // A team scenario plays as a team game, which the record says too. The
     // lobby stays a free-for-all one: its teams are the scenario's.
     const playerTeams = this.scenario?.lobby.playerTeams;
@@ -2458,6 +2524,7 @@ export class GameServer {
       this.stage !== "started" && !this.gameConfig.anonymizeNames
         ? this.resolveTeamIndices(friendsFor ?? friendsLookup(active))
         : undefined;
+    const picks = this.scenarioPicks();
     return {
       gameID: this.id,
       clients: this.names.lobbyClients(viewer, active, previewTeams),
@@ -2477,6 +2544,7 @@ export class GameServer {
         id: this.scenario.lobby.id,
         version: this.scenario.lobby.version,
         hash: this.scenario.lobby.hash,
+        ...(picks.length > 0 ? { picks } : {}),
       },
     };
   }

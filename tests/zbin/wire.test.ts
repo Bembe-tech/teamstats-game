@@ -151,6 +151,8 @@ const SAMPLE_INTENTS: StampedIntent[] = [
     },
   },
   { type: "set_lobby_map", clientID: P1, customMap: null },
+  { type: "pick_scenario_nation", clientID: P1, nationID: "NATION01" },
+  { type: "pick_scenario_nation", clientID: P1, nationID: null },
 ];
 
 const SERVER_MESSAGES: ServerMessage[] = [
@@ -224,9 +226,11 @@ const SERVER_MESSAGES: ServerMessage[] = [
       ],
       lobbyCreatorClientID: P1,
       scenario: {
-        id: "SCEN0001",
+        // TeamStats.Pro: ids of our gallery, and the nations picked so far
+        id: "Ab-_1234",
         version: 3,
         hash: "ab".repeat(32),
+        picks: [{ clientID: P1, nationID: "NATION01" }],
       },
     },
   },

@@ -202,6 +202,7 @@ export function authorizeIntent(
     // ("Your Profile and settings"). Their own identity only, before the start.
     case "tsp_identity":
     case "zilka_lobby":
+    case "pick_scenario_nation":
       if (actor.isAdminBot) {
         return { status: 400, error: "intent not permitted for admin bot" };
       }

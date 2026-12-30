@@ -62,7 +62,8 @@ export type Intent =
   | ZilkaLobbyIntent
   | SetLobbyScenarioIntent
   | CrowdControlIntent
-  | SetLobbyMapIntent;
+  | SetLobbyMapIntent
+  | PickScenarioNationIntent;
 
 export type AttackIntent = z.infer<typeof AttackIntentSchema>;
 export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
@@ -281,10 +282,12 @@ export const PoolConfigSchema = z
   });
 export type PoolConfig = z.infer<typeof PoolConfigSchema>;
 
-// A published scenario version: its id, version and the bundle hash every
-// client checks its download against.
+// A published scenario version: its id, version and the hash every client
+// checks its download against. TeamStats.Pro: a scenario of the teamstats.pro
+// Scenario Gallery (its ids may have - and _), and the SHA-256 of its JSON.
+export const SCENARIO_ID_REGEX = /^[A-Za-z0-9_-]{4,20}$/;
 export const ScenarioVersionSchema = z.object({
-  id: ID,
+  id: z.string().regex(SCENARIO_ID_REGEX),
   version: zb.uint(),
   hash: z.string().regex(/^[0-9a-f]{64}$/),
 });
@@ -307,7 +310,9 @@ export const BOT_COUNT_WARNING = 400;
 const GameMapSchema = z.union([
   z.enum({ ...GameMapType, Custom: CustomGameMap }),
   z.string().regex(TSP_MAP_RE),
-]) as unknown as z.ZodEnum<typeof GameMapType & { Custom: typeof CustomGameMap }>; // zbin derives its codec from the plain union
+]) as unknown as z.ZodEnum<
+  typeof GameMapType & { Custom: typeof CustomGameMap }
+>; // zbin derives its codec from the plain union
 
 export const GameConfigSchema = z.compile(
   z.object({
@@ -488,9 +493,7 @@ export const GameConfigSchema = z.compile(
     // Commanders picked in the lobby (1-6, 0 = "?" random), like the army
     // column of a C&C / AoE lobby. Still changeable in the spawn phase.
     zilkaCommanders: z
-      .array(
-        z.object({ clientID: z.string(), commander: zb.uint({ max: 6 }) }),
-      )
+      .array(z.object({ clientID: z.string(), commander: zb.uint({ max: 6 }) }))
       .max(200)
       .optional(),
   }),
@@ -873,6 +876,16 @@ export const SetLobbyScenarioIntentSchema = z.object({
   scenario: LobbyScenarioSchema.nullable(),
 });
 
+// TeamStats.Pro: the nation the sender wants in a scenario lobby, null for a
+// random one. Lobby only, never reaches a turn.
+export const PickScenarioNationIntentSchema = z.object({
+  type: z.literal("pick_scenario_nation"),
+  nationID: ID.nullable(),
+});
+export type PickScenarioNationIntent = z.infer<
+  typeof PickScenarioNationIntentSchema
+>;
+
 // Host only, lobby only, never reaches a turn: the published map the lobby
 // plays on (gameMap Custom). null clears it.
 export const SetLobbyMapIntentSchema = z.object({
@@ -988,6 +1001,7 @@ export const IntentSchema = z.compile(
     SubmarineModeIntentSchema,
     TspIdentityIntentSchema,
     ZilkaLobbyIntentSchema,
+    PickScenarioNationIntentSchema,
   ]),
 );
 

@@ -6,7 +6,6 @@ import {
   isRewardClaimable,
   UserMeResponse,
 } from "@openfront/shared/ApiSchemas";
-import { backStack } from "./BackStack";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { GameEnv } from "@openfront/shared/configuration/Env";
 import { EventBus } from "@openfront/shared/EventBus";
@@ -40,6 +39,7 @@ import {
   userAuth,
   type UserAuth,
 } from "./Auth";
+import { backStack } from "./BackStack";
 import {
   bootInterruptsAllowed,
   CLAIM_PROMPT_KEY,
@@ -107,6 +107,7 @@ import type { JoinLobbyModal } from "./JoinLobbyModal";
 // The LangSelector class is used as a type; retain this for registration.
 // oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
 import "./LangSelector";
+import { readHostedLobby, rememberHostedLobby } from "./HostedLobbySession";
 import { LangSelector } from "./LangSelector";
 import { initLayout } from "./Layout";
 import { loadModal, prefetchModals, whenModalLoaded } from "./LazyModals";
@@ -121,7 +122,6 @@ import {
   menuChromeIsTornDown,
   restoreMenuChrome,
 } from "./MenuChrome";
-import { readHostedLobby, rememberHostedLobby } from "./HostedLobbySession";
 import { modalRouter } from "./ModalRouter";
 import { updateAccountNavButton } from "./NavAccountButton";
 import { initNavigation } from "./Navigation";
@@ -137,8 +137,8 @@ import {
 } from "./PresenceGroup";
 import { fetchMyGameXp, fetchProgressionConfig } from "./ProgressionApi";
 import { startProvisionalProgress } from "./ProvisionalProgress";
-import { takeSeat } from "./ReturnToGame";
 import { consumeRequeueUrl } from "./RequeueUrl";
+import { takeSeat } from "./ReturnToGame";
 import type { RewardsModal } from "./RewardsModal";
 import {
   ensureServerList,
@@ -724,6 +724,13 @@ class Client {
         slot: detail.slot,
         commander: detail.commander,
       });
+    });
+
+    // TeamStats.Pro scenarios: a nation picked in the lobby (LobbyScenarioCard.ts).
+    document.addEventListener("tsp-scenario-nation", (event) => {
+      const { nationID } = (event as CustomEvent<{ nationID: string | null }>)
+        .detail;
+      this.lobbyHandle?.pickScenarioNation(nationID);
     });
 
     document.addEventListener("tsp-lobby-identity", (event) => {

@@ -15,6 +15,10 @@ OpenFront. © OpenFront and Contributors.
   (no trade with other players, own ports trade with each other, trains 35k a
   stop), manual teams (host drags players), guests change their nickname,
   scheduled start ("Start in"), host may start alone.
+- Scenario mode: the host picks a scenario of the teamstats.pro Scenario
+  Gallery (`SKIN_GALLERY_SITE`, default `PLAY_SITE`), players pick its nations.
+  Played versions are kept in `TSP_SCENARIOS_DIR` (default
+  `/data/tsp-scenarios`). See `docs/ScenarioEditor.md`.
 - TeamStats.Pro look: `teamstats/theme.css` (inlined into `index.html` by
   `teamstats/inline-theme.cjs`), own logo/icon in `teamstats/brand/`
   (OpenFront's `proprietary/` assets are never used).

@@ -33,6 +33,17 @@ vi.mock("../../src/client/scenario/ScenarioBundle", async (importOriginal) => ({
   useScenarioMap: bundleModule.useScenarioMap,
 }));
 
+const gallery = vi.hoisted(() => ({
+  loadTspScenarios: vi.fn(async (): Promise<unknown> => ({
+    items: [],
+    failed: false,
+  })),
+}));
+vi.mock("../../src/client/TspScenariosClient", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadTspScenarios: gallery.loadTspScenarios,
+}));
+
 const dialogs = vi.hoisted(() => ({
   showInGameAlert: vi.fn(async () => true),
   showInGameConfirm: vi.fn(async () => true),
@@ -75,22 +86,56 @@ afterEach(() => {
 describe("SinglePlayerModal scenarios", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("hides the scenario picker from accounts without the editor flare", async () => {
-    broadcast.last = { response: userMe([]) };
-    const modal = await mount();
-    expect(modal.querySelector("scenario-picker-panel")).toBeNull();
+  it("offers our gallery's scenarios to everyone", async () => {
+    for (const response of [false, userMe([])] as const) {
+      broadcast.last = { response };
+      const modal = await mount();
+      expect(modal.querySelector("scenario-picker-panel")).not.toBeNull();
+      document.body.innerHTML = "";
+    }
   });
 
-  it("hides it signed out", async () => {
-    broadcast.last = { response: false };
+  it("hides the game's settings while a scenario is open", async () => {
     const modal = await mount();
-    expect(modal.querySelector("scenario-picker-panel")).toBeNull();
+    const settings = () =>
+      modal.querySelector("game-config-settings").className;
+    expect(settings()).toBe("block");
+    modal
+      .querySelector("scenario-picker-panel")
+      .dispatchEvent(
+        new CustomEvent("scenario-selection", { detail: "pending" }),
+      );
+    await modal.updateComplete;
+    expect(settings()).toBe("hidden");
   });
 
-  it("offers it to accounts with the scenario editor flare", async () => {
-    broadcast.last = { response: userMe(["scenario_editor"]) };
+  it("opens the scenario its link names, at its newest version", async () => {
+    const item = { id: "Ab-_1234", v: 5, name: "Islands", description: "" };
+    gallery.loadTspScenarios.mockResolvedValue({
+      items: [item],
+      failed: false,
+    });
     const modal = await mount();
-    expect(modal.querySelector("scenario-picker-panel")).not.toBeNull();
+    const panel = modal.querySelector("scenario-picker-panel");
+    panel.preselect = vi.fn();
+    await modal.openGalleryScenario("Ab-_1234");
+    expect(panel.preselect).toHaveBeenCalledWith({
+      id: "Ab-_1234",
+      name: "Islands",
+      description: "",
+      version: 5,
+    });
+
+    await modal.openGalleryScenario("Gone1234");
+    expect(dialogs.showInGameAlert).toHaveBeenLastCalledWith(
+      "scenario_picker.not_public",
+    );
+    gallery.loadTspScenarios.mockResolvedValue({ items: [], failed: true });
+    await modal.openGalleryScenario("Ab-_1234");
+    expect(dialogs.showInGameAlert).toHaveBeenLastCalledWith(
+      "scenario_picker.gallery_failed",
+    );
+    expect(panel.preselect).toHaveBeenCalledTimes(1);
   });
 
   it("starts a picked scenario as a singleplayer game", async () => {
@@ -147,34 +192,6 @@ describe("SinglePlayerModal scenarios", () => {
         expect.anything(),
       ),
     );
-  });
-
-  it("drops the open scenario when the account loses the picker", async () => {
-    broadcast.last = { response: userMe(["scenario_editor"]) };
-    const modal = await mount();
-    const panel = modal.querySelector("scenario-picker-panel");
-    panel.dispatchEvent(
-      new CustomEvent("scenario-selection", {
-        detail: { bundle: { header: {} }, nationID: "fr" },
-      }),
-    );
-    await modal.updateComplete;
-
-    modal.handleUserMeResponse(
-      new CustomEvent("userMeResponse", { detail: userMe([]) }),
-    );
-    await modal.updateComplete;
-
-    expect(modal.querySelector("scenario-picker-panel")).toBeNull();
-    expect(modal.scenarioSelection).toBeNull();
-
-    // The unmounted panel's download landing later changes nothing.
-    panel.dispatchEvent(
-      new CustomEvent("scenario-selection", {
-        detail: { bundle: { header: {} }, nationID: "fr" },
-      }),
-    );
-    expect(modal.scenarioSelection).toBeNull();
   });
 
   it("leaves the map and the player alone when the start is retired", async () => {

@@ -1,4 +1,3 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
 import {
   html,
   LitElement,
@@ -7,9 +6,11 @@ import {
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { type DesktopWorkshopBridge, desktopWorkshop } from "../DesktopShell";
-import { getTranslatedPlayerTeamLabel, translateText } from "../Utils";
+import { translateText } from "../Utils";
 import type { BrowserPickEntry } from "./BrowserPick";
+import { renderNationGrid } from "./NationGrid";
 import type { ScenarioBundle } from "./ScenarioBundle";
+import "./ScenarioGallery";
 import { scenarioThumbnailUrl } from "./ScenarioName";
 import {
   type DownloadedScenario,
@@ -41,9 +42,8 @@ interface Entry {
 }
 
 /**
- * The Solo modal's scenarios, collapsed until opened: a button that opens
- * the scenario browser (firing `open-scenario-browser`; the modal opens it
- * and hands the pick back through preselect) and, in the Steam shell, the
+ * The Solo modal's scenarios, collapsed until opened: the cards of our
+ * Scenario Gallery (ScenarioGallery.ts) and, in the Steam shell, the
  * scenarios the player subscribes to on the Workshop. Picking one downloads
  * its latest version and offers its playable nations. Starting the game is the
  * modal's job, from its own Start button; this fires `scenario-selection`
@@ -55,8 +55,13 @@ interface Entry {
 export class ScenarioPickerPanel extends LitElement {
   /** A game is starting: no second one. */
   @property({ type: Boolean }) busy = false;
-  /** For a multiplayer lobby: pick the scenario, not a nation. */
+  /**
+   * For a multiplayer lobby: pick the scenario, not a nation. The lobby's
+   * Scenario mode card opens it, so it is always open.
+   */
   @property({ type: Boolean }) lobby = false;
+  /** Seats taken in the lobby. */
+  @property({ type: Number }) players = 1;
 
   @state() private expanded = false;
   @state() private subscribed: Entry[] | "loading" | "request_failed" | null =
@@ -121,16 +126,6 @@ export class ScenarioPickerPanel extends LitElement {
     if (this.workshop !== null) void this.loadWorkshop(this.workshop);
   }
 
-  private browse() {
-    this.dispatchEvent(
-      new CustomEvent<"scenarios">("open-scenario-browser", {
-        detail: "scenarios",
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
-
   private async loadWorkshop(workshop: DesktopWorkshopBridge): Promise<void> {
     const generation = this.generation;
     const load = ++this.workshopLoad;
@@ -144,7 +139,7 @@ export class ScenarioPickerPanel extends LitElement {
     const pick = ++this.pick;
     this.selected = { entry, download: "loading" };
     this.nationID = null;
-    const download = await downloadPlayableScenario(entry.id);
+    const download = await downloadPlayableScenario(entry.id, entry.version);
     if (pick !== this.pick) return;
     this.selected = { entry, download };
     if (typeof download === "string") return;
@@ -311,40 +306,10 @@ export class ScenarioPickerPanel extends LitElement {
       >
         ${translateText("scenario_picker.pick_nation")}
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        ${download.nations.map(
-          (n) =>
-            html`<button
-              type="button"
-              class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm text-white text-left transition-colors ${
-                this.nationID === n.id
-                  ? "bg-blue-600/40 border-blue-400"
-                  : "bg-white/5 border-white/10 hover:bg-white/10"
-              }"
-              aria-pressed=${this.nationID === n.id}
-              data-nation-id=${n.id}
-              @click=${() => (this.nationID = n.id)}
-            >
-              ${
-                n.flag === null
-                  ? null
-                  : html`<img
-                      class="w-6 h-4 shrink-0 object-cover rounded-sm"
-                      src=${assetUrl(`flags/${n.flag}.svg`)}
-                      alt=""
-                    />`
-              }
-              <span class="truncate">${n.name}</span>
-              ${
-                n.team === null
-                  ? null
-                  : html`<span class="ml-auto shrink-0 text-xs text-white/60">
-                      ${getTranslatedPlayerTeamLabel(n.team)}
-                    </span>`
-              }
-            </button>`,
-        )}
-      </div>
+      ${renderNationGrid(download.nations, {
+        selected: this.nationID,
+        onPick: (id) => (this.nationID = id),
+      })}
     </div>`;
   }
 
@@ -411,7 +376,20 @@ export class ScenarioPickerPanel extends LitElement {
     </div>`;
   }
 
+  private renderOpen(): TemplateResult | null {
+    if (this.selected !== null) return this.renderSelected();
+    return html`<tsp-scenario-gallery
+        class="block"
+        .busy=${this.busy}
+        .players=${this.lobby ? this.players : 1}
+        @scenario-pick=${(e: CustomEvent<BrowserPickEntry>) =>
+          void this.select(e.detail)}
+      ></tsp-scenario-gallery>
+      ${this.workshop === null ? null : this.renderWorkshop(this.workshop)}`;
+  }
+
   render() {
+    if (this.lobby) return this.renderOpen();
     const expanded = this.expanded;
     return html`<div class="w-full">
       <button
@@ -425,39 +403,17 @@ export class ScenarioPickerPanel extends LitElement {
             : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"
         }"
       >
-        <svg
-          class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-            expanded ? "rotate-90" : ""
-          }"
-          viewBox="0 0 12 12"
-          fill="currentColor"
+        <span aria-hidden="true">📜</span>
+        ${translateText("tsp_modes.scenario")}
+        <span
+          class="ml-auto ts-switch ${expanded ? "on" : ""}"
           aria-hidden="true"
-        >
-          <path d="M4 2l5 4-5 4z" />
-        </svg>
-        ${translateText("scenario_picker.title")}
+        ></span>
       </button>
       ${
         expanded
           ? html`<div class="mt-4 flex flex-col gap-4">
-              ${
-                this.selected !== null
-                  ? this.renderSelected()
-                  : html`<button
-                        type="button"
-                        class="self-start px-4 py-2 rounded-lg text-sm font-bold uppercase tracking-wider transition-colors bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                        data-browse-scenarios
-                        ?disabled=${this.busy}
-                        @click=${this.browse}
-                      >
-                        ${translateText("scenario_picker.browse")}
-                      </button>
-                      ${
-                        this.workshop === null
-                          ? null
-                          : this.renderWorkshop(this.workshop)
-                      }`
-              }
+              ${this.renderOpen()}
             </div>`
           : null
       }

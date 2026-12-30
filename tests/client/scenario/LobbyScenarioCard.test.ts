@@ -1,17 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ getPublishedScenario: vi.fn() }));
+const names = vi.hoisted(() => ({ publishedScenarioName: vi.fn() }));
 vi.mock(
-  "../../../src/client/scenario/ScenariosApi",
+  "../../../src/client/scenario/ScenarioName",
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    getPublishedScenario: api.getPublishedScenario,
+    publishedScenarioName: names.publishedScenarioName,
   }),
 );
-
-vi.mock("../../../src/client/Api", () => ({
-  getApiBase: vi.fn(() => "https://api.test"),
-}));
 
 const lobby = vi.hoisted(() => ({
   loadLobbyScenario: vi.fn(),
@@ -37,9 +33,9 @@ const SCENARIO = {
   hash: "a".repeat(64),
 };
 const NATIONS = [
-  { id: "fr", name: "France", flag: "fr", playable: true },
-  { id: "es", name: "Spain", flag: null, playable: false },
-  { id: "it", name: "Italy", flag: "it", playable: true },
+  { id: "fr", name: "France", flag: "fr", playable: true, team: null },
+  { id: "es", name: "Spain", flag: null, playable: false, team: null },
+  { id: "it", name: "Italy", flag: "it", playable: true, team: null },
 ];
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -61,9 +57,12 @@ async function card(
 describe("<lobby-scenario-card>", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.getPublishedScenario.mockResolvedValue({ name: "Europe 1939" });
+    names.publishedScenarioName.mockReturnValue("Europe 1939");
     lobby.loadLobbyScenario.mockResolvedValue({
-      bundle: { header: { nations: NATIONS } },
+      bundle: {
+        header: { nations: NATIONS },
+        files: { manifest: { map: { width: 400, height: 300 } } },
+      },
     });
     lobby.loadLobbyMap.mockResolvedValue({});
   });
@@ -80,10 +79,9 @@ describe("<lobby-scenario-card>", () => {
     expect(el.querySelector("[data-scenario-clear]")).toBeNull();
   });
 
-  it("stops waiting for a name that can't be fetched", async () => {
-    api.getPublishedScenario.mockResolvedValueOnce("request_failed");
+  it("shows no name it doesn't have", async () => {
+    names.publishedScenarioName.mockReturnValue(undefined);
     const el = await card();
-    expect(el.querySelector("[data-scenario-name-loading]")).toBeNull();
     expect(el.querySelector("[data-scenario-name]")).toBeNull();
     expect(el.querySelector("[data-scenario-nations]")).not.toBeNull();
   });
@@ -105,7 +103,45 @@ describe("<lobby-scenario-card>", () => {
     expect(el.querySelector("[data-scenario-nations]")).not.toBeNull();
   });
 
-  it("lets the host remove it", async () => {
+  it("lets each player pick a free nation, and shows who has which", async () => {
+    const asked: unknown[] = [];
+    const listen = (e: Event) => asked.push((e as CustomEvent).detail);
+    document.addEventListener("tsp-scenario-nation", listen);
+    const el = await card();
+    el.clients = [
+      { clientID: "me000000", username: "Me" },
+      { clientID: "other000", username: "Kosa" },
+    ];
+    el.myClientID = "me000000";
+    el.picks = [{ clientID: "other000", nationID: "it" }];
+    await el.updateComplete;
+    const nation = (id: string) =>
+      el.querySelector<HTMLButtonElement>(`[data-nation-id="${id}"]`);
+    // Spain is the computer's
+    expect(nation("es")).toBeNull();
+    expect(nation("it")!.disabled).toBe(true);
+    expect(nation("it")!.textContent).toContain("Kosa");
+
+    nation("it")!.click();
+    nation("fr")!.click();
+    expect(asked).toEqual([{ nationID: "fr" }]);
+
+    // Mine: pressing it again gives it back
+    el.picks = [{ clientID: "me000000", nationID: "fr" }];
+    await el.updateComplete;
+    expect(nation("fr")!.getAttribute("aria-pressed")).toBe("true");
+    nation("fr")!.click();
+    el.querySelector<HTMLElement>("[data-random-nation]")!.click();
+    expect(asked.slice(1)).toEqual([{ nationID: null }, { nationID: null }]);
+
+    el.spectating = true;
+    await el.updateComplete;
+    expect(nation("it")!.disabled).toBe(true);
+    expect(el.querySelector("[data-random-nation]")).toBeNull();
+    document.removeEventListener("tsp-scenario-nation", listen);
+  });
+
+  it("lets the host change it", async () => {
     const onClear = vi.fn();
     const el = await card(onClear);
     el.querySelector<HTMLElement>("[data-scenario-clear]")!.click();

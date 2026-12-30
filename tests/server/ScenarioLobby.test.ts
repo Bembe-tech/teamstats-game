@@ -138,13 +138,70 @@ describe("scenario lobbies", () => {
     );
   });
 
-  it("is the host's alone, and needs the scenario editor", () => {
+  it("is the host's alone, and any host's", () => {
     const { game, host } = lobby({ scenarioEditor: false });
-    expect(setScenario(game, host, SCENARIO)).toBe(403);
     const { client: player } = join(game, "p2");
     expect(setScenario(game, player, SCENARIO)).toBe(403);
     expect(game.hasScenario()).toBe(false);
     expect(game.gameConfig.gameMap).toBe(GameMapType.Europe);
+    expect(setScenario(game, host, SCENARIO)).toBe(200);
+  });
+
+  // A player's answer to "which nation?", as their socket sends it.
+  const pick = (game: GameServer, client: Client, nationID: string | null) =>
+    game.handleIntent(
+      { type: "pick_scenario_nation", nationID },
+      {
+        clientID: client.clientID,
+        isLobbyCreator: client.clientID === HOST,
+        isAdmin: false,
+        isAdminBot: false,
+      },
+    ).status;
+
+  it("lets players pick their nations, first come first served", () => {
+    const { game, host } = lobby();
+    const { client: p2 } = join(game, "p2");
+    expect(pick(game, p2, "NATION01")).toBe(409);
+    setScenario(game, host, SCENARIO);
+    expect(game.gameInfo().scenario).not.toHaveProperty("picks");
+
+    expect(pick(game, p2, "NATION02")).toBe(200);
+    expect(pick(game, host, "NATION02")).toBe(409);
+    expect(pick(game, host, "OTHER001")).toBe(409);
+    expect(pick(game, host, "NATION01")).toBe(200);
+    // Changing one's mind frees the first pick
+    expect(pick(game, p2, "NATION03")).toBe(200);
+    expect(pick(game, host, "NATION02")).toBe(200);
+    expect(game.gameInfo().scenario?.picks).toEqual([
+      { clientID: HOST, nationID: "NATION02" },
+      { clientID: p2.clientID, nationID: "NATION03" },
+    ]);
+
+    startGame(game);
+    const start = mockWsOf(host)
+      .sent()
+      .find((m) => m.type === "start");
+    if (start?.type !== "start") throw new Error("no start frame");
+    expect(start.gameStartInfo.scenario!.assignments).toEqual([
+      { clientID: HOST, nationID: "NATION02" },
+      { clientID: p2.clientID, nationID: "NATION03" },
+    ]);
+  });
+
+  it("frees the nation of a player who left, and all of them with a new scenario", async () => {
+    const { game, host } = lobby();
+    setScenario(game, host, SCENARIO);
+    const { client: p2 } = join(game, "p2");
+    pick(game, p2, "NATION01");
+    await mockWsOf(p2).trigger("close");
+    expect(pick(game, host, "NATION01")).toBe(200);
+    expect(pick(game, host, null)).toBe(200);
+    expect(game.gameInfo().scenario).not.toHaveProperty("picks");
+
+    pick(game, host, "NATION01");
+    setScenario(game, host, { ...SCENARIO, version: 4 });
+    expect(game.gameInfo().scenario).not.toHaveProperty("picks");
   });
 
   it("refuses a scenario with fewer nations than players", () => {
@@ -160,10 +217,27 @@ describe("scenario lobbies", () => {
     expect(setScenario(game, host, SCENARIO)).toBe(200);
   });
 
-  it("refuses a team lobby", () => {
+  it("turns a team lobby into a free-for-all one, and back when cleared", () => {
     const { game, host } = lobby({ gameMode: GameMode.Team });
-    expect(setScenario(game, host, SCENARIO)).toBe(409);
-    expect(game.hasScenario()).toBe(false);
+    game.gameConfig.playerTeams = 3;
+    expect(setScenario(game, host, SCENARIO)).toBe(200);
+    expect(game.gameConfig.gameMode).toBe(GameMode.FFA);
+    expect(game.gameConfig.playerTeams).toBeUndefined();
+    setScenario(game, host, null);
+    expect(game.gameConfig.gameMode).toBe(GameMode.Team);
+    expect(game.gameConfig.playerTeams).toBe(3);
+  });
+
+  it("starts without the lobby's own modes, which the scenario doesn't play", () => {
+    const { game, host } = lobby();
+    game.gameConfig.fogOfWar = true;
+    setScenario(game, host, SCENARIO);
+    startGame(game);
+    const start = mockWsOf(host)
+      .sent()
+      .find((m) => m.type === "start");
+    if (start?.type !== "start") throw new Error("no start frame");
+    expect(start.gameStartInfo.config).not.toHaveProperty("fogOfWar");
   });
 
   it("keeps the scenario's map, mode and cap through the host's config updates", () => {

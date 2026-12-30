@@ -22,6 +22,7 @@ import { editorStartInfo } from "./EditorEngine";
 import {
   type BundleKind,
   encodeScenarioBundle,
+  type ScenarioBundleContent,
   type ScenarioBundleHeader,
 } from "./ScenarioBundle";
 import type { MapNation, ScenarioDocument } from "./ScenarioDocument";
@@ -44,6 +45,13 @@ export interface ExportEngine {
  * alike (mapNationsMatch).
  */
 export async function exportScenario(
+  ...args: Parameters<typeof buildScenario>
+): Promise<Uint8Array> {
+  return encodeScenarioBundle(await buildScenario(...args));
+}
+
+/** What exportScenario encodes: also a scenario built to play right here. */
+export async function buildScenario(
   doc: ScenarioDocument,
   editing: (command: EditorCommand) => Promise<MapFiles | undefined>,
   {
@@ -62,7 +70,7 @@ export async function exportScenario(
     ) => Promise<ExportEngine>;
     renderThumbnail?: (files: MapFiles) => Promise<Uint8Array>;
   },
-): Promise<Uint8Array> {
+): Promise<ScenarioBundleContent> {
   // In one step, so the copy holds exactly the edits the files do.
   const copy = structuredClone(doc);
   if (kinds.includes("map") && !isMapName(copy.meta.name)) {
@@ -90,7 +98,7 @@ export async function exportScenario(
     }
   }
 
-  return encodeScenarioBundle({
+  return {
     header: {
       scenario,
       engineCommit: gitCommit,
@@ -119,7 +127,7 @@ export async function exportScenario(
       : files,
     snapshot,
     thumbnail: await renderThumbnail(files),
-  });
+  };
 }
 
 /** Whether a document's name can be a map's, as its manifest needs. */

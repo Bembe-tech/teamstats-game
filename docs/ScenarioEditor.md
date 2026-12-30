@@ -5,6 +5,27 @@ Status: design, 2026-11-19. The engine's editor mode, the document model
 units tools, the nations lists, the settings panel, bundle export and
 loading and test play are built. PNG import is not.
 
+## In TeamStats.Pro
+
+Scenarios here come from the teamstats.pro Scenario Gallery, not from
+OpenFront's API, and any host or solo player may use them. Where the rest of
+this document says "bundle", "publish" or "entitlement", read this instead:
+
+- The gallery keeps the editable document (`ScenarioDocument`) only.
+  `teamstats/front.cjs` passes its list and each version's document and
+  thumbnail on (`/api/tsp/scenarios`), and keeps every version played in
+  `TSP_SCENARIOS_DIR`, so rejoins and replays outlive an edit.
+- Each client builds the map files and the snapshot itself from the document
+  (`src/client/scenario/TspScenario.ts`). The engine is deterministic, so all
+  get the same game. `hash` is the SHA-256 of the document's JSON.
+- Create Lobby has it as the "Scenario" game mode. While it is on, the
+  scenario decides the map, rules, teams and player cap (`SCENARIO_KEYS` in
+  `src/server/ConfigPatch.ts`); turning it off gives the lobby its own back.
+- Players pick their nation in the lobby (`pick_scenario_nation`), first come
+  first served; the rest get a random free one at the start.
+- Solo: `#modal=single-player&scenario=tss:<gallery id>`.
+- Replays open in the client-side replay, not in the replay viewer.
+
 ## What it is
 
 A scenario is a custom map plus a starting position: terrain, nations, who

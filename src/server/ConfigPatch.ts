@@ -1,11 +1,11 @@
-import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
 import { GameMode } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
 import { GameConfig, GameConfigPatch } from "@openfront/engine-api/Schemas";
-import { adjustForTeams } from "@openfront/engine-lib/game/TeamAssignment";
 import {
   IMPROVED_TEAMS_MAPS,
   isImprovedTeamsMap,
 } from "@openfront/engine-lib/game/ImprovedTeamsRules";
+import { adjustForTeams } from "@openfront/engine-lib/game/TeamAssignment";
 import { TEST_LIMIT } from "@openfront/engine-lib/game/TestLimitMode";
 
 // The host edits its lobby through update_game_config, which carries a
@@ -80,6 +80,34 @@ const NULLABLE_KEYS = [
 ] as const satisfies readonly (keyof GameConfig)[];
 
 type NullableKey = (typeof NULLABLE_KEYS)[number];
+
+// What a scenario decides for its lobby: patches can't change these while one
+// is set, and the lobby gets its own back when it is cleared.
+export const SCENARIO_KEYS = [
+  "gameMap",
+  "gameMapSize",
+  "maxPlayers",
+  "gameMode",
+  "playerTeams",
+  "teamPins",
+  "improvedTeams",
+  "testLimit",
+] as const satisfies readonly (keyof GameConfig)[];
+export type ScenarioKey = (typeof SCENARIO_KEYS)[number];
+
+// Takes the lobby's rules out of a scenario game's config, in place: its
+// snapshot brings its own.
+export function dropGameModes(config: GameConfig): void {
+  for (const key of NULLABLE_KEYS) {
+    if (key !== "startDelay") delete config[key];
+  }
+  delete config.doomsdayClock;
+  delete config.overtime;
+  delete config.disabledUnits;
+  delete config.hostCheats;
+  delete config.zilkaSpawnSlots;
+  delete config.zilkaCommanders;
+}
 
 function copy<K extends keyof GameConfig>(
   target: GameConfig,

@@ -1,54 +1,56 @@
 /**
- * A published scenario's name and thumbnail, for the lobby cards and lists.
- * Kept apart from ScenariosApi so the homepage's Special card can name a
- * scenario lobby without loading the scenario API.
+ * A scenario's name and thumbnail, for the lobby cards and lists. Kept apart
+ * from the loader so the homepage can name a scenario lobby without loading
+ * it. TeamStats.Pro: scenarios come from our own Scenario Gallery.
  */
 
-import { getApiBase } from "../Api";
+import {
+  loadTspScenarios,
+  tspScenarioInfo,
+  tspScenarioUrl,
+} from "../TspScenariosClient";
 
-const scenarioUrl = (id: string) =>
-  `${getApiBase()}/scenarios/${encodeURIComponent(id)}`;
-
-// Names for the lobby lists, which re-render on every update: one request
-// per scenario. Null while it's fetched, and for a while after it fails.
-const scenarioNames = new Map<string, string | null>();
+// Names of scenarios loaded here, which the public list may no longer have.
+const loadedNames = new Map<string, string>();
+// When an id the list didn't have was last asked for: the lobby lists
+// re-render on every update.
+const asked = new Map<string, number>();
 const SCENARIO_NAME_RETRY_MS = 30_000;
 
-async function fetchScenarioName(id: string): Promise<string | null> {
-  try {
-    const res = await fetch(scenarioUrl(id));
-    if (!res.ok) return null;
-    const body = (await res.json()) as { name?: unknown } | null;
-    return typeof body?.name === "string" ? body.name : null;
-  } catch (err) {
-    console.warn("publishedScenarioName: request failed", err);
-    return null;
-  }
+export function rememberScenarioName(id: string, name: string): void {
+  loadedNames.set(id, name);
 }
 
 /**
- * A published scenario's name, or undefined until it has been fetched:
- * `onLoaded` runs once it has, so the caller can re-render. Safe to call
- * every render.
+ * A scenario's name, or undefined until it is known: `onLoaded` runs once it
+ * is, so the caller can re-render. Safe to call every render.
  */
 export function publishedScenarioName(
   id: string,
   onLoaded: () => void,
 ): string | undefined {
-  if (scenarioNames.has(id)) return scenarioNames.get(id) ?? undefined;
-  scenarioNames.set(id, null);
-  void fetchScenarioName(id).then((name) => {
-    if (name === null) {
-      setTimeout(() => scenarioNames.delete(id), SCENARIO_NAME_RETRY_MS);
-      return;
-    }
-    scenarioNames.set(id, name);
-    onLoaded();
+  const name = loadedNames.get(id) ?? tspScenarioInfo(id)?.name;
+  if (name !== undefined) return name;
+  if (Date.now() - (asked.get(id) ?? -Infinity) < SCENARIO_NAME_RETRY_MS) {
+    return undefined;
+  }
+  asked.set(id, Date.now());
+  void loadTspScenarios().then(() => {
+    if (tspScenarioInfo(id) !== undefined) onLoaded();
   });
   return undefined;
 }
 
-/** A published version's thumbnail (webp), for an `<img>`; it may 404. */
+/**
+ * For an `<img>`'s load and error events: a thumbnail that isn't there shows
+ * nothing. Lit reuses the element for the next one, so a load shows it again.
+ */
+export function showThumbnail(e: Event): void {
+  (e.target as HTMLElement).style.visibility =
+    e.type === "error" ? "hidden" : "";
+}
+
+/** A version's thumbnail, for an `<img>`; it may 404. */
 export function scenarioThumbnailUrl(id: string, version: number): string {
-  return `${scenarioUrl(id)}/versions/${version}/thumbnail`;
+  return tspScenarioUrl(id, version, "thumb");
 }

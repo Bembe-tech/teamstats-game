@@ -305,7 +305,7 @@ export async function downloadScenarioBundle(
 }
 
 /** The response's body, or too_large past `max` bytes. */
-async function readCapped(
+export async function readCapped(
   res: Response,
   max: number,
 ): Promise<Uint8Array | "too_large"> {

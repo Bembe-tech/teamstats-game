@@ -8,9 +8,9 @@
 import type { GameConfig } from "@openfront/engine-api/Schemas";
 import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import type { DesktopWorkshopBridge } from "../DesktopShell";
+import { loadTspScenarios } from "../TspScenariosClient";
 import {
   loadMapBundle,
-  loadScenarioBundle,
   type MapBundle,
   type ScenarioBundle,
   ScenarioBundleError,
@@ -25,6 +25,7 @@ import {
   type ScenarioApiError,
   type ScenarioDetail,
 } from "./ScenariosApi";
+import { loadTspScenario, ScenarioDownloadError } from "./TspScenario";
 
 /**
  * Whether the Solo modal offers scenarios at all: only to accounts with the
@@ -138,29 +139,33 @@ export async function subscribedWorkshopScenarios(
 }
 
 /**
- * Downloads the scenario's latest version and checks it: the bundle must be
- * the one the listing names (its hash), one this build reads, and have a
- * nation to play.
+ * Downloads and builds a scenario of our Scenario Gallery (TspScenario.ts),
+ * which must have a nation to play. If the author published a newer version
+ * since the list was loaded, that one is taken.
  */
 export async function downloadPlayableScenario(
   id: string,
+  version: number,
 ): Promise<DownloadedScenario | ScenarioPlayError> {
-  const detail = await getPublishedScenario(id);
-  if (typeof detail === "string") return detail;
-  const latest = latestVersion(detail);
-  if (latest.sizeBytes > MAX_BUNDLE_DOWNLOAD_BYTES) return "too_large";
-  const gzipped = await downloadScenarioBundle(id, latest.version);
-  if (typeof gzipped === "string") return gzipped;
   let bundle: ScenarioBundle;
   try {
-    bundle = await loadScenarioBundle(gzipped, latest.hash);
+    bundle = await loadTspScenario(id, version);
   } catch (e) {
-    console.warn(`scenario ${id} v${latest.version} doesn't load`, e);
-    return e instanceof ScenarioBundleError ? e.problem : "malformed";
+    if (e instanceof ScenarioDownloadError && e.problem === "not_found") {
+      const { items } = await loadTspScenarios(true);
+      const newest = items.find((s) => s.id === id)?.v;
+      if (newest !== undefined && newest > version) {
+        return downloadPlayableScenario(id, newest);
+      }
+    }
+    return e instanceof ScenarioBundleError ||
+      e instanceof ScenarioDownloadError
+      ? e.problem
+      : "malformed";
   }
   const nations = playableNations(bundle.header);
   if (nations.length === 0) return "no_playable";
-  return { id, version: latest.version, bundle, nations };
+  return { id, version, bundle, nations };
 }
 
 /** A published map as the Custom map list shows it. */

@@ -1,5 +1,3 @@
-import { AirOverlay } from "./AirOverlay";
-import { clickTakenByFighters } from "./controllers/WarshipMoveTarget";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   BuildableUnit,
@@ -18,6 +16,7 @@ import {
 import { ClientID, GameID } from "@openfront/engine-api/Schemas";
 import { Config } from "@openfront/engine-lib/configuration/Config";
 import { TerrainMapData } from "@openfront/engine-lib/game/TerrainMapLoader";
+import { withZilkaSpawnAreas } from "@openfront/engine-lib/game/ZilkaMode";
 import { findClosestBy } from "@openfront/engine-lib/Util";
 import {
   EventBus,
@@ -37,18 +36,19 @@ import {
 } from "@openfront/shared/WireSchemas";
 import { html, render as litRender } from "lit";
 import { ClientEnv } from "../client/ClientEnv";
-import { dropSeat, holdSeat } from "./ReturnToGame";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";
 import { rememberAdmitted } from "./AdmittedLobbies";
+import { AirOverlay } from "./AirOverlay";
+import { applyAirportsUi } from "./AirportsUi";
 import { clearSavedLooks } from "./components/card/SavedLooks";
 import { MapLayerController } from "./controllers/MapLayerController";
+import { clickTakenByFighters } from "./controllers/WarshipMoveTarget";
 import { cancelPendingResume, setGameInProgress } from "./Cosmetics";
 import { CrowdControlController } from "./crowdcontrol/CrowdControlController";
 import { crowdControl } from "./crowdcontrol/CrowdControlService";
 import { isDesktopShell } from "./DesktopShell";
-import { GameHealth } from "./GameHealth";
-import { applyAirportsUi } from "./AirportsUi";
 import { FogOfWar } from "./FogOfWar";
+import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
@@ -79,14 +79,6 @@ import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
 import { rememberLobbyRoster } from "./LobbyRosterLevels";
 import { pagePin } from "./PagePin";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
-import { SiloSelect } from "./SiloSelect";
-import { SpawnAreaOverlay } from "./SpawnAreaOverlay";
-import { withZilkaSpawnAreas } from "@openfront/engine-lib/game/ZilkaMode";
-import { SubmarineOverlay } from "./SubmarineOverlay";
-import { TeamArrowsOverlay } from "./TeamArrowsOverlay";
-import { ThroneOverlay } from "./ThroneOverlay";
-import { TimeWarp } from "./TimeWarp";
-import { ZilkaOverlay } from "./ZilkaOverlay";
 import {
   applyGraphicsOverrides,
   createRenderSettings,
@@ -100,6 +92,7 @@ import {
   trackGLInit,
 } from "./render/gl";
 import { ALL_UNIT_TYPES } from "./render/types";
+import { dropSeat, holdSeat } from "./ReturnToGame";
 import {
   loadLobbyMap,
   loadLobbyScenario,
@@ -108,15 +101,21 @@ import {
 } from "./scenario/LobbyScenario";
 import { useScenarioMap } from "./scenario/ScenarioBundle";
 import { versionedPathForMismatchedGame } from "./ServerList";
+import { SiloSelect } from "./SiloSelect";
 import { audioMixer, initAudioMixer } from "./sound/AudioMixer";
 import { SoundManager } from "./sound/SoundManager";
+import { SpawnAreaOverlay } from "./SpawnAreaOverlay";
+import { SubmarineOverlay } from "./SubmarineOverlay";
 import { tabAttention } from "./TabAttention";
+import { TeamArrowsOverlay } from "./TeamArrowsOverlay";
 import { reportGameError } from "./Telemetry";
 import {
   loadCachedTerrainMap,
   terrainMapFileLoader,
 } from "./TerrainMapFileLoader";
 import { themeProvider } from "./theme/ThemeProvider";
+import { ThroneOverlay } from "./ThroneOverlay";
+import { TimeWarp } from "./TimeWarp";
 import { GoToPlayerEvent } from "./TransformHandler";
 import {
   counterAttackTroops,
@@ -142,6 +141,7 @@ import { createCanvas } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
+import { ZilkaOverlay } from "./ZilkaOverlay";
 
 export interface LobbyConfig {
   cosmetics: PlayerCosmeticRefs;
@@ -190,6 +190,8 @@ export interface JoinLobbyResult {
     slot?: number | null;
     commander?: number | null;
   }) => boolean;
+  // TeamStats.Pro scenarios: the nation wanted in the lobby, null = random
+  pickScenarioNation: (nationID: string | null) => void;
 }
 
 export function joinLobby(
@@ -680,6 +682,7 @@ export function joinLobby(
     updateIdentity: (username, clanTag, patternName, effects) =>
       transport.updateLobbyIdentity(username, clanTag, patternName, effects),
     setZilkaLobby: (pick) => transport.setZilkaLobby(pick),
+    pickScenarioNation: (nationID) => transport.pickScenarioNation(nationID),
   };
 }
 

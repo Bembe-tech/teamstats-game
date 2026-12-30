@@ -5,6 +5,7 @@
 import { isTspMap, tspMapName } from "@openfront/engine-api/game/TspMaps";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { publishedScenarioName } from "./scenario/ScenarioName";
 import { loadTspMaps } from "./TspMapsClient";
 import { translateText } from "./Utils";
 
@@ -13,6 +14,8 @@ interface PublicLobby {
   host: string;
   avatar: string;
   map: string;
+  /** Gallery id of the scenario it is played on. */
+  scenario?: string | null;
   mode: string;
   teams: string | null;
   fog: boolean;
@@ -59,6 +62,15 @@ export class TspPublicLobbies extends LitElement {
     } finally {
       this.loaded = true;
     }
+  }
+
+  // A scenario's map is just "Custom"
+  private placeLabel(l: PublicLobby): string {
+    if (!l.scenario) return mapLabel(l.map);
+    return (
+      publishedScenarioName(l.scenario, () => this.requestUpdate()) ??
+      translateText("scenario_picker.lobby_label")
+    );
   }
 
   render() {
@@ -112,7 +124,7 @@ export class TspPublicLobbies extends LitElement {
                     <div
                       style="font-weight:800;font-size:14px;color:#edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
                     >
-                      ${mapLabel(l.map) || translateText("tsp_home.lobby")}
+                      ${this.placeLabel(l) || translateText("tsp_home.lobby")}
                       <span style="color:#8f9bab;font-weight:600"
                         >·
                         ${nice(l.mode)}${l.teams ? ` (${l.teams})` : ""}${

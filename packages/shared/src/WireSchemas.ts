@@ -283,9 +283,14 @@ export const GameInfoSchema = z.object({
   // Scheduled public lobbies only: the client who paid to boost the lobby to
   // the front of its queue.
   boostedBy: z.string().optional(),
-  // Scenario lobbies only: the published version the game starts from. The
-  // nations are assigned at start.
-  scenario: ScenarioVersionSchema.optional(),
+  // Scenario lobbies only: the published version the game starts from, and the
+  // nations players picked so far. Everyone else gets one at start.
+  scenario: ScenarioVersionSchema.extend({
+    picks: z
+      .array(z.object({ clientID: ID, nationID: ID }))
+      .max(400)
+      .optional(),
+  }).optional(),
 });
 
 // Browser-facing lobby info. Master/worker-internal fields (the creator hash

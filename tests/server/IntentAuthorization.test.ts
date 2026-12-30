@@ -43,6 +43,7 @@ const timer: Intent = { type: "toggle_game_start_timer" };
 const pause: Intent = { type: "toggle_pause", paused: true };
 const spawn: Intent = { type: "spawn", tile: 1 };
 const scenario: Intent = { type: "set_lobby_scenario", scenario: null };
+const nation: Intent = { type: "pick_scenario_nation", nationID: "NATION01" };
 const customMap: Intent = { type: "set_lobby_map", customMap: null };
 const crowd: Intent = { type: "crowd_control", effect: "plague", seed: 1 };
 const ccGame = (over: Partial<IntentGameState> = {}) =>
@@ -204,6 +205,15 @@ describe("authorizeIntent", () => {
     ],
     ["pause before the start", pause, host, lobby(), 409],
 
+    ["scenario nation by a player", nation, player, lobby(), null],
+    ["scenario nation by the bot", nation, bot, lobby(), 400],
+    [
+      "scenario nation after the start",
+      nation,
+      player,
+      lobby({ hasStarted: true }),
+      409,
+    ],
     ["scenario by a player", scenario, player, lobby(), 403],
     ["scenario by an admin who is not the host", scenario, admin, lobby(), 403],
     ["scenario by the host", scenario, host, lobby(), null],

@@ -73,7 +73,7 @@ export function replayViewerHref(
 /**
  * Opens the viewer for a game this build can replay (the caller already
  * checked the build). Returns false if the player turned the viewer off,
- * or the viewer sent this game back, and the caller should use the
+ * the viewer sent this game back, or it was a scenario, and the caller should use the
  * client-side replay.
  */
 export function openReplayViewer(
@@ -83,6 +83,8 @@ export function openReplayViewer(
 ): boolean {
   if (!new UserSettings().replayViewer()) return false;
   if (sentBackToClassic(gameID)) return false;
+  // The viewer's processor has no scenario's map or snapshot to start from.
+  if (record.info.scenario !== undefined) return false;
   handOverRecord(gameID, record);
   const href = replayViewerHref(gameID, follow);
   // Main opens the viewer on hashchange. Setting the same hash again

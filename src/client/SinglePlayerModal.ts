@@ -94,6 +94,7 @@ import {
 
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
 import { loadTspMaps } from "./TspMapsClient";
+import { loadTspScenarios } from "./TspScenariosClient";
 
 /**
  * Ceiling on how long a Start Game click will wait for the player's name and
@@ -405,9 +406,8 @@ export class SinglePlayerModal extends BaseModal {
     event: CustomEvent<UserMeResponse | false>,
   ) => {
     this.userMeResponse = event.detail;
-    // The picker unmounts without telling us; drop what it had open.
+    // Published custom maps are OpenFront's; our scenarios are for everyone.
     if (!scenarioPickerAllowed(event.detail)) {
-      this.scenarioSelection = null;
       if (this.customMap !== null) {
         this.clearCustomMap();
         void this.loadNationCount();
@@ -673,7 +673,7 @@ export class SinglePlayerModal extends BaseModal {
           class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 pt-4 pb-6 mx-auto w-full max-w-5xl"
         >
           <saved-games-panel
-            class="block mb-6"
+            class="mb-6 ${this.scenarioSelection === null ? "block" : "hidden"}"
             .signedIn=${responseHasLinkedIdentity(this.userMeResponse)}
             .sharedId=${this.sharedSaveId}
             .busy=${this.starting}
@@ -682,17 +682,23 @@ export class SinglePlayerModal extends BaseModal {
               (this.sharedSaveId = e.detail)}
           ></saved-games-panel>
           ${
-            scenarioPickerAllowed(this.userMeResponse)
-              ? html`<scenario-picker-panel
+            this.testLimit
+              ? null
+              : html`<scenario-picker-panel
                   class="block mb-6"
                   .busy=${this.starting}
                   @scenario-selection=${this.handleScenarioSelection}
-                  @open-scenario-browser=${this.openBrowser}
                 ></scenario-picker-panel>`
-              : null
+          }
+          ${
+            this.scenarioSelection === null
+              ? null
+              : html`<p class="text-sm text-white/60">
+                  🔒 ${translateText("scenario_picker.settings_locked")}
+                </p>`
           }
           <game-config-settings
-            class="block"
+            class=${this.scenarioSelection === null ? "block" : "hidden"}
             .sectionGapClass=${"space-y-6"}
             .settings=${{
               map: {
@@ -1132,6 +1138,12 @@ export class SinglePlayerModal extends BaseModal {
         else void showInGameAlert(translateText("tsp_lobby.map_not_public"));
       });
     }
+    // "Play" from the teamstats.pro Scenario Gallery / Editor: #modal=single-player&scenario=tss:<gallery id>
+    const scenario =
+      typeof args?.scenario === "string"
+        ? /^tss:([A-Za-z0-9_-]{4,20})$/.exec(args.scenario)
+        : null;
+    if (scenario) void this.openGalleryScenario(scenario[1]);
     this.crowdControlConnected = crowdControl().isConnected();
     this.lobbyPresets = this.userSettings.getLobbyPresets();
     const save = args?.save;
@@ -1149,6 +1161,34 @@ export class SinglePlayerModal extends BaseModal {
     // deliberately does not cache a failure, so the click re-pays one bounded
     // attempt. Remembering an unreachable backend is OPE-403.
     void prewarmCosmetics();
+  }
+
+  private async openGalleryScenario(id: string): Promise<void> {
+    const request = this.closeCount;
+    // Fresh: the player may have published it a minute ago
+    const { items, failed } = await loadTspScenarios(true);
+    await this.updateComplete;
+    if (request !== this.closeCount) return;
+    const s = items.find((it) => it.id === id);
+    if (s === undefined) {
+      await showInGameAlert(
+        translateText(
+          failed
+            ? "scenario_picker.gallery_failed"
+            : "scenario_picker.not_public",
+        ),
+      );
+      return;
+    }
+    this.applyBrowserPick({
+      kind: "scenario",
+      entry: {
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        version: s.v,
+      },
+    });
   }
 
   private exportPresetConfig(): LobbyPresetConfig {

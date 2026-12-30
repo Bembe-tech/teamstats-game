@@ -12,15 +12,19 @@ vi.mock(
   }),
 );
 
+const gallery = vi.hoisted(() => ({ loadTspScenario: vi.fn() }));
+vi.mock("../../../src/client/scenario/TspScenario", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadTspScenario: gallery.loadTspScenario,
+}));
+
 const bundles = vi.hoisted(() => ({
-  loadScenarioBundle: vi.fn(),
   loadMapBundle: vi.fn(),
 }));
 vi.mock(
   "../../../src/client/scenario/ScenarioBundle",
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    loadScenarioBundle: bundles.loadScenarioBundle,
     loadMapBundle: bundles.loadMapBundle,
   }),
 );
@@ -41,6 +45,7 @@ import {
   scenarioStartInfo,
 } from "../../../src/client/scenario/LobbyScenario";
 import { ScenarioBundleError } from "../../../src/client/scenario/ScenarioBundle";
+import { ScenarioDownloadError } from "../../../src/client/scenario/TspScenario";
 
 const GZIPPED = new Uint8Array([1, 2, 3]);
 const SNAPSHOT = new Uint8Array([4, 5, 6]);
@@ -72,7 +77,7 @@ function ref(hash = "a".repeat(64)) {
 
 beforeEach(() => {
   api.downloadScenarioBundle.mockReset().mockResolvedValue(GZIPPED);
-  bundles.loadScenarioBundle
+  gallery.loadTspScenario
     .mockReset()
     .mockImplementation(async () => ({ header: HEADER, snapshot: SNAPSHOT }));
   worker.readSnapshotHeader.mockReset().mockResolvedValue(snapshotHeader());
@@ -92,9 +97,9 @@ describe("loadLobbyScenario", () => {
   it("downloads, checks against the lobby's hash and reads the snapshot's config", async () => {
     const scenario = ref("b".repeat(64));
     const loaded = await loadLobbyScenario(scenario);
-    expect(api.downloadScenarioBundle).toHaveBeenCalledWith(scenario.id, 1);
-    expect(bundles.loadScenarioBundle).toHaveBeenCalledWith(
-      GZIPPED,
+    expect(gallery.loadTspScenario).toHaveBeenCalledWith(
+      scenario.id,
+      1,
       "b".repeat(64),
     );
     expect(worker.readSnapshotHeader).toHaveBeenCalledWith(SNAPSHOT);
@@ -108,7 +113,7 @@ describe("loadLobbyScenario", () => {
     expect(loadLobbyScenario({ ...scenario })).toBe(first);
     await first;
     expect(loadLobbyScenario(scenario, true)).toBe(first);
-    expect(api.downloadScenarioBundle).toHaveBeenCalledTimes(1);
+    expect(gallery.loadTspScenario).toHaveBeenCalledTimes(1);
   });
 
   it("downloads again when the lobby's scenario changes", async () => {
@@ -118,18 +123,20 @@ describe("loadLobbyScenario", () => {
     await loadLobbyScenario({ ...scenario, version: 2, hash: "c".repeat(64) });
     // Back to the first: only the current scenario is kept.
     await loadLobbyScenario(scenario);
-    expect(api.downloadScenarioBundle).toHaveBeenCalledTimes(4);
+    expect(gallery.loadTspScenario).toHaveBeenCalledTimes(4);
   });
 
   it("rejects a bundle that isn't the one the lobby's hash names", async () => {
-    bundles.loadScenarioBundle.mockRejectedValue(
+    gallery.loadTspScenario.mockRejectedValue(
       new ScenarioBundleError("hash", "hash mismatch"),
     );
     expect(await problem(loadLobbyScenario(ref()))).toBe("hash");
   });
 
   it("reports a failed download", async () => {
-    api.downloadScenarioBundle.mockResolvedValue("not_found");
+    gallery.loadTspScenario.mockRejectedValue(
+      new ScenarioDownloadError("not_found"),
+    );
     expect(await problem(loadLobbyScenario(ref()))).toBe("not_found");
   });
 
@@ -165,15 +172,17 @@ describe("loadLobbyScenario", () => {
   });
 
   it("keeps a failure until asked to retry", async () => {
-    api.downloadScenarioBundle.mockResolvedValueOnce("request_failed");
+    gallery.loadTspScenario.mockRejectedValueOnce(
+      new ScenarioDownloadError("request_failed"),
+    );
     const scenario = ref();
     expect(await problem(loadLobbyScenario(scenario))).toBe("request_failed");
     expect(await problem(loadLobbyScenario(scenario))).toBe("request_failed");
-    expect(api.downloadScenarioBundle).toHaveBeenCalledTimes(1);
+    expect(gallery.loadTspScenario).toHaveBeenCalledTimes(1);
 
     const loaded = await loadLobbyScenario(scenario, true);
     expect(loaded.gameConfig).toBe(CONFIG);
-    expect(api.downloadScenarioBundle).toHaveBeenCalledTimes(2);
+    expect(gallery.loadTspScenario).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the bundle the host picked, so lobby info doesn't download it again", async () => {
@@ -182,7 +191,7 @@ describe("loadLobbyScenario", () => {
     rememberLobbyScenario(scenario, bundle);
 
     const loaded = await loadLobbyScenario(scenario);
-    expect(api.downloadScenarioBundle).not.toHaveBeenCalled();
+    expect(gallery.loadTspScenario).not.toHaveBeenCalled();
     expect(loaded.bundle).toBe(bundle);
     expect(loaded.gameConfig).toBe(CONFIG);
   });
@@ -205,7 +214,8 @@ describe("loadLobbyMap", () => {
     await loadLobbyMap(ref());
     // The map didn't take the scenario's place.
     await loadLobbyScenario(scenario);
-    expect(api.downloadScenarioBundle).toHaveBeenCalledTimes(2);
+    expect(gallery.loadTspScenario).toHaveBeenCalledTimes(1);
+    expect(api.downloadScenarioBundle).toHaveBeenCalledTimes(1);
   });
 
   it("names why the map can't be played, and keeps a failure until asked to retry", async () => {

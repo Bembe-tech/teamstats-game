@@ -20,7 +20,10 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const brotliCompress = require("util").promisify(zlib.brotliCompress);
+const { promisify } = require("util");
+const brotliCompress = promisify(zlib.brotliCompress);
+const gzip = promisify(zlib.gzip);
+const gunzip = promisify(zlib.gunzip);
 
 const PORT = Number(process.env.PORT || 8080);
 // other ports only in tests/server/Front.test.ts
@@ -380,6 +383,7 @@ async function openLobbyRows(lobbies) {
       host: l.host,
       avatar: l.avatar,
       map: String(cfg.gameMap || ""),
+      scenario: info.scenario?.id ? String(info.scenario.id) : null,
       mode: String(cfg.gameMode || ""),
       teams: cfg.playerTeams == null ? null : String(cfg.playerTeams),
       fog: cfg.fogOfWar === true,
@@ -733,6 +737,169 @@ async function tspMapFile(id, v, file) {
     return null;
   }
 }
+// Scenarios of the teamstats.pro Scenario Gallery for the lobby's Scenario mode (src/client/TspScenariosClient.ts),
+// kept like the maps above: the list for a minute, the files of one version (/api/play/scenarios/<id>/<v>/<file>)
+// for good in TSP_SCENARIOS_DIR, so running games and replays outlive an edit or a hidden scenario. The players'
+// own browsers check the document and build the game from it; this server only passes it on.
+const SCENARIO_FILES = new Map([
+  ["scenario.json", 64 * 1024 * 1024], // size limits; the same as MAX_DOCUMENT_JSON_BYTES in TspScenario.ts
+  ["thumb", 2 * 1024 * 1024],
+]);
+const TSP_SCENARIOS_DIR =
+  String(process.env.TSP_SCENARIOS_DIR || "").trim() ||
+  (fs.existsSync("/data")
+    ? "/data/tsp-scenarios"
+    : path.join(__dirname, "..", "data", "tsp-scenarios"));
+const scenarioSite = () =>
+  GALLERY_SITE && GALLERY_SITE !== "off" ? GALLERY_SITE : null;
+let scenarioCache = { at: 0, items: [], failed: false };
+let scenarioListing = null; // the request under way
+// `maxAge` 5 s: for a player who has just published one
+async function scenarioList(maxAge = 60 * 1000) {
+  if (!scenarioSite()) return { items: [], failed: false };
+  if (Date.now() - scenarioCache.at < maxAge) return scenarioCache;
+  scenarioListing ??= loadScenarioList().finally(() => (scenarioListing = null));
+  await scenarioListing;
+  return scenarioCache;
+}
+async function loadScenarioList() {
+  try {
+    const r = await fetch(`${GALLERY_SITE}/api/play/scenarios`, {
+      headers: { "User-Agent": GAME_UA },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) throw new Error(`the site answered ${r.status}`);
+    const d = await r.json();
+    const num = (v) => Number(v) || 0;
+    const items = (Array.isArray(d.items) ? d.items : [])
+      .filter(
+        (m) =>
+          /^[A-Za-z0-9_-]{4,20}$/.test(String(m.id)) &&
+          Number.isInteger(m.v) &&
+          m.v >= 0,
+      )
+      .map((m) => ({
+        id: m.id,
+        v: m.v,
+        name: short(m.name || "Scenario", 64),
+        description: short(m.description || "", 1000),
+        owner: short(m.owner || "", 40),
+        w: num(m.w),
+        h: num(m.h),
+        nations: num(m.nations),
+        playable: num(m.playable),
+        teams: num(m.teams),
+        rating: num(m.rating),
+        ratings: num(m.ratings),
+        updatedAt: num(m.updatedAt),
+      }));
+    scenarioCache = { at: Date.now(), items, failed: false };
+  } catch (e) {
+    console.error("Cannot load the scenario gallery:", e.message);
+    // the last list stays; asked again in 10 s
+    scenarioCache = {
+      at: Date.now() - 50 * 1000,
+      items: scenarioCache.items,
+      failed: scenarioCache.items.length === 0,
+    };
+  }
+}
+// The body of an answer, or null past the limit.
+async function readLimited(r, max) {
+  if (Number(r.headers.get("content-length")) > max) {
+    await r.body?.cancel();
+    return null;
+  }
+  const parts = [];
+  let size = 0;
+  for await (const part of r.body) {
+    size += part.length;
+    if (size > max) return null;
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+const scenarioFetches = new Map(); // "<id>/<v>/<file>" -> Promise<Buffer | null>
+// The file as it is kept: the document gzipped, the picture as it came. null: not there, throws: no answer.
+async function scenarioFile(id, v, file) {
+  const key = `${id}/${v}/${file}`;
+  const doc = file === "scenario.json";
+  const local = path.join(
+    TSP_SCENARIOS_DIR,
+    `${id}.${v}`,
+    doc ? file + ".gz" : file,
+  );
+  try {
+    return await fs.promises.readFile(local);
+  } catch {}
+  if (!scenarioSite()) return null;
+  // Only what the gallery lists is asked for, so made-up ids stop here.
+  const listed = (l) => l.failed || l.items.some((m) => m.id === id);
+  if (!listed(await scenarioList()) && !listed(await scenarioList(5000)))
+    return null;
+  if (!scenarioFetches.has(key))
+    scenarioFetches.set(
+      key,
+      (async () => {
+        const r = await fetch(`${GALLERY_SITE}/api/play/scenarios/${key}`, {
+          headers: { "User-Agent": GAME_UA },
+          signal: AbortSignal.timeout(30000),
+        });
+        if (r.status === 404 || r.status === 410) {
+          await r.body?.cancel();
+          // edited or hidden since the list was loaded
+          scenarioCache.at = 0;
+          return null;
+        }
+        if (!r.ok) throw new Error(`the site answered ${r.status}`);
+        const raw = await readLimited(r, SCENARIO_FILES.get(file));
+        if (!raw || !raw.length || (doc && raw[0] !== 0x7b))
+          throw new Error("not a scenario file");
+        const buf = doc ? await gzip(raw) : raw;
+        try {
+          await fs.promises.mkdir(path.dirname(local), { recursive: true });
+          await fs.promises.writeFile(local + ".tmp", buf);
+          await fs.promises.rename(local + ".tmp", local);
+        } catch (e) {
+          console.error("Cannot keep scenario file", key, e.message);
+        }
+        return buf;
+      })().finally(() => scenarioFetches.delete(key)),
+    );
+  return scenarioFetches.get(key);
+}
+const IMAGE_TYPES = [
+  ["image/png", (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47],
+  ["image/jpeg", (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8],
+  ["image/webp", (b) => b.length > 12 && b.toString("latin1", 8, 12) === "WEBP"],
+];
+async function sendScenarioFile(req, res, [, id, v, file]) {
+  let buf;
+  try {
+    buf = SCENARIO_FILES.has(file) ? await scenarioFile(id, v, file) : null;
+  } catch (e) {
+    console.error("Cannot fetch scenario file", `${id}/${v}/${file}`, e.message);
+    return sendJson(res, 502, { error: "The scenario gallery does not answer." });
+  }
+  if (!buf)
+    return sendJson(res, 404, { error: "This scenario is not available." });
+  const doc = file === "scenario.json";
+  const type = doc
+    ? "application/json"
+    : IMAGE_TYPES.find(([, is]) => is(buf))?.[0];
+  if (!type) return sendJson(res, 404, { error: "Not a picture." });
+  const gzipped =
+    doc && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+  const body = doc && !gzipped ? await gunzip(buf) : buf;
+  res.writeHead(200, {
+    "Content-Type": type,
+    "Content-Length": body.length,
+    ...(gzipped ? { "Content-Encoding": "gzip" } : {}),
+    ...(doc ? { Vary: "Accept-Encoding" } : {}),
+    "Cache-Control": "public, max-age=31536000, immutable",
+  });
+  return res.end(body);
+}
 // Finished games, whole (turns too), for "Last games" and replays (Bembe 2026-11-18). The workers hand
 // each record to /internal/game-record; it is kept gzipped as <dir>/<gameID>.json.gz and listed in
 // <dir>/index.json (newest first, MAX_GAME_RECORDS kept, the oldest files are deleted). On Railway the
@@ -793,6 +960,7 @@ function recordSummary(rec) {
     gameID: String(info.gameID),
     commit: short(rec.gitCommit, 40),
     map: short(cfg.gameMap, 40),
+    ...(info.scenario?.id ? { scenario: short(info.scenario.id, 20) } : {}),
     mode: short(cfg.gameMode, 20),
     teams: cfg.playerTeams == null ? null : short(cfg.playerTeams, 20),
     fog: cfg.fogOfWar === true,
@@ -1248,6 +1416,25 @@ location.replace(${scriptJson(safeTo)});
       });
       return res.end(body);
     }
+  }
+  // Scenarios of the Scenario Gallery: the list, then the files of one version.
+  if (u.pathname === "/api/tsp/scenarios" && req.method === "GET") {
+    const site = scenarioSite();
+    const { items, failed } = await scenarioList(
+      u.searchParams.has("fresh") ? 5000 : undefined,
+    );
+    return sendJson(res, 200, {
+      items,
+      failed,
+      gallery: site ? `${site}/scenario-gallery.html` : null,
+      editor: site ? `${site}/scenario-editor.html` : null,
+    });
+  }
+  {
+    const m = u.pathname.match(
+      /^\/api\/tsp\/scenarios\/([A-Za-z0-9_-]{4,20})\/(\d{1,9})\/([a-z.]+)$/,
+    );
+    if (m && req.method === "GET") return sendScenarioFile(req, res, m);
   }
   // Public patterns of the teamstats.pro Skin Gallery for the picker in "Your Profile" (TspPattern.ts).
   if (u.pathname === "/api/tsp/skins" && req.method === "GET") {

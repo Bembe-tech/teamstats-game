@@ -58,7 +58,7 @@ describe("<custom-map-list>", () => {
     expect(card?.textContent).toContain("Many islands");
     expect(card?.textContent).toContain("custom_maps.downloading");
     expect(card?.querySelector("img")?.getAttribute("src")).toContain(
-      `/scenarios/${entry.id}/versions/2/thumbnail`,
+      `/api/tsp/scenarios/${entry.id}/2/thumb`,
     );
     // Another map can still be browsed for.
     expect(el.querySelector("[data-browse-maps]")).not.toBeNull();

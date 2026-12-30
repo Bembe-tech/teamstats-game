@@ -1,7 +1,3 @@
-import {
-  TspIdentityIntentSchema,
-  ZilkaLobbyIntentSchema,
-} from "@openfront/engine-api/Schemas";
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   AllPlayers,
@@ -11,6 +7,10 @@ import {
   Tick,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import {
+  TspIdentityIntentSchema,
+  ZilkaLobbyIntentSchema,
+} from "@openfront/engine-api/Schemas";
 import {
   AllPlayersStats,
   ClientID,
@@ -67,9 +67,9 @@ import {
 import { LocalServer } from "./LocalServer";
 import { SiloSelect } from "./SiloSelect";
 import { describeSocketClose } from "./SocketClose";
+import { TimeWarp } from "./TimeWarp";
 import { TURNSTILE_CANCELLED_CODE, TurnstileError } from "./TurnstileToken";
 import { exitGame, translateText } from "./Utils";
-import { TimeWarp } from "./TimeWarp";
 import { PlayerView } from "./view";
 
 export class PauseGameIntentEvent implements GameEvent {
@@ -1289,6 +1289,11 @@ export class Transport {
     if (!ZilkaLobbyIntentSchema.safeParse(intent).success) return false;
     this.sendIntent(intent);
     return true;
+  }
+
+  /** TeamStats.Pro: the nation wanted in a scenario lobby; null = random. */
+  public pickScenarioNation(nationID: string | null): void {
+    this.sendIntent({ type: "pick_scenario_nation", nationID });
   }
 
   private onSendKickPlayerIntent(event: SendKickPlayerIntentEvent) {

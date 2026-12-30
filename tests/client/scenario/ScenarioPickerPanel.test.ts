@@ -64,28 +64,40 @@ async function preselect(el: ScenarioPickerPanel, n: number) {
 describe("<scenario-picker-panel>", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("asks the modal to open the browser on its scenarios", async () => {
-    const el = await panel();
-    expect(el.querySelector("[data-browse-scenarios]")).toBeNull();
-    await click(el, "[data-scenarios-toggle]");
-
-    const opened: unknown[] = [];
-    el.addEventListener("open-scenario-browser", (e) =>
-      opened.push((e as CustomEvent).detail),
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ items: [] }))),
     );
-    await click(el, "[data-browse-scenarios]");
-    expect(opened).toEqual(["scenarios"]);
   });
 
-  it("can't browse while a game is starting", async () => {
+  it("opens our gallery, and plays what is clicked in it", async () => {
+    picker.downloadPlayableScenario.mockReturnValue(new Promise(() => {}));
+    const el = await panel();
+    expect(el.querySelector("tsp-scenario-gallery")).toBeNull();
+    await click(el, "[data-scenarios-toggle]");
+    el.querySelector("tsp-scenario-gallery")!.dispatchEvent(
+      new CustomEvent("scenario-pick", { detail: entry(5), bubbles: true }),
+    );
+    await flush();
+    expect(picker.downloadPlayableScenario).toHaveBeenCalledWith(
+      entry(5).id,
+      1,
+    );
+  });
+
+  it("can't pick while a game is starting", async () => {
     const el = await panel();
     el.busy = true;
     await click(el, "[data-scenarios-toggle]");
-    expect(
-      el.querySelector<HTMLButtonElement>("[data-browse-scenarios]")?.disabled,
-    ).toBe(true);
+    expect(el.querySelector("tsp-scenario-gallery")!.busy).toBe(true);
+  });
+
+  it("in a lobby, is open with no toggle", async () => {
+    const el = await panel();
+    el.lobby = true;
+    await el.updateComplete;
+    expect(el.querySelector("[data-scenarios-toggle]")).toBeNull();
+    expect(el.querySelector("tsp-scenario-gallery")).not.toBeNull();
   });
 
   it("shows a placeholder for a thumbnail that doesn't load", async () => {
@@ -94,7 +106,7 @@ describe("<scenario-picker-panel>", () => {
     await preselect(el, 1);
     const img = el.querySelector("[data-selected-scenario] img");
     expect(img?.getAttribute("src")).toContain(
-      `/scenarios/${entry(1).id}/versions/1/thumbnail`,
+      `/api/tsp/scenarios/${entry(1).id}/1/thumb`,
     );
 
     img!.dispatchEvent(new Event("error"));
@@ -120,7 +132,10 @@ describe("<scenario-picker-panel>", () => {
     expect(el.querySelector("[data-scenarios-toggle]")?.ariaExpanded).toBe(
       "true",
     );
-    expect(picker.downloadPlayableScenario).toHaveBeenCalledWith(entry(2).id);
+    expect(picker.downloadPlayableScenario).toHaveBeenCalledWith(
+      entry(2).id,
+      1,
+    );
     expect(el.querySelector("[data-selected-scenario]")?.textContent).toContain(
       "scenario_picker.downloading",
     );
@@ -151,7 +166,7 @@ describe("<scenario-picker-panel>", () => {
 
     await click(el, "[data-scenario-back]");
     expect(last(selections)).toBeNull();
-    expect(el.querySelector("[data-browse-scenarios]")).not.toBeNull();
+    expect(el.querySelector("tsp-scenario-gallery")).not.toBeNull();
   });
 
   it("starts a one-nation scenario as soon as it downloads", async () => {
@@ -264,7 +279,7 @@ describe("<scenario-picker-panel>", () => {
 
     await click(el, "[data-scenario-back]");
     expect(el.querySelector("[data-selected-scenario]")).toBeNull();
-    expect(el.querySelector("[data-browse-scenarios]")).not.toBeNull();
+    expect(el.querySelector("tsp-scenario-gallery")).not.toBeNull();
   });
 });
 
@@ -312,7 +327,7 @@ describe("<scenario-picker-panel> Workshop", () => {
     delete window.openfrontDesktop;
     const el = await panel();
     await click(el, "[data-scenarios-toggle]");
-    expect(el.querySelector("[data-browse-scenarios]")).not.toBeNull();
+    expect(el.querySelector("tsp-scenario-gallery")).not.toBeNull();
     expect(el.querySelector("[data-workshop-scenarios]")).toBeNull();
   });
 
@@ -321,16 +336,19 @@ describe("<scenario-picker-panel> Workshop", () => {
     const el = await panel();
     await click(el, "[data-scenarios-toggle]");
 
-    expect(el.querySelector("[data-browse-scenarios]")).not.toBeNull();
+    expect(el.querySelector("tsp-scenario-gallery")).not.toBeNull();
     const entries = el.querySelectorAll("[data-scenario-id]");
     expect(entries).toHaveLength(1);
     expect(entries[0].textContent).toContain("Europe");
     expect(entries[0].querySelector("img")?.getAttribute("src")).toContain(
-      `/scenarios/${entry(1).id}/versions/3/thumbnail`,
+      `/api/tsp/scenarios/${entry(1).id}/3/thumb`,
     );
 
     await click(el, `[data-scenario-id="${entry(1).id}"]`);
-    expect(picker.downloadPlayableScenario).toHaveBeenCalledWith(entry(1).id);
+    expect(picker.downloadPlayableScenario).toHaveBeenCalledWith(
+      entry(1).id,
+      3,
+    );
   });
 
   it("asks again each time the panel is opened", async () => {

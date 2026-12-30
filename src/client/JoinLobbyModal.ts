@@ -65,17 +65,18 @@ import {
   followParam,
   followingUrl,
 } from "./replay/ReplayFollow";
-import { loadLobbyMap, type LobbyScenarioRef } from "./scenario/LobbyScenario";
+import { loadLobbyMap } from "./scenario/LobbyScenario";
 import {
   publishedScenarioName,
   scenarioThumbnailUrl,
 } from "./scenario/ScenarioName";
-import "./scenario/LobbyScenarioCard";
 import { ensureServerList, redirectToGameVersion } from "./ServerList";
-import "./components/CopyButton";
+import "./scenario/LobbyScenarioCard";
 import { terrainMapFileLoader } from "./TerrainMapFileLoader";
-import "./components/LobbyPlayerView";
+import "./components/CopyButton";
 import { loginHref, tspMe } from "./TspProfile";
+import "./components/LobbyPlayerView";
+import { tspScenarioAiNations } from "./TspScenariosClient";
 import "./TspPublicLobbies";
 import "./components/LobbyStoreRow";
 import { UserSettings } from "./UserSettings";
@@ -109,7 +110,7 @@ export class JoinLobbyModal extends BaseModal {
   @state() private clanOverflowBlocked: boolean = false;
   @state() private nationCount: number = 0;
   // The scenario the lobby starts from, if the host picked one.
-  @state() private scenario: LobbyScenarioRef | null = null;
+  @state() private scenario: NonNullable<GameInfo["scenario"]> | null = null;
   @state() private lobbyStartAt: number | null = null;
   @state() private serverTimeOffset: number = 0;
   @state() private isConnecting: boolean = true;
@@ -479,9 +480,10 @@ export class JoinLobbyModal extends BaseModal {
                   ${this.gameConfig ? this.renderGameConfig() : html``}
                   ${this.showStoreRow ? html`<lobby-store-row></lobby-store-row>` : nothing}
                   ${
-                    this.gameConfig?.zilkaMode === true ||
-                    this.gameConfig?.commanders === true ||
-                    this.gameConfig?.buffSites === true
+                    this.scenario === null &&
+                    (this.gameConfig?.zilkaMode === true ||
+                      this.gameConfig?.commanders === true ||
+                      this.gameConfig?.buffSites === true)
                       ? html`<zilka-start-points
                           class="block"
                           .gameMap=${this.gameConfig.gameMap}
@@ -533,7 +535,11 @@ export class JoinLobbyModal extends BaseModal {
                                       this.players.filter((p) => !p.spectator)
                                         .length,
                                     )
-                                : 0
+                                : tspScenarioAiNations(
+                                    this.scenario.id,
+                                    this.players.filter((p) => !p.spectator)
+                                      .length,
+                                  )
                             }
                             .bossMode=${this.gameConfig?.bossMode === true}
                           ></lobby-player-view>
@@ -1223,6 +1229,10 @@ export class JoinLobbyModal extends BaseModal {
       return html`<lobby-scenario-card
         class="block mb-6"
         .scenario=${this.scenario}
+        .picks=${this.scenario.picks ?? []}
+        .clients=${this.players}
+        .myClientID=${this.currentClientID}
+        .spectating=${this.isSpectating}
       ></lobby-scenario-card>`;
     }
 
