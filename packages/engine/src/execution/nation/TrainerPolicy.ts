@@ -64,6 +64,7 @@ export interface TrainerPolicy {
     ratioPerCity?: Partial<Record<"port" | "fac" | "sam" | "silo", number>>;
     first?: "city" | "port" | "fac";
     maxCities?: number; // cities we pay for on Normal maps before the hydrogen bomb's gold is in; 0 = no limit
+    cityStack?: number; // with this many cities the next ones are levels of the first, which are there at once; 0 = always a new city where there is room
     spread?: number; // 1 = buildings out of reach of one hydrogen bomb from each other where there is room; 0 = of one atom bomb
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
@@ -215,6 +216,16 @@ export function trainerMaxCities(
   if (!isTrainerGame(game) || isCompactMap(game)) return null;
   const max = trainerPolicy(game, playerName)?.structures?.maxCities ?? 0;
   return max >= 1 ? Math.round(max) : null;
+}
+
+/** Cities the trainer bot builds before it only upgrades the first one, or null without a limit. */
+export function trainerCityStack(
+  game: Game,
+  playerName?: string,
+): number | null {
+  if (!isTrainerGame(game)) return null;
+  const stack = trainerPolicy(game, playerName)?.structures?.cityStack ?? 0;
+  return stack >= 1 ? Math.round(stack) : null;
 }
 
 /** The policy's spawnRoom. */

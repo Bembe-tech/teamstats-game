@@ -48,6 +48,7 @@ import {
   isTrainerGame,
   POLICY_UNIT,
   TRAINER_HYDRO_GOLD,
+  trainerCityStack,
   trainerMaxCities,
   trainerOpponentOf,
   trainerSiloWar,
@@ -1445,6 +1446,14 @@ export class NationStructureBehavior implements NukeFund {
 
     // Check if we should upgrade instead of building new; Hard & Impossible get here with a SAM only while SAM cover is missing
     const structures = this.player.units(type);
+    // TRAINER.PRO (Bembe 2026-12-30): a level is there at once, a new city takes seconds to build
+    if (type === UnitType.City) {
+      const stack = trainerCityStack(game, this.trainerName());
+      if (stack !== null && structures.length >= stack) {
+        const city = structures.find((s) => this.player.canUpgradeUnit(s));
+        return city !== undefined && this.upgradeStructure(city);
+      }
+    }
     const upgradable = game.config().unitInfo(type).upgradable === true;
     const samCoverMissing =
       type === UnitType.SAMLauncher && this.isHardOrImpossible();
