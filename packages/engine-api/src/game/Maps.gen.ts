@@ -98,6 +98,7 @@ export enum GameMapType {
   MiddleEast = "Middle East", // map-generator/assets/maps/middleeast/info.json
   MilkyWay = "MilkyWay", // map-generator/assets/maps/milkyway/info.json
   MississippiRiver = "Mississippi River", // map-generator/assets/maps/mississippiriver/info.json
+  MississippiRiverDelta = "Mississippi River Delta", // map-generator/assets/maps/mississippiriverdelta/info.json
   Montreal = "Montreal", // map-generator/assets/maps/montreal/info.json
   MoreThanLuck = "More Than Luck", // map-generator/assets/maps/morethanluck/info.json
   NewYorkCity = "New York City", // map-generator/assets/maps/newyorkcity/info.json
@@ -134,6 +135,7 @@ export enum GameMapType {
   TierraDelFuego = "Tierra Del Fuego", // map-generator/assets/maps/tierradelfuego/info.json
   Titan = "Titan", // map-generator/assets/maps/titan/info.json
   Tongass = "Tongass", // map-generator/assets/maps/tongass/info.json
+  Torngat = "Torngat", // map-generator/assets/maps/torngat/info.json
   Tourney1 = "Tourney 2 Teams", // map-generator/assets/maps/tourney1/info.json
   Tourney2 = "Tourney 3 Teams", // map-generator/assets/maps/tourney2/info.json
   Tourney3 = "Tourney 4 Teams", // map-generator/assets/maps/tourney3/info.json
@@ -2173,6 +2175,17 @@ export const maps: readonly MapInfo[] = [
     location: { lat: 33, lon: -91 },
   },
   {
+    id: "MississippiRiverDelta",
+    type: GameMapType.MississippiRiverDelta,
+    translationKey: "map.mississippiriverdelta",
+    categories: ["north_america", "new"],
+    defaultNationCount: 16,
+    themes: ["north_america"],
+    author: "jaziciz",
+    descriptionKey: "map_description.mississippiriverdelta",
+    location: { lat: 29.8, lon: -89.9 },
+  },
+  {
     id: "Montreal",
     type: GameMapType.Montreal,
     translationKey: "map.montreal",
@@ -2644,6 +2657,21 @@ export const maps: readonly MapInfo[] = [
     author: "Tristar",
     descriptionKey: "map_description.tongass",
     location: { lat: 57, lon: -134 },
+  },
+  {
+    id: "Torngat",
+    type: GameMapType.Torngat,
+    translationKey: "map.torngat",
+    categories: ["north_america", "new"],
+    defaultNationCount: 9,
+    themes: ["north_america", "jolly"],
+    layers: [
+      { id: "background", placement: "water" },
+      { id: "star", placement: "water", nukeable: true },
+    ],
+    author: "Tristar, nikas",
+    descriptionKey: "map_description.torngat",
+    location: { lat: 59.2, lon: -64.3 },
   },
   {
     id: "Tourney1",
