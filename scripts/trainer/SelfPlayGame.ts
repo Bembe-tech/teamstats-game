@@ -18,11 +18,13 @@ import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { simpleHash } from "@openfront/engine-lib/Util";
 import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
 import { Executor } from "@openfront/engine/execution/ExecutionManager";
 import {
   setTrainerPolicyFor,
   TrainerPolicy,
 } from "@openfront/engine/execution/nation/TrainerPolicy";
+import { Game, Player } from "@openfront/engine/game/Game";
 import { createGame } from "@openfront/engine/game/GameImpl";
 import { createNationsForGame } from "@openfront/engine/game/NationCreation";
 import { GameRunner } from "@openfront/engine/GameRunner";
@@ -38,6 +40,9 @@ export interface SelfPlayGame {
   seed: string;
   a: TrainerPolicy | null; // null = the defaults of TrainerPolicy.ts
   b: TrainerPolicy | null;
+  // This side also baits like Kris (aH22p3QdNc): a small attack now and then, and everything
+  // the moment the other army has left home
+  baiter?: "A" | "B";
   // Only this many ticks of play (after the spawn phase); the whole game when unset.
   stopAfter?: number;
 }
@@ -52,6 +57,37 @@ export interface SelfPlayResult {
   units: Record<"A" | "B", Record<string, number>>;
   troopShare: Record<"A" | "B", number>; // average troops / max troops
   land: Record<"A" | "B", number[]>; // tiles every 30 s of play
+}
+
+// Bait: from 3:20, every 30 s, 12% of the troops when the armies at home are about even.
+// Strike: 92% of them once the other home army is under 40% of ours (at most every 15 s).
+function baiting(game: Game, side: "A" | "B") {
+  const start = game.ticks();
+  let lastBait = 0;
+  let lastStrike = 0;
+  return (a: Player, b: Player) => {
+    const now = game.ticks() - start;
+    const [us, them] = side === "A" ? [a, b] : [b, a];
+    if (now < 2000 || !us.sharesBorderWith(them)) return;
+    const ours = us.troops();
+    const send = (share: number) =>
+      game.addExecution(
+        new AttackExecution(Math.floor(ours * share), us, them.id()),
+      );
+    const full = ours / game.config().maxTroops(us);
+    if (now - lastStrike >= 150 && full > 0.15 && them.troops() < ours * 0.4) {
+      lastStrike = now;
+      send(0.92);
+    } else if (
+      now - lastBait >= 300 &&
+      now - lastStrike >= 100 &&
+      full > 0.25 &&
+      ours > them.troops() * 0.7
+    ) {
+      lastBait = now;
+      send(0.12);
+    }
+  };
 }
 
 export async function runSelfPlayGame(
@@ -155,7 +191,9 @@ export async function runSelfPlayGame(
     playStart + Math.min(config.maxTimerValue! * 600, g.stopAfter ?? Infinity);
   const share: Record<"A" | "B", number[]> = { A: [], B: [] };
   const land: Record<"A" | "B", number[]> = { A: [], B: [] };
+  const bait = g.baiter === undefined ? null : baiting(game, g.baiter);
   while (game.ticks() < end && a.isAlive() && b.isAlive()) {
+    if (bait !== null) bait(a, b);
     step();
     if (game.ticks() % 300 === 0) {
       for (const [k, p] of [

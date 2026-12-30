@@ -19,7 +19,15 @@ function conquerRect(game: Game, p: Player, x0: number, x1: number) {
 
 // TRAINER.PRO: humans throw nearly their whole army at the bot (27 replays, 2026-11-01).
 // With attack.defend on, the bot answers with its army instead of the few % its reserve left.
-async function allIn(defend: number) {
+async function allIn(
+  defend: number,
+  { ours, theirs, attack: coming } = {
+    ours: 200_000,
+    theirs: 250_000,
+    attack: 240_000,
+  },
+  defendEdge = 1,
+) {
   const game = await setup(
     "big_plains",
     {
@@ -27,7 +35,7 @@ async function allIn(defend: number) {
       trainerBotName: "Teamstats.PRO",
       trainerPolicy: JSON.stringify({
         v: 1,
-        attack: { defend, reserveRatio: 0.6, expandRatio: 0.3 },
+        attack: { defend, defendEdge, reserveRatio: 0.6, expandRatio: 0.3 },
       }),
     },
     [
@@ -43,8 +51,8 @@ async function allIn(defend: number) {
   conquerRect(game, bot, 30, 100);
   tribe.setTroops(1_000_000);
   conquerRect(game, human, 100, 200);
-  bot.addTroops(200_000 - bot.troops());
-  human.addTroops(250_000 - human.troops());
+  bot.addTroops(ours - bot.troops());
+  human.addTroops(theirs - human.troops());
   const random = () => new PseudoRandom(1);
   const emoji = new NationEmojiBehavior(random(), game, bot);
   const alliance = new NationAllianceBehavior(random(), game, bot, emoji);
@@ -61,23 +69,24 @@ async function allIn(defend: number) {
   );
   // The bot is busy with a tribe when the human comes
   game.addExecution(new AttackExecution(10_000, bot, tribe.id()));
-  game.addExecution(new AttackExecution(240_000, human, bot.id()));
+  game.addExecution(new AttackExecution(coming, human, bot.id()));
   game.executeNextTick();
   game.executeNextTick();
   const before = bot.troops();
   const incoming = () =>
     bot.incomingAttacks().reduce((s, a) => s + a.troops(), 0);
-  const coming = incoming();
+  const inbound = incoming();
   (attack as unknown as { retaliate(): boolean }).retaliate();
   game.executeNextTick();
   game.executeNextTick();
   // Opposite attacks cancel each other: what our answer took off theirs
-  const sent = coming - incoming();
+  const sent = inbound - incoming();
+  const leftHome = bot.troops();
   const onTribe = () =>
     bot.outgoingAttacks().filter((a) => a.target() === tribe);
   const called = onTribe().map((a) => a.retreating());
   for (let i = 0; i < 25; i++) game.executeNextTick();
-  return { before, sent, called, left: onTribe().length };
+  return { before, leftHome, sent, called, left: onTribe().length };
 }
 
 describe("TRAINER.PRO bot defense", () => {
@@ -90,6 +99,24 @@ describe("TRAINER.PRO bot defense", () => {
     const { called, left } = await allIn(1);
     expect(called).toEqual([true]);
     expect(left).toBe(0);
+  });
+
+  // Kris's bait (aH22p3QdNc, 2026-12-30): 36k in with 190k at home, and 206k went back
+  test("a small attack does not pull the whole army out", async () => {
+    const bait = { ours: 260_000, theirs: 190_000, attack: 35_000 };
+    const old = await allIn(1, bait);
+    expect(old.leftHome).toBeLessThan(old.before * 0.4);
+    const { before, leftHome } = await allIn(1, bait, 1.5);
+    expect(leftHome).toBeGreaterThan(before * 0.75);
+  });
+
+  test("still strikes back with everything when they left their land empty", async () => {
+    const { before, leftHome } = await allIn(
+      1,
+      { ours: 260_000, theirs: 140_000, attack: 100_000 },
+      1.5,
+    );
+    expect(leftHome).toBeLessThan(before * 0.4);
   });
 
   test("keeps the old small answer without attack.defend", async () => {

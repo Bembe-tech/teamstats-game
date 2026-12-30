@@ -236,3 +236,28 @@ test.each([1, 2])(
     expect(Math.abs(game.y(tile) - 100)).toBeLessThan(35);
   },
 );
+
+// Kris's win over 2.10 (aH22p3QdNc, 2026-12-30): 302k behind our hydrogen bomb into 291k left
+// 11k at home, and the answer took half our land
+test("1v1 Trainer bot: goes in behind its hydrogen bomb only with a clear edge", async () => {
+  const goes = async (hydroEdge: number, theirs: number) => {
+    const { game, bot, behavior, human } = await game1v1(
+      { ...ATTACK, strike: 1, hydroEdge },
+      true,
+    );
+    human.setTroops(theirs);
+    bot.setTroops(100_000);
+    const target = game.ref(150, 50);
+    human.relinquish(target);
+    game.setFallout(target, true);
+    const inner = behavior as unknown as {
+      hydros: Map<unknown, number>;
+      trainerHydroFollowUp(o: Player): boolean;
+    };
+    inner.hydros.set({ isActive: () => false }, target);
+    return inner.trainerHydroFollowUp(human);
+  };
+  expect(await goes(1, 90_000)).toBe(true);
+  expect(await goes(1.5, 90_000)).toBe(false);
+  expect(await goes(1.5, 60_000)).toBe(true);
+});

@@ -55,6 +55,8 @@ export interface TrainerPolicy {
     openingTribes?: number; // tribes are attacked too from this many ticks after the spawn phase on; 600 = only once the free land is gone
     openingLate?: number; // the same share for the rest of the free land
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
+    defendEdge?: number; // our answer to an attack goes on into their land only with this many times what they keep at home, else it just stops the attack; 1 by default
+    hydroEdge?: number; // the same for the attack behind our own hydrogen bomb; 1 by default
   };
   boats?: {
     early?: number; // 1 = boats to the tribes behind the opponent from the first coast on, not only from the first contact
@@ -408,6 +410,8 @@ export interface TrainerAttackPlan {
   braceTicks: number;
   atomGold: number;
   defend: boolean;
+  defendEdge: number;
+  hydroEdge: number;
   trickle: boolean;
   tribeEvery: number | null;
   tribeRatio: number | null;
@@ -468,6 +472,8 @@ export function trainerAttackPlan(
     braceTicks: Math.round(clamp(learned?.braceTicks, 0, 600) ?? BRACE_TICKS),
     atomGold: Math.round(clamp(learned?.atomGold, 0, 5_000_000) ?? 0),
     defend: (learned?.defend ?? 0) >= 0.5,
+    defendEdge: clamp(learned?.defendEdge, 1, 5) ?? 1,
+    hydroEdge: clamp(learned?.hydroEdge, 1, 5) ?? 1,
     trickle: (learned?.trickle ?? 0) >= 0.5,
     tribeEvery: tribeEvery < 5 ? null : tribeEvery,
     tribeRatio: tribeRatio < 1 ? null : tribeRatio,

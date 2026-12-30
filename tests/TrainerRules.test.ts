@@ -91,6 +91,8 @@ describe("TRAINER.PRO: policy per map and pro attack plan", () => {
       braceTicks: 150,
       atomGold: 0,
       defend: false,
+      defendEdge: 1,
+      hydroEdge: 1,
       trickle: false,
       tribeEvery: null,
       tribeRatio: null,

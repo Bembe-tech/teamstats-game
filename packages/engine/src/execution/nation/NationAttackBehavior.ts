@@ -476,9 +476,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (!landed || !this.bordersByLand(opponent)) return false;
     // Into a bigger army it only empties our home for their answer (self-play, 2026-12-29:
     // 286k sent into 374k, then 276k came back at 47k)
+    const plan = trainerAttackPlan(this.game, this.player.name());
     if (
-      trainerAttackPlan(this.game, this.player.name())?.strike === true &&
-      this.player.troops() < opponent.troops()
+      plan?.strike === true &&
+      this.player.troops() < opponent.troops() * plan.hydroEdge
     ) {
       return false;
     }
@@ -1687,8 +1688,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const max = this.game.config().maxTroops(this.player);
     const spare = troops - max * TRAINER_DEFEND_KEEP;
     if (spare < 1) return false;
+    // Kris's bait (aH22p3QdNc, 2026-12-30): 36k in, our whole 206k went back into his 191k at
+    // home, took little and left us with 30k. Far more than they keep, or only stop it.
+    const edge =
+      trainerAttackPlan(this.game, this.player.name())?.defendEdge ?? 1;
     const send =
-      spare >= need + attacker.troops() ? spare : Math.min(spare, need * 1.1);
+      spare >= need + attacker.troops() * edge
+        ? spare
+        : Math.min(spare, need * 1.1);
     this.game.addExecution(
       new AttackExecution(Math.floor(send), this.player, attacker.id()),
     );
