@@ -1,83 +1,28 @@
 {
-  "version": "2.05",
+  "version": "2.06",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
-  "trainings": 5,
-  "round": 6,
-  "games": 96,
+  "trainings": 6,
+  "round": 881,
+  "games": 35856,
   "maps": {
     "Australia": {
       "v": 1,
-      "attack": {
-        "triggerRatio": 0.5,
-        "reserveRatio": 0.3,
-        "expandRatio": 0.1,
-        "attackRate": 40,
-        "homeShare": 0.3,
-        "growthRatio": 0.42,
-        "punchRatio": 0.07,
-        "crushRatio": 2,
-        "raidEvery": 0,
-        "raidTicks": 30,
-        "cutoffWeight": 0.2,
-        "breakOut": 0.3,
-        "pressRatio": 1.2,
-        "stackEvery": 0,
-        "stackRatio": 0.4,
-        "snipeTiles": 400,
-        "botRamp": 100,
-        "lookahead": 0,
-        "braceTicks": 150,
-        "atomGold": 0,
-        "defend": 1,
-        "tribeEvery": 10,
-        "tribeRatio": 2.2,
-        "contactShare": 0.4,
-        "holdForHydro": 1,
-        "contactRatio": 0,
-        "cutTiles": 10000,
-        "strike": 1,
-        "endgame": 1,
-        "compactShare": 0.5,
-        "tribeTopUp": 1.5,
-        "opening": 0.03,
-        "openingLate": 0.03,
-        "openingTribes": 250,
-        "landFirst": 1
-      },
-      "boats": {
-        "every": 300,
-        "early": 1
-      },
-      "structures": {
-        "ratioPerCity": {
-          "port": 0
-        },
-        "siloCities": 2,
-        "maxCities": 3,
-        "siloWar": 1,
-        "spread": 1
-      },
-      "spawn": 2,
-      "spawnRoom": 1.3,
       "spawnReplies": [
         [1224, 760, 1300, 900],
         [1175, 745, 1290, 793],
         [1270, 815, 1222, 700],
         [1125, 700, 1342, 790]
-      ]
-    },
-    "Iceland": {
-      "v": 1,
+      ],
       "attack": {
         "triggerRatio": 0.5,
-        "reserveRatio": 0.3,
-        "expandRatio": 0.1,
+        "reserveRatio": 0.424,
+        "expandRatio": 0.03,
         "attackRate": 40,
         "homeShare": 0.3,
-        "growthRatio": 0.42,
+        "growthRatio": 0.366,
         "punchRatio": 0.07,
         "crushRatio": 2,
-        "raidEvery": 0,
+        "raidEvery": 279,
         "raidTicks": 30,
         "cutoffWeight": 0.2,
         "breakOut": 0.3,
@@ -92,18 +37,19 @@
         "defend": 1,
         "tribeEvery": 10,
         "tribeRatio": 2.2,
+        "tribeTopUp": 1.5,
+        "opening": 0.03,
+        "openingTicks": 180,
+        "openingLate": 0.057,
+        "openingTribes": 192,
+        "landFirst": 1,
         "contactShare": 0.4,
+        "compactShare": 0.5,
         "holdForHydro": 1,
         "contactRatio": 0,
         "cutTiles": 10000,
         "strike": 1,
-        "endgame": 1,
-        "compactShare": 0.5,
-        "tribeTopUp": 1.5,
-        "opening": 0.03,
-        "openingLate": 0.03,
-        "openingTribes": 250,
-        "landFirst": 1
+        "endgame": 1
       },
       "boats": {
         "every": 300,
@@ -113,14 +59,70 @@
         "ratioPerCity": {
           "port": 0
         },
-        "siloCities": 2,
         "maxCities": 3,
+        "siloCities": 2,
         "siloWar": 1,
         "spread": 1
       },
       "spawn": 2,
-      "spawnRoom": 1.3,
-      "spawnReplies": [[712, 1119, 597, 1167]]
+      "spawnRoom": 1.375
+    },
+    "Iceland": {
+      "v": 1,
+      "spawnReplies": [[712, 1119, 597, 1167]],
+      "attack": {
+        "triggerRatio": 0.5,
+        "reserveRatio": 0.3,
+        "expandRatio": 0.18,
+        "attackRate": 40,
+        "homeShare": 0.247,
+        "growthRatio": 0.3,
+        "punchRatio": 0.12,
+        "crushRatio": 1.4,
+        "raidEvery": 600,
+        "raidTicks": 30,
+        "cutoffWeight": 0.2,
+        "breakOut": 0.3,
+        "pressRatio": 1.2,
+        "stackEvery": 0,
+        "stackRatio": 0.361,
+        "snipeTiles": 400,
+        "botRamp": 100,
+        "lookahead": 0,
+        "braceTicks": 0,
+        "atomGold": 0,
+        "defend": 0,
+        "tribeEvery": 9,
+        "tribeRatio": 2.2,
+        "tribeTopUp": 1.5,
+        "opening": 0.03,
+        "openingTicks": 180,
+        "openingLate": 0.03,
+        "openingTribes": 250,
+        "landFirst": 1,
+        "contactShare": 0.472,
+        "compactShare": 0.5,
+        "holdForHydro": 1,
+        "contactRatio": 0,
+        "cutTiles": 10000,
+        "strike": 1,
+        "endgame": 1
+      },
+      "boats": {
+        "every": 300,
+        "early": 1
+      },
+      "structures": {
+        "ratioPerCity": {
+          "port": 0
+        },
+        "maxCities": 3,
+        "siloCities": 3,
+        "siloWar": 1,
+        "spread": 1
+      },
+      "spawn": 2,
+      "spawnRoom": 1.3
     },
     "Asia": {
       "v": 1,
