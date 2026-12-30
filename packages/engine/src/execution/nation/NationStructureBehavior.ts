@@ -49,6 +49,7 @@ import {
   POLICY_UNIT,
   TRAINER_HYDRO_GOLD,
   trainerCityStack,
+  trainerHydroGuard,
   trainerMaxCities,
   trainerOpponentOf,
   trainerPostPlan,
@@ -691,7 +692,17 @@ export class NationStructureBehavior implements NukeFund {
         .some((silo) => !silo.isUnderConstruction()) &&
       opponent.gold() >=
         this.game.unitInfo(UnitType.AtomBomb).cost(this.game, opponent);
-    return rich || !theyCanBomb;
+    if (rich || !theyCanBomb) return true;
+    // Kris (2026-12-30): with the silo bombed at 2:41 the bot saved up for two more and stood
+    // there without one until 3:20; its atom bomb left 4 s before his hydrogen bomb. Losing
+    // the new silo to an atom bomb costs less than that, and the bomb puts off their 5M too.
+    const guard = trainerHydroGuard(this.game, this.trainerName());
+    return (
+      guard !== null &&
+      opponent.gold() >= guard &&
+      this.player.gold() >=
+        this.cost(UnitType.MissileSilo) + this.cost(UnitType.AtomBomb)
+    );
   }
 
   /** TRAINER.PRO (Bembe, 2026-12-29): tribes gone and they can't pay a bomb at a new city. */

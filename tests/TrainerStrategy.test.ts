@@ -151,6 +151,32 @@ test("1v1 Trainer bot: no new silo while theirs can bomb it", async () => {
   }
 });
 
+test("1v1 Trainer bot: a silo without the price of a second one once they save for the hydrogen bomb", async () => {
+  const silos = async (hydroGuard: number, theirs: bigint, ours: bigint) => {
+    const { game, bot, human } = await match({
+      structures: { siloWar: 1, siloCities: 1, hydroGuard },
+    });
+    bot.units(UnitType.MissileSilo)[0].delete(false);
+    human.buildUnit(UnitType.MissileSilo, game.ref(180, 100), {});
+    human.addGold(theirs - human.gold());
+    bot.addGold(ours - bot.gold());
+    const structures = new NationStructureBehavior(
+      new PseudoRandom(1),
+      game,
+      bot,
+    );
+    structures.buildSiloIfMissing();
+    game.executeNextTick();
+    game.executeNextTick();
+    return bot.units(UnitType.MissileSilo).length;
+  };
+  // Silo 1M and one atom bomb 750k
+  expect(await silos(2_500_000, 3_000_000n, 1_800_000n)).toBe(1);
+  expect(await silos(2_500_000, 3_000_000n, 1_700_000n)).toBe(0);
+  expect(await silos(2_500_000, 2_000_000n, 1_800_000n)).toBe(0);
+  expect(await silos(0, 3_000_000n, 1_800_000n)).toBe(0);
+});
+
 test("1v1 Trainer bot: one silo at a time, however much gold it has", async () => {
   const { game, bot } = await match({
     structures: { siloWar: 1, siloCities: 1, spread: 1 },

@@ -67,6 +67,7 @@ export interface TrainerPolicy {
     cityStack?: number; // with this many cities the next ones are levels of the first, which are there at once; 0 = always a new city where there is room
     spread?: number; // 1 = buildings out of reach of one hydrogen bomb from each other where there is room; 0 = of one atom bomb
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
+    hydroGuard?: number; // once they have a silo and this much gold, we rebuild ours with only a silo and one atom bomb paid, to kill theirs before the hydrogen bomb; 0 = off
     posts?: number; // defense posts along our border with the opponent (trainerPosts); 0 = none
     postCities?: number; // cities before the first of them; 2 by default
     postGold?: number; // gold to have before one, times its price, so it never slows the cities down; 8 by default
@@ -327,6 +328,17 @@ export function trainerSiloWar(game: Game, playerName?: string): boolean {
     isTrainerGame(game) &&
     (trainerPolicy(game, playerName)?.structures?.siloWar ?? 0) >= 0.5
   );
+}
+
+/** Their gold from which the trainer bot stops waiting for a second silo's price (hydroGuard), null = never. */
+export function trainerHydroGuard(
+  game: Game,
+  playerName?: string,
+): bigint | null {
+  if (!isTrainerGame(game)) return null;
+  const gold = trainerPolicy(game, playerName)?.structures?.hydroGuard;
+  const from = Math.round(clamp(gold, 0, 5_000_000) ?? 0);
+  return from > 0 ? BigInt(from) : null;
 }
 
 /** True on a compact map: no missile silo and no warships there (Bembe), cities instead. */

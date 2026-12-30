@@ -91,6 +91,7 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   // Bots hardly ever throw their whole army at each other, humans do: self-play would find
   // that posts are a waste (Kris's win, 2026-12-30), so training keeps what is there
   ["structures.posts", 0, 6, 3, true],
+  ["structures.hydroGuard", 2_500_000, 2_500_000, 2_500_000],
 ];
 
 const FREE = PARAMS.filter(
