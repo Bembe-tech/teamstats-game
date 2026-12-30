@@ -1,5 +1,6 @@
 // The player's panel "player against the bot" (Bembe 2026-12-30), used by trainer.cjs: skill rating, statistics and the
-// ranking of everybody who has a rating. It counts only matches started since this panel exists (index.json "since").
+// ranking of everybody who has a rating. It counts only matches started since this panel exists (index.json "since")
+// and against bot FIRST_BOT or newer (Bembe 2026-12-30).
 //
 // Skill rating = the average of the points for the last 20 matches (trainer-score.cjs, 0 to 100 each), a newer match
 // weighing more. A better bot would pull everybody down, so every match is compared with what other players reach
@@ -9,6 +10,7 @@
 // left within two minutes with nobody ahead, does not count at all.
 const { habits, tips, total } = require("./trainer-score.cjs");
 
+const FIRST_BOT = "2.13";
 const PLACEMENT = 5; // until then the panels mark the player as new
 const LAST = 20;
 const OLDER = 0.92; // the weight of a match against the one played after it
@@ -28,6 +30,9 @@ const LAND = 10000; // its land is in 0.01%
 const average = (list) =>
   list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
 
+const newEnough = (g) =>
+  String(g.bot ?? "").localeCompare(FIRST_BOT, "en", { numeric: true }) >= 0;
+
 /** The matches that count, oldest first. */
 const counted = (games, since) =>
   games
@@ -35,6 +40,7 @@ const counted = (games, since) =>
       (g) =>
         g.end &&
         g.start >= since &&
+        newEnough(g) &&
         !g.out && // excluded by an admin
         !g.noSpawn &&
         (g.result !== "left" || g.score),
@@ -279,6 +285,7 @@ async function profile(user, games, since, read, chart) {
 
   return {
     since,
+    firstBot: FIRST_BOT,
     rating: {
       now,
       best: Math.max(0, ...history.map((h) => h.rating)),

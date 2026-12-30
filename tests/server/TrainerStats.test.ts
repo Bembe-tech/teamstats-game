@@ -27,7 +27,7 @@ const match = (user: string, result: string, more: object = {}) => {
     player: `Nick ${user}`,
     map: "Australia",
     compact: false,
-    bot: "2.12",
+    bot: "2.13",
     start: SINCE + n * 10,
     end: SINCE + n * 10 + 5,
     duration: 450,
@@ -155,7 +155,7 @@ describe("the skill rating", () => {
     ];
     const effects = groupEffects(games);
     const gap =
-      effects.get("2.12|Australia|false") - effects.get("3.00|Australia|false");
+      effects.get("2.13|Australia|false") - effects.get("3.00|Australia|false");
     expect(gap).toBeGreaterThan(13);
     expect(gap).toBeLessThanOrEqual(20);
     // one player's bad day against a new version changes little
@@ -201,11 +201,13 @@ describe("a player's statistics", () => {
   it("count matches from now on, an undecided one neither as won nor as lost", async () => {
     const me = await see("a", [
       match("a", "win", { start: SINCE - 1 }),
+      match("a", "win", { bot: "2.12" }),
+      match("a", "win", { bot: "2.9" }),
       match("a", "left", { duration: 100, leftEarly: true, score: null }),
       match("a", "left", { duration: 200, leftEarly: true }), // nobody far ahead
       match("a", "loss", { duration: 200, leftEarly: true }),
       match("a", "win", { duration: 300 }),
-      match("a", "win", { duration: 280 }),
+      match("a", "win", { duration: 280, bot: "2.14" }),
       match("b", "win", { duration: 100 }),
     ]);
     expect(me).toMatchObject({

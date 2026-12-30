@@ -2214,7 +2214,7 @@
     "how_1": "Za każdy mecz dostajesz od 0 do 100 punktów: ląd 40, tempo 25, walka 20, wynik 15. Skill to średnia z ostatnich 20 meczów, a nowsze liczą się mocniej.",
     "how_2": "Ląd: jaką część miałeś Ty, a jaką bot, przez cały mecz. Tempo: Twój ląd po 1, 2, 3 i 4 minutach. Walka: ile wojska stracił bot, a ile Ty. Wynik: wygrana daje całość, a porażka tym więcej, im dłużej się bronisz.",
     "how_3": "Gdy wyjdziesz przed końcem, wygrywa ten, kto ma co najmniej 2,5 raza więcej lądu. Bez takiej przewagi nikt nie wygrywa, ale za grę do tego momentu są punkty. Mecz bez respu albo przerwany w ciągu 2 minut bez przewagi się nie liczy.",
-    "how_4": "Liczą się mecze od {date}. Starsze się nie liczą.",
+    "how_4": "Liczą się tylko mecze z botem {v} lub nowszym, od {date}.",
     "how_5": "Możesz więc przegrać i mieć wysoki skill. Gdy nowy bot jest silniejszy, mecze porównujemy z tym, co inni osiągają z tą samą wersją na tej samej mapie.",
     "l": "P",
     "last_matches": "Ostatnie mecze",

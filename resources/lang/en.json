@@ -3986,7 +3986,7 @@
     "how_1": "Every match gets 0 to 100 points: land 40, pace 25, fights 20, result 15. Your rating is the average of your last 20 matches, and newer ones weigh more.",
     "how_2": "Land: your part of what you and the bot had, over the whole match. Pace: your land after 1, 2, 3 and 4 minutes. Fights: troops the bot lost against troops you lost. Result: a win gives all, a loss more the longer you held out.",
     "how_3": "If you leave before the end, the side with at least 2.5 times more land wins. Without such a lead nobody wins, but your play until then has its points. A match without a spawn, or left within 2 minutes with nobody ahead, does not count.",
-    "how_4": "Matches count from {date}. Older ones do not.",
+    "how_4": "Only matches against bot {v} or newer count, from {date}.",
     "how_5": "So you can lose and still have a high rating. When a new bot is stronger, matches are compared with what others reach against the same version on the same map.",
     "l": "L",
     "last_matches": "Last matches",

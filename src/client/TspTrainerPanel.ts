@@ -75,6 +75,8 @@ interface RankedPlayer {
 type Best = { gameID: string; value: number } | null;
 interface Profile {
   since: number;
+  /** The oldest bot version that counts. */
+  firstBot: string;
   rating: {
     now: number;
     best: number;
@@ -600,7 +602,9 @@ export class TspTrainerPanel extends LitElement {
                     </li>`,
                 )}
               </ul>
-              <p class="tsb-dim" style="margin-top:12px">${text("advice_more")}</p>`
+              <p class="tsb-dim" style="margin-top:12px">
+                ${text("advice_more")}
+              </p>`
       }
     </section>`;
   }
@@ -1082,6 +1086,7 @@ export class TspTrainerPanel extends LitElement {
         <p>${text("how_3")}</p>
         <p>
           ${text("how_4", {
+            v: me.firstBot,
             date: new Date(me.since).toLocaleDateString(dateLocale(), {
               day: "numeric",
               month: "long",
