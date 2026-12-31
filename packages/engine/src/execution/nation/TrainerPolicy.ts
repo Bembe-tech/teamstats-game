@@ -51,8 +51,11 @@ export interface TrainerPolicy {
     tribeWall?: number; // weight of the land that taking a tribe helps to wall in; 1 by default
     pullOut?: number; // an attack on the opponent that loses more troops than this a tile (raw, 10 = 1 on screen) for 2 s goes home; 0 = off
     pullFast?: number; // with pullOut: a second at this many times its cost is enough, else two at pullOut's own; 0 = two bad seconds, looked at once a second
+    spent?: number; // an all-in down to less than this share of the army they still have at home comes back, while ours is empty; 0 = off
+    shave?: number; // 1 = small attacks along the border that cut land off, and against such ones of theirs (TrainerShave.ts); 0 = off
     failCare?: number; // every all-in called back in the last 90 s asks for this much more of an army for the next one; 0 = off
     noFallout?: number; // 1 = never into contaminated land, not even the free land next to it; 0 = off
+    ownCare?: number; // 1 = no bomb on our own buildings or land, aimed where it destroys the most of theirs (TrainerAim.ts); 0 = always at one of their cities
     coast?: number; // without a coast, tribes on the shortest way to the sea count this many times their land more; 0 = off
     postCare?: number; // an all-in needs this much more of an army where their whole front has defense posts or fallout; 0 = off
     bank?: number; // troops at home above this share of the cap go into a tribe attack (Bane's "bot bank"); 0 = off
@@ -75,6 +78,8 @@ export interface TrainerPolicy {
     early?: number; // 1 = boats to the tribes behind the opponent from the first coast on, not only from the first contact
     every?: number; // ticks between boats to bots / free land
     safe?: number; // 1 = no boat past a warship or a spot where one was sunk in the last 90 s; 0 = off
+    islands?: number; // seconds of play from which small boats take free islands, the nearest first (TrainerIslands.ts); 0 = never
+    atOnce?: number; // 1 = the first boat the moment there is a coast, and a look that finds nothing is repeated after a second; 0 = one look per boat
     hop?: number; // 1 = the nearest tribe we can't walk to, a new coast each time; 0 = as far as possible
   };
   structures?: {
@@ -84,10 +89,13 @@ export interface TrainerPolicy {
     cityStack?: number; // with this many cities the next ones are levels of the first, which are there at once; 0 = always a new city where there is room
     spread?: number; // 1 = buildings out of reach of one hydrogen bomb from each other where there is room; 0 = of one atom bomb
     siloWar?: number; // 1 = the silo rules of trainerSiloAllowed: an atom bomb in reserve, no rebuilding under fire; 0 = off
+    portGap?: number; // seconds before another port against a blockade; 0 = whenever there is none
+    siloPair?: number; // 1 = while one silo of theirs can bomb ours, two at once, far apart, with an atom bomb paid: it reloads for 9 s, so it stops one of them only; 0 = off
     hydroGuard?: number; // once they have a silo and this much gold, we rebuild ours with only a silo and one atom bomb paid, to kill theirs before the hydrogen bomb; 0 = off
     navy?: number; // 1 = a port and more warships than theirs once they cut our boats off; 0 = off
     posts?: number; // defense posts along our border with the opponent (trainerPosts); 0 = none
     cityGap?: number; // cities at least this many tiles from the opponent's land where there is room; 0 = off
+    postDepth?: number; // how far behind the border a post stands, as a share of its range: at 1 its circle just reaches the border; a third by default
     postCities?: number; // cities before the first of them; 2 by default
     postGold?: number; // gold to have before one, times its price, so it never slows the cities down; 8 by default
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
@@ -102,6 +110,12 @@ export interface TrainerPolicy {
     bombs?: number;
     bombShare?: number;
     keepPower?: number;
+    keepCost?: number; // tribes to surround by land (0) or by what taking them would cost (1)
+    keepSwap?: number; // 1 = a tribe to surround makes room for others around it that are worth more together
+    homeEarly?: number; // share kept at home up to 3% of the land, from 10% and from 25% on; homeShare by default
+    homeMid?: number;
+    homeLate?: number;
+    finishFrom?: number; // the army at home shrinks evenly from this share of the land on until finishShare
   };
   spawn?: number; // 2 = most good land nearer to us than to them; 1 = the middle with plains around; 0 = the first choice
   spawnDense?: number; // around the spot to spawn at, look this many tiles for where tribes stand closest together; 0 = off
@@ -109,9 +123,32 @@ export interface TrainerPolicy {
   // [their x, y, our x, y]: where to spawn when the opponent stands within a reach of their spot,
   // found by playing dozens of spots against it (scripts/trainer/spawns.ts); before spawn 2
   spawnReplies?: number[][];
-  firstSpawn?: number[]; // [x, y] where to spawn when nobody has yet (self-play)
+  firstSpawn?: number[]; // [x, y] where to spawn when nobody has yet
+  // Other numbers from some tick of play on, earliest first: only what differs from the numbers above
+  // (attack without its ratios and rate, boats, structures, speedrun). Each entry replaces the one before
+  later?: { at: number; policy: Partial<TrainerPolicy> }[];
   // Each map plays a bit differently (Bembe): what training found per map, over the rest
   maps?: Record<string, Pick<TrainerPolicy, "attack" | "boats" | "structures">>;
+}
+
+/** The policy with these numbers on top. */
+function withNumbers(
+  p: TrainerPolicy,
+  m: Partial<TrainerPolicy>,
+): TrainerPolicy {
+  return {
+    ...p,
+    attack: { ...p.attack, ...m.attack },
+    boats: { ...p.boats, ...m.boats },
+    structures: {
+      ...p.structures,
+      ...m.structures,
+      ratioPerCity: {
+        ...p.structures?.ratioPerCity,
+        ...m.structures?.ratioPerCity,
+      },
+    },
+  };
 }
 
 // The policy with its own map's numbers on top (one copy per policy and map)
@@ -123,19 +160,7 @@ function forMap(p: TrainerPolicy, map: string): TrainerPolicy {
   if (byMap === undefined) perMap.set(p, (byMap = new Map()));
   let merged = byMap.get(map);
   if (merged === undefined) {
-    merged = {
-      ...p,
-      attack: { ...p.attack, ...m.attack },
-      boats: { ...p.boats, ...m.boats },
-      structures: {
-        ...p.structures,
-        ...m.structures,
-        ratioPerCity: {
-          ...p.structures?.ratioPerCity,
-          ...m.structures?.ratioPerCity,
-        },
-      },
-    };
+    merged = withNumbers(p, m);
     byMap.set(map, merged);
   }
   return merged;
@@ -161,7 +186,7 @@ export function trainerPolicy(
 ): TrainerPolicy | null {
   const map = game.config().gameConfig().gameMap;
   if (playerName !== undefined && overrides.has(playerName)) {
-    return forMap(overrides.get(playerName)!, map);
+    return forMap(atThisTick(game, overrides.get(playerName)!), map);
   }
   const src = game.config().gameConfig().trainerPolicy;
   if (src === undefined || src === null || src === "") return null;
@@ -173,7 +198,36 @@ export function trainerPolicy(
       cached = null;
     }
   }
-  return cached === null ? null : forMap(cached, map);
+  return cached === null ? null : forMap(atThisTick(game, cached), map);
+}
+
+// Each policy's numbers from `later`, merged once
+const laterNumbers = new WeakMap<
+  TrainerPolicy,
+  { at: number; policy: TrainerPolicy }[]
+>();
+
+// The numbers in use at this tick: the last of `later` that has begun
+function atThisTick(game: Game, first: TrainerPolicy): TrainerPolicy {
+  if (!Array.isArray(first.later) || first.later.length === 0) return first;
+  let later = laterNumbers.get(first);
+  if (later === undefined) {
+    later = first.later.map(({ at, policy }) => ({
+      at,
+      policy: {
+        ...withNumbers(first, policy),
+        speedrun: first.speedrun && { ...first.speedrun, ...policy.speedrun },
+      },
+    }));
+    laterNumbers.set(first, later);
+  }
+  const played = game.ticks() - game.config().numSpawnPhaseTurns();
+  let now = first;
+  for (const { at, policy } of later) {
+    if (played < at) break;
+    now = policy;
+  }
+  return now;
 }
 
 const clamp = (x: number | undefined, lo: number, hi: number) =>
@@ -220,6 +274,8 @@ export function trainerBoatPlan(
   early: boolean;
   hop: boolean;
   safe: boolean;
+  atOnce: boolean;
+  islands: number; // ticks of play; 0 = never
 } | null {
   if (!isTrainerGame(game)) return null;
   const learned = trainerPolicy(game, playerName)?.boats;
@@ -230,6 +286,8 @@ export function trainerBoatPlan(
     early: (learned?.early ?? 0) >= 0.5,
     hop: (learned?.hop ?? 0) >= 0.5,
     safe: (learned?.safe ?? 0) >= 0.5,
+    atOnce: (learned?.atOnce ?? 0) >= 0.5,
+    islands: Math.round(clamp(learned?.islands, 0, 3600) ?? 0) * 10,
   };
 }
 
@@ -266,13 +324,14 @@ export function trainerCityStack(
 export function trainerPostPlan(
   game: Game,
   playerName?: string,
-): { posts: number; cities: number; gold: number } | null {
+): { posts: number; depth: number; cities: number; gold: number } | null {
   if (!isTrainerGame(game)) return null;
   const learned = trainerPolicy(game, playerName)?.structures;
   const posts = Math.round(clamp(learned?.posts, 0, 6) ?? 0);
   if (posts === 0) return null;
   return {
     posts,
+    depth: clamp(learned?.postDepth, 0.2, 1) ?? 1 / 3,
     cities: Math.round(clamp(learned?.postCities, 0, 5) ?? 2),
     gold: Math.round(clamp(learned?.postGold, 1, 100) ?? 8),
   };
@@ -311,14 +370,16 @@ export function trainerSpawnReply(
   playerName?: string,
 ): { x: number; y: number } | null {
   const policy = trainerPolicy(game, playerName);
+  // The spots are of the normal size map; half of it on a compact one
+  const size = isCompactMap(game) ? 2 : 1;
   if (theirs === undefined) {
     const [x, y] = Array.isArray(policy?.firstSpawn) ? policy.firstSpawn : [];
-    return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
+    return Number.isInteger(x) && Number.isInteger(y)
+      ? { x: Math.floor(x / size), y: Math.floor(y / size) }
+      : null;
   }
   const replies = policy?.spawnReplies;
   if (!Array.isArray(replies)) return null;
-  // The spots are of the normal size map; half of it on a compact one
-  const size = isCompactMap(game) ? 2 : 1;
   const tx = game.x(theirs) * size;
   const ty = game.y(theirs) * size;
   const reach = (Math.min(game.width(), game.height()) * size) / 12;
@@ -378,6 +439,20 @@ export function trainerSiloWar(game: Game, playerName?: string): boolean {
   return (
     isTrainerGame(game) &&
     (trainerPolicy(game, playerName)?.structures?.siloWar ?? 0) >= 0.5
+  );
+}
+
+/** Ticks the trainer bot waits before another port against a blockade (structures.portGap). */
+export function trainerPortGap(game: Game, playerName?: string): number {
+  const gap = trainerPolicy(game, playerName)?.structures?.portGap;
+  return isTrainerGame(game) ? Math.round((clamp(gap, 0, 600) ?? 0) * 10) : 0;
+}
+
+/** The trainer bot builds silos in pairs under fire (structures.siloPair). */
+export function trainerSiloPair(game: Game, playerName?: string): boolean {
+  return (
+    isTrainerGame(game) &&
+    (trainerPolicy(game, playerName)?.structures?.siloPair ?? 0) >= 0.5
   );
 }
 
@@ -472,8 +547,11 @@ export interface TrainerAttackPlan {
   tribeLand: number;
   pullOut: number;
   pullFast: number;
+  spent: number;
+  shave: boolean;
   failCare: number;
   noFallout: boolean;
+  ownCare: boolean;
   coast: number;
   postCare: number;
   siloRace: number;
@@ -555,8 +633,11 @@ export function trainerAttackPlan(
     tribeWall: clamp(learned?.tribeWall, 0, 50) ?? 1,
     pullOut: clamp(learned?.pullOut, 0, 1000) ?? 0,
     pullFast: clamp(learned?.pullFast, 0, 20) ?? 0,
+    spent: clamp(learned?.spent, 0, 1) ?? 0,
+    shave: (learned?.shave ?? 0) >= 0.5,
     failCare: clamp(learned?.failCare, 0, 2) ?? 0,
     noFallout: (learned?.noFallout ?? 0) >= 0.5,
+    ownCare: (learned?.ownCare ?? 0) >= 0.5,
     coast: clamp(learned?.coast, 0, 10) ?? 0,
     postCare: clamp(learned?.postCare, 0, 5) ?? 0,
     siloRace: clamp(learned?.siloRace, 0, 0.6) ?? 0,

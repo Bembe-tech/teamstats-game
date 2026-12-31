@@ -53,6 +53,7 @@ import {
   trainerMaxCities,
   trainerOpponentOf,
   trainerPostPlan,
+  trainerSiloPair,
   trainerSiloWar,
   trainerTribesGone,
   trainerPolicy,
@@ -370,6 +371,8 @@ const DEFENSE_POST_SAMPLE_ATTEMPTS = 150;
 
 // TRAINER.PRO posts (trainerPosts): border tiles with the opponent that are worth one, how near
 // a city or silo makes a stretch count double, and the eight ways inland from the border
+// What a player with tribes to take earns in the 10 s a silo takes to build, about
+const TRAINER_SILO_INCOME = 400_000n;
 const TRAINER_POST_MIN_FRONT = 20;
 const TRAINER_POST_DEAR_DIST = 100;
 const TRAINER_POST_SIDES: readonly (readonly [number, number])[] = [
@@ -685,12 +688,17 @@ export class NationStructureBehavior implements NukeFund {
     const rich =
       this.player.gold() >=
       this.cost(UnitType.MissileSilo) * 2n + this.cost(UnitType.AtomBomb);
+    const pair = trainerSiloPair(this.game, this.trainerName());
+    if (pair && this.trainerPairs()) return true;
     if (silos.length > 0) return rich && this.siloUnderNuke();
+    // Miho Nishizumi (2026-12-31) had the gold a few seconds after the silo was ordered and bombed
+    // it before it stood, so with pairs what comes in while it is built counts as well
+    const soon = pair ? TRAINER_SILO_INCOME : 0n;
     const theyCanBomb =
       opponent
         .units(UnitType.MissileSilo)
         .some((silo) => !silo.isUnderConstruction()) &&
-      opponent.gold() >=
+      opponent.gold() + soon >=
         this.game.unitInfo(UnitType.AtomBomb).cost(this.game, opponent);
     if (rich || !theyCanBomb) return true;
     // Kris (2026-12-30): with the silo bombed at 2:41 the bot saved up for two more and stood
@@ -716,13 +724,38 @@ export class NationStructureBehavior implements NukeFund {
     );
   }
 
+  /**
+   * TRAINER.PRO (Miho Nishizumi, 2026-12-31: seven silos of ours bombed in one game, each while it
+   * was being built, by a single silo): that silo reloads for 9 s and ours takes 10, so of two
+   * ordered together one stands in time and bombs it. True while the second one is due.
+   */
+  private trainerPairs(): boolean {
+    const silos = this.player.units(UnitType.MissileSilo);
+    const opponent = trainerOpponentOf(this.game, this.player);
+    return (
+      silos.length === 1 &&
+      silos[0].isUnderConstruction() &&
+      opponent !== null &&
+      opponent
+        .units(UnitType.MissileSilo)
+        .some((silo) => !silo.isUnderConstruction()) &&
+      this.player.gold() >=
+        this.cost(UnitType.MissileSilo) + this.cost(UnitType.AtomBomb)
+    );
+  }
+
   /** TRAINER.PRO: builds a missile silo when we have none (none left after a nuke, too). */
   buildSiloIfMissing(): boolean {
     const type = UnitType.MissileSilo;
     if (this.game.config().isUnitDisabled(type) || this.trainerSkips(type))
       return false;
     if (this.trainerBuilding() || !this.trainerSiloAllowed()) return false;
-    if (this.player.units(type).length > 0) return false;
+    if (
+      this.player.units(type).length > 0 &&
+      !(trainerSiloPair(this.game, this.trainerName()) && this.trainerPairs())
+    ) {
+      return false;
+    }
     if (
       this.player.gold() < this.game.unitInfo(type).cost(this.game, this.player)
     ) {
@@ -774,9 +807,9 @@ export class NationStructureBehavior implements NukeFund {
     const dear = player.units(UnitType.City, UnitType.MissileSilo);
     const near = TRAINER_POST_DEAR_DIST ** 2;
     const posts = player.units(type);
-    const step = Math.ceil(front.length / 200);
+    const sample = Math.ceil(front.length / 200);
     const open: { tile: TileRef; weight: number }[] = [];
-    for (let i = 0; i < front.length; i += step) {
+    for (let i = 0; i < front.length; i += sample) {
       const tile = front[i];
       const within = (u: Unit, d2: number) =>
         game.euclideanDistSquared(u.tile(), tile) <= d2;
@@ -784,14 +817,21 @@ export class NationStructureBehavior implements NukeFund {
       open.push({ tile, weight: dear.some((u) => within(u, near)) ? 2 : 1 });
     }
     let best: { tile: TileRef; score: number } | null = null;
-    const deep = Math.floor(range / 3);
+    // Bembe (2026-12-30): at a third of its range most of the circle lay on their land, where it
+    // protects nothing, and the post fell with the first tiles; its edge belongs at the border
+    const deep = Math.floor(range * plan.depth);
+    const keep = plan.depth > 0.5 ? 0.64 : 0.5;
     const every = Math.ceil(open.length / 30);
     for (let i = 0; i < open.length; i += every) {
       const x = game.x(open[i].tile);
       const y = game.y(open[i].tile);
       for (const [dx, dy] of TRAINER_POST_SIDES) {
-        if (!game.isValidCoord(x + dx * deep, y + dy * deep)) continue;
-        const tile = game.ref(x + dx * deep, y + dy * deep);
+        const step =
+          plan.depth > 0.5 && dx !== 0 && dy !== 0
+            ? Math.round(deep * Math.SQRT1_2)
+            : deep;
+        if (!game.isValidCoord(x + dx * step, y + dy * step)) continue;
+        const tile = game.ref(x + dx * step, y + dy * step);
         if (game.owner(tile) !== player) continue;
         let score = 0;
         let edge = Infinity;
@@ -800,8 +840,14 @@ export class NationStructureBehavior implements NukeFund {
           edge = Math.min(edge, d);
           if (d <= range * range) score += f.weight;
         }
+        // Stretches another post covers count for the distance too
+        if (plan.depth > 0.5) {
+          for (let j = 0; j < front.length; j += sample) {
+            edge = Math.min(edge, game.euclideanDistSquared(tile, front[j]));
+          }
+        }
         // Not on the border itself, where the first tiles taken take the post with them
-        if (edge < (deep * deep) / 2) continue;
+        if (edge < deep * deep * keep) continue;
         if (best !== null && score <= best.score) continue;
         if (player.canBuild(type, tile) === false) continue;
         best = { tile, score };

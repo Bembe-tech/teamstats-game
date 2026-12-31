@@ -1,5 +1,5 @@
 {
-  "version": "2.13",
+  "version": "2.14",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
   "trainings": 6,
   "round": 881,
@@ -19,7 +19,7 @@
         "reserveRatio": 0.424,
         "expandRatio": 0.03,
         "attackRate": 40,
-        "homeShare": 0.3,
+        "homeShare": 0.2,
         "growthRatio": 0.366,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -38,8 +38,8 @@
         "defend": 1,
         "defendEdge": 1.5,
         "hydroEdge": 1.5,
-        "tribeEvery": 10,
-        "tribeRatio": 2.2,
+        "tribeEvery": 5,
+        "tribeRatio": 1.66,
         "tribeTopUp": 1.5,
         "opening": 0.03,
         "openingTicks": 180,
@@ -66,13 +66,18 @@
         "noFallout": 1,
         "pullFast": 2,
         "failCare": 0.3,
-        "coast": 2.5
+        "coast": 2.5,
+        "ownCare": 1,
+        "shave": 1,
+        "spent": 0.7
       },
       "boats": {
         "every": 300,
         "early": 1,
         "hop": 1,
-        "safe": 1
+        "safe": 1,
+        "islands": 90,
+        "atOnce": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -83,12 +88,16 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 2500000,
+        "hydroGuard": 0,
         "cityGap": 80,
-        "navy": 1
+        "navy": 1,
+        "postDepth": 0.8,
+        "siloPair": 1,
+        "portGap": 90
       },
       "spawn": 2,
-      "spawnRoom": 1.375
+      "spawnRoom": 1.375,
+      "firstSpawn": [1225, 821]
     },
     "Iceland": {
       "v": 1,
@@ -98,7 +107,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.18,
         "attackRate": 40,
-        "homeShare": 0.247,
+        "homeShare": 0.2,
         "growthRatio": 0.3,
         "punchRatio": 0.12,
         "crushRatio": 1.4,
@@ -117,8 +126,8 @@
         "defend": 0,
         "defendEdge": 1.5,
         "hydroEdge": 1.5,
-        "tribeEvery": 9,
-        "tribeRatio": 2.2,
+        "tribeEvery": 5,
+        "tribeRatio": 1.66,
         "tribeTopUp": 1.5,
         "opening": 0.03,
         "openingTicks": 180,
@@ -143,13 +152,18 @@
         "noFallout": 1,
         "pullFast": 2,
         "failCare": 0.3,
-        "coast": 0
+        "coast": 0,
+        "ownCare": 1,
+        "shave": 1,
+        "spent": 0.7
       },
       "boats": {
         "every": 300,
         "early": 1,
         "hop": 1,
-        "safe": 1
+        "safe": 1,
+        "islands": 180,
+        "atOnce": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -160,9 +174,12 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 2500000,
+        "hydroGuard": 0,
         "cityGap": 80,
-        "navy": 1
+        "navy": 1,
+        "postDepth": 0.8,
+        "siloPair": 1,
+        "portGap": 90
       },
       "spawn": 2,
       "spawnRoom": 1.3
@@ -174,7 +191,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.3,
+        "homeShare": 0.2,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -193,8 +210,8 @@
         "defend": 1,
         "defendEdge": 1.5,
         "hydroEdge": 1.5,
-        "tribeEvery": 10,
-        "tribeRatio": 2.2,
+        "tribeEvery": 5,
+        "tribeRatio": 1.66,
         "contactShare": 0.4,
         "holdForHydro": 1,
         "contactRatio": 0.9,
@@ -219,13 +236,18 @@
         "noFallout": 1,
         "pullFast": 2,
         "failCare": 0.3,
-        "coast": 0
+        "coast": 0,
+        "ownCare": 1,
+        "shave": 1,
+        "spent": 0.7
       },
       "boats": {
         "every": 300,
         "early": 1,
         "hop": 1,
-        "safe": 1
+        "safe": 1,
+        "islands": 90,
+        "atOnce": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -236,9 +258,12 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 2500000,
+        "hydroGuard": 0,
         "cityGap": 80,
-        "navy": 1
+        "navy": 1,
+        "postDepth": 0.8,
+        "siloPair": 1,
+        "portGap": 90
       },
       "spawn": 2,
       "spawnRoom": 1.3
@@ -250,7 +275,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.3866,
+        "homeShare": 0.3,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 1.3012,
@@ -270,15 +295,15 @@
         "defendEdge": 1.2272,
         "hydroEdge": 2.0638,
         "tribeEvery": 10,
-        "tribeRatio": 2.22,
+        "tribeRatio": 1.66,
         "contactShare": 0.54,
         "holdForHydro": 1,
-        "contactRatio": 0,
+        "contactRatio": 0.9,
         "cutTiles": 10000,
         "strike": 1,
         "endgame": 1,
         "compactShare": 0.5,
-        "tribeTopUp": 0,
+        "tribeTopUp": 1.5,
         "opening": 0.03,
         "openingLate": 0.03,
         "annexPart": 5000,
@@ -293,13 +318,16 @@
         "noFallout": 1,
         "pullFast": 2,
         "failCare": 0.3,
-        "coast": 0
+        "coast": 0,
+        "ownCare": 1
       },
       "boats": {
         "every": 300,
         "early": 1,
         "hop": 1,
-        "safe": 1
+        "safe": 1,
+        "islands": 90,
+        "atOnce": 1
       },
       "structures": {
         "ratioPerCity": {
@@ -310,9 +338,11 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 0,
-        "hydroGuard": 2500000,
+        "hydroGuard": 0,
         "cityGap": 80,
-        "navy": 1
+        "navy": 1,
+        "siloPair": 1,
+        "portGap": 90
       },
       "spawn": 2,
       "spawnReplies": [[1480, 466, 1697, 376]],

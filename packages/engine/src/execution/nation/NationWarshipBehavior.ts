@@ -30,6 +30,7 @@ import {
   isCompactMap,
   isTrainerGame,
   trainerOpponentOf,
+  trainerPortGap,
 } from "./TrainerPolicy";
 
 export class NationWarshipBehavior {
@@ -82,6 +83,7 @@ export class NationWarshipBehavior {
     this.trackedIncomingTransportShips = units(s.trackedIncomingTransportShips);
     this.dealtWithTransportShip = units(s.dealtWithTransportShip);
     this.trainerIntercepted = new Set();
+    this.lastPort = -Infinity;
   }
 
   maybeSpawnWarship(): boolean {
@@ -397,6 +399,8 @@ export class NationWarshipBehavior {
   // TRAINER.PRO (Bembe's win over 2.12, aAsEzuffMp: a port and two warships of his sank 21 of the
   // bot's 26 boats while it sat on 4.3M gold): a port of our own on the same water, as far from
   // their ships as it goes near ours, then clearSeaLane.
+  // Miho Nishizumi (2026-12-31): "too many ports", four in aiS3G9JEfr, each lost with its shore
+  private lastPort = -Infinity;
   trainerBreakBlockade(blocker: Unit): void {
     const config = this.game.config();
     if (
@@ -417,6 +421,8 @@ export class NationWarshipBehavior {
     if (ports.length > 0 || this.player.gold() < this.cost(UnitType.Port)) {
       return;
     }
+    const gap = trainerPortGap(this.game, this.player.name());
+    if (gap > 0 && this.game.ticks() - this.lastPort < gap) return;
     // Nearest to them, but out of their range where there is such a shore
     const range = config.warshipTargettingRange();
     let best: { tile: TileRef; cost: number } | null = null;
@@ -431,6 +437,7 @@ export class NationWarshipBehavior {
       best = { tile: t, cost };
     });
     if (best === null) return;
+    this.lastPort = this.game.ticks();
     this.game.addExecution(
       new ConstructionExecution(
         this.player,

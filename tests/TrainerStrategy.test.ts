@@ -6,12 +6,14 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { MissileSiloExecution } from "@openfront/engine/execution/MissileSiloExecution";
 import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
 import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
 import {
   trainerSpawnReply,
   trainerTribesGone,
 } from "@openfront/engine/execution/nation/TrainerPolicy";
+import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
 import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -177,6 +179,76 @@ test("1v1 Trainer bot: a silo without the price of a second one once they save f
   expect(await silos(0, 3_000_000n, 1_800_000n)).toBe(0);
 });
 
+// Miho Nishizumi (2026-12-31) bombed every silo of the bot within seconds of its order, for 750k
+// each, from one silo: seven in afKE5JxvTB, and none of them ever fired
+test("1v1 Trainer bot: two silos at once get a bomb off at a player who bombs each at once", async () => {
+  const play = async (structures: object) => {
+    const { game, bot, human, nukes } = await match({
+      attack: { ownCare: 1 },
+      structures: { siloWar: 1, siloCities: 1, spread: 1, ...structures },
+    });
+    bot.units(UnitType.MissileSilo)[0].delete(false);
+    const theirs = human.buildUnit(
+      UnitType.MissileSilo,
+      game.ref(180, 100),
+      {},
+    );
+    // Reloads it
+    game.addExecution(new MissileSiloExecution(theirs));
+    human.addGold(5_000_000n - human.gold());
+    bot.addGold(2_800_000n - bot.gold());
+    const build = new NationStructureBehavior(new PseudoRandom(1), game, bot);
+    const aimed = new Map<number, number>();
+    let ordered = 0;
+    for (let i = 0; i < 400; i++) {
+      build.buildSiloIfMissing();
+      if (i % 10 === 0) nukes.maybeSendNuke();
+      for (const silo of bot.units(UnitType.MissileSilo)) {
+        const seen = aimed.get(silo.id());
+        if (seen === undefined) {
+          aimed.set(silo.id(), i);
+          ordered++;
+        } else if (i - seen >= 20 && theirs.isActive()) {
+          // Two seconds later, and again until the silo has reloaded
+          if (theirs.isInCooldown()) continue;
+          if (human.units(UnitType.AtomBomb).length > 0) continue;
+          game.addExecution(
+            new NukeExecution(UnitType.AtomBomb, human, silo.tile()),
+          );
+          aimed.set(silo.id(), Infinity);
+          break;
+        }
+      }
+      game.executeNextTick();
+    }
+    return { ordered, theirs: theirs.isActive() };
+  };
+  const one = await play({ hydroGuard: 2_500_000 });
+  expect(one.theirs).toBe(true);
+  const two = await play({ siloPair: 1 });
+  expect(two).toEqual({ ordered: 2, theirs: false });
+});
+
+test("1v1 Trainer bot: no silo when their next bomb is seconds away", async () => {
+  for (const siloPair of [0, 1]) {
+    const { game, bot, human } = await match({
+      structures: { siloWar: 1, siloCities: 1, siloPair },
+    });
+    bot.units(UnitType.MissileSilo)[0].delete(false);
+    human.buildUnit(UnitType.MissileSilo, game.ref(180, 100), {});
+    human.addGold(500_000n - human.gold());
+    bot.addGold(1_800_000n - bot.gold());
+    new NationStructureBehavior(
+      new PseudoRandom(1),
+      game,
+      bot,
+    ).buildSiloIfMissing();
+    game.executeNextTick();
+    game.executeNextTick();
+    expect(bot.units(UnitType.MissileSilo)).toHaveLength(1 - siloPair);
+  }
+});
+
 test("1v1 Trainer bot: one silo at a time, however much gold it has", async () => {
   const { game, bot } = await match({
     structures: { siloWar: 1, siloCities: 1, spread: 1 },
@@ -210,6 +282,14 @@ test("1v1 Trainer bot: answers the opponent's spawn from its list", async () => 
   // Further than a twelfth of the map from every spot of the list
   expect(at(140, 100)).toBeNull();
   expect(trainerSpawnReply(game, undefined, "bot")).toBeNull();
+});
+
+// hulkiora (2026-12-30): Gucio lost every game in which it spawned first
+test("1v1 Trainer bot: has a spot of its own for spawning first", async () => {
+  const { game } = await match({ firstSpawn: [70, 90] });
+  expect(trainerSpawnReply(game, undefined, "bot")).toEqual({ x: 70, y: 90 });
+  // Only while the opponent is not on the map
+  expect(trainerSpawnReply(game, game.ref(100, 100), "bot")).toBeNull();
 });
 
 // Kris (2026-12-30): "should build at least one defense post"
@@ -249,6 +329,22 @@ describe("1v1 Trainer bot: defense posts at the border with the human", () => {
     expect(
       Math.abs(game.y(posts[0].tile()) - game.y(posts[1].tile())),
     ).toBeGreaterThan(range);
+  });
+
+  // Bembe (2026-12-30): too close, most of the circle lay on the opponent's land
+  test("far enough back that the circle just reaches the border", async () => {
+    const { game, posts } = await play({
+      posts: 2,
+      postCities: 2,
+      postDepth: 0.85,
+    });
+    expect(posts).toHaveLength(2);
+    const range = game.config().defensePostRange();
+    for (const post of posts) {
+      const behind = 119 - game.x(post.tile());
+      expect(behind).toBeGreaterThanOrEqual(range * 0.65);
+      expect(behind).toBeLessThan(range);
+    }
   });
 
   test("only with several times its price in gold", async () => {

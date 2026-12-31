@@ -71,6 +71,9 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["attack.failCare", 0, 1, 0.3],
   // Bembe, 2026-12-30: never into contaminated land
   ["attack.noFallout", 1, 1, 1],
+  ["attack.ownCare", 1, 1, 1],
+  ["attack.spent", 0.3, 0.9, 0.7],
+  ["attack.shave", 1, 1, 1],
   ["attack.coast", 0, 4, 1],
   ["attack.postCare", 0, 2, 1],
   ["attack.siloRace", 0.1, 0.35, 0.2],
@@ -95,7 +98,10 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   ["boats.every", 100, 1800, 300, true],
   ["boats.early", 1, 1, 1],
   ["boats.safe", 1, 1, 1],
+  ["boats.atOnce", 1, 1, 1],
+  ["boats.islands", 60, 600, 150, true],
   ["structures.navy", 1, 1, 1],
+  ["structures.postDepth", 0.7, 1, 0.85],
   // No ports: nobody to trade with in a 1v1 (Franquito, 2026-12-29)
   ["structures.ratioPerCity.port", 0, 0, 0],
   ["structures.maxCities", 2, 8, 3, true],
@@ -107,7 +113,9 @@ const PARAMS: [string, number, number, number, boolean?][] = [
   // Bots hardly ever throw their whole army at each other, humans do: self-play would find
   // that posts are a waste (Kris's win, 2026-12-30), so training keeps what is there
   ["structures.posts", 0, 6, 3, true],
-  ["structures.hydroGuard", 2_500_000, 2_500_000, 2_500_000],
+  ["structures.hydroGuard", 0, 2_500_000, 0],
+  ["structures.siloPair", 1, 1, 1],
+  ["structures.portGap", 0, 120, 90],
 ];
 
 const FREE = PARAMS.filter(

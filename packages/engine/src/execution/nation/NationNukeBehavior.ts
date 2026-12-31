@@ -66,6 +66,7 @@ import {
   randTerritoryTileArray,
   runawayLeaderToNuke,
 } from "./NationUtils";
+import { hitsOwnBuilding, overruns, trainerAim } from "./TrainerAim";
 import { findTrainerCut } from "./TrainerCut";
 import {
   isTrainerGame,
@@ -249,16 +250,41 @@ export class NationNukeBehavior {
       this.sendNuke(tile, type, opponent);
       return true;
     };
+    const ownCare =
+      trainerAttackPlan(this.game, this.player.name())?.ownCare === true;
+    // An atom bomb at one building, moved off it where that spares ours
+    const fireAt = (target: Unit) => {
+      if (!ownCare) {
+        return (
+          !shielded(target.tile()) && fire(target.tile(), UnitType.AtomBomb)
+        );
+      }
+      const tile = trainerAim(
+        this.game,
+        this.player,
+        opponent,
+        UnitType.AtomBomb,
+        (t) => !shielded(t),
+        { target },
+      );
+      // Another bomb is on its way to this one
+      if (
+        tile === null ||
+        isNukeAlreadyLandingNear(
+          this.game,
+          incoming,
+          target.tile(),
+          UnitType.AtomBomb,
+        )
+      ) {
+        return false;
+      }
+      return fire(tile, UnitType.AtomBomb);
+    };
     const sams = opponent.units(UnitType.SAMLauncher);
     if (atoms) {
       for (const sam of sams) {
-        if (
-          sam.isUnderConstruction() &&
-          !shielded(sam.tile()) &&
-          fire(sam.tile(), UnitType.AtomBomb)
-        ) {
-          return;
-        }
+        if (sam.isUnderConstruction() && fireAt(sam)) return;
       }
     }
     if (
@@ -275,12 +301,24 @@ export class NationNukeBehavior {
     }
     if (atoms) {
       for (const silo of opponent.units(UnitType.MissileSilo)) {
-        if (!shielded(silo.tile()) && fire(silo.tile(), UnitType.AtomBomb))
-          return;
+        if (fireAt(silo)) return;
       }
     }
     if (atoms && this.trainerCutOff(opponent, shielded)) return;
     if (sams.some((sam) => !sam.isUnderConstruction())) {
+      if (
+        ownCare &&
+        sams.some((sam) =>
+          hitsOwnBuilding(
+            this.game,
+            this.player,
+            sam.tile(),
+            UnitType.AtomBomb,
+          ),
+        )
+      ) {
+        return;
+      }
       this.maybeDestroyEnemySam(opponent, incoming, gold, false);
       return;
     }
@@ -338,12 +376,24 @@ export class NationNukeBehavior {
     }
     this.lastCutSearch = now;
     if (!this.player.sharesBorderWith(opponent)) return false;
+    // It lands at the border, which our army has long passed by then
+    if (
+      trainerAttackPlan(this.game, this.player.name())?.ownCare === true &&
+      overruns(this.player, opponent, 0.5)
+    ) {
+      return false;
+    }
     const cut = findTrainerCut(
       this.game,
       this.player,
       opponent,
       this.game.config().nukeMagnitudes(UnitType.AtomBomb).inner,
-      (tile) => !shielded(tile),
+      (tile) =>
+        !shielded(tile) &&
+        !(
+          trainerAttackPlan(this.game, this.player.name())?.ownCare === true &&
+          hitsOwnBuilding(this.game, this.player, tile, UnitType.AtomBomb)
+        ),
     );
     // A city in the pocket is worth a bomb on a smaller one too
     if (cut === null || cut.tiles + cut.structures * 5000 < least) return false;
@@ -387,6 +437,19 @@ export class NationNukeBehavior {
     const incoming = incomingNukes(this.game);
     const cities = opponent.units(UnitType.City);
     if (cities.length === 0) return null;
+    if (trainerAttackPlan(this.game, this.player.name())?.ownCare === true) {
+      return trainerAim(
+        this.game,
+        this.player,
+        opponent,
+        type,
+        (tile) =>
+          !isNukeAlreadyLandingNear(this.game, incoming, tile, type) &&
+          !skip(tile) &&
+          this.player.canBuild(type, tile) !== false,
+        { atMost },
+      );
+    }
     // Cities first; defense posts count a little (Bembe: "raczej w miasta")
     const posts = opponent.units(UnitType.DefensePost);
     const radius = this.game.config().nukeMagnitudes(type).outer;
