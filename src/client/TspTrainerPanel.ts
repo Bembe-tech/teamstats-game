@@ -914,7 +914,7 @@ export class TspTrainerPanel extends LitElement {
         <p class="tsb-dim">
           ${clock(g.duration)} · ${when(g.end)} ·
           ${translateText("tsp_trainer.version", { v: g.bot })}
-          ${g.leftEarly && g.result !== "left" ? html` · ${translateText("tsp_trainer.left")}` : nothing}
+          ${g.leftEarly && g.result !== "left" ? html` · ${text("by_land")}` : nothing}
           ${rated ? nothing : html` · ${text("not_counted")}`}
         </p>
       </div>

@@ -3,7 +3,7 @@ import { createRequire } from "module";
 import { describe, expect, it } from "vitest";
 
 const need = createRequire(import.meta.url);
-const { chart, judge } = need("../../teamstats/trainer-analysis.cjs");
+const { chart, judge, leftAt } = need("../../teamstats/trainer-analysis.cjs");
 const { profile, ranking, rate, groupEffects } = need(
   "../../teamstats/trainer-stats.cjs",
 );
@@ -96,13 +96,15 @@ describe("the points for a match", () => {
     expect(strong.result).toBe(4);
   });
 
-  it("stop where the player left, and need two minutes when nobody won", () => {
+  it("stop where the player left, and a match left early has none", () => {
     const later = [...good.slice(0, 5), 0, 0, 0, 0, 0];
-    expect(score(g("left", { leftAt: 150 }), s(later, good))).toEqual({
-      ...score(g("left", { leftAt: 150 }), s(good, good)),
-    });
-    expect(score(g("left", { leftAt: 100 }), s(good, good))).toBeNull();
-    expect(score(g("loss", { leftAt: 100 }), s(good, good))).not.toBeNull();
+    const gone = { leftAt: 150, leftEarly: true };
+    expect(score(g("loss", gone), s(later, good))).toEqual(
+      score(g("loss", gone), s(good, good)),
+    );
+    // the third and fourth minute were not played, which is no fault of the first two
+    expect(score(g("loss", gone), s(good, good)).pace).toBe(25);
+    expect(score(g("left", gone), s(good, good))).toBeNull();
   });
 
   it("come with advice only for what went wrong", () => {
@@ -198,28 +200,27 @@ describe("the ranking", () => {
 });
 
 describe("a player's statistics", () => {
-  it("count matches from now on, an undecided one neither as won nor as lost", async () => {
+  it("count matches from now on, but none that was left early", async () => {
     const me = await see("a", [
       match("a", "win", { start: SINCE - 1 }),
       match("a", "win", { bot: "2.12" }),
       match("a", "win", { bot: "2.9" }),
       match("a", "left", { duration: 100, leftEarly: true, score: null }),
-      match("a", "left", { duration: 200, leftEarly: true }), // nobody far ahead
       match("a", "loss", { duration: 200, leftEarly: true }),
       match("a", "win", { duration: 300 }),
       match("a", "win", { duration: 280, bot: "2.14" }),
       match("b", "win", { duration: 100 }),
     ]);
     expect(me).toMatchObject({
-      games: 4,
+      games: 3,
       wins: 2,
       losses: 1,
-      left: 2,
+      left: 1,
       streak: 2,
       bestStreak: 2,
-      time: 980,
+      time: 780,
       records: { win: { value: 280 }, land: { value: 50 } },
-      maps: [{ map: "Australia", games: 4, wins: 2, losses: 1 }],
+      maps: [{ map: "Australia", games: 3, wins: 2, losses: 1 }],
     });
   });
 
@@ -262,34 +263,35 @@ describe("matches that do not count", () => {
 });
 
 describe("a match that the player left", () => {
-  // 70 s of play after a spawn phase of 20 s; the map has 1000 tiles
-  const s = (mine: number, bots: number) => ({
+  // the map has 1000 tiles
+  const s = {
     land: 1000,
-    length: 70,
-    line: [0, 5, 1, 5, 1, 40, mine, 1, bots, 1, 60, 0, 0, 900, 1],
-  });
-  const rec = (turns: object[] = [], num_turns = 900) => ({
-    info: { num_turns },
-    turns,
-  });
+    length: 170,
+    line: [
+      60, 9, 1, 5, 1, 95, 80, 1, 70, 900, 125, 90, 900, 91, 1, 160, 0, 0, 900,
+      1,
+    ],
+  };
+  // 20 s of spawn phase before the 170 s of play
+  const rec = (turns: object[] = []) => ({ info: { num_turns: 1900 }, turns });
   const gone = (turnNumber: number, isDisconnected = true) => ({
     turnNumber,
     intents: [{ type: "mark_disconnected", isDisconnected }],
   });
 
-  it("goes to the side that was far ahead at that moment", () => {
-    expect(judge(rec(), s(300, 100))).toBe("win");
-    expect(judge(rec(), s(100, 300))).toBe("loss");
-    expect(judge(rec(), s(300, 200))).toBe("left");
-    expect(judge(rec(), s(30, 5))).toBe("left"); // too early to tell
+  it("goes to the side with more land at that moment, but not in the first 1:30", () => {
+    expect(judge(s, 89)).toBe("left");
+    expect(judge(s, 100)).toBe("win");
+    expect(judge(s, 130)).toBe("loss");
   });
 
-  it("does not look at what happened after the player was gone", () => {
-    // watched for long: noted as gone at 90 s, so the player left at 60 s
-    const long = { ...s(300, 100), length: 370 };
-    expect(judge(rec([gone(900)], 3900), long)).toBe("win");
+  it("knows when the player went", () => {
+    // nobody watched: it ran on for 20 s
+    expect(leftAt(rec(), s)).toBe(150);
+    // noted as gone 30 s later
+    expect(leftAt(rec([gone(1500)]), s)).toBe(100);
     // back again and there until the end
-    expect(judge(rec([gone(900), gone(950, false)], 3900), long)).toBe("loss");
+    expect(leftAt(rec([gone(1500), gone(1550, false)]), s)).toBe(150);
   });
 
   it("is not one of the fastest wins", () => {

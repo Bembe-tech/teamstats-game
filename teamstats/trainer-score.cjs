@@ -5,10 +5,9 @@
 //   fight 20   troops the bot lost to the player against troops the player lost
 //   result 15  a win gives all; without a win up to 12, more the longer the player held out
 // The limits below come from 28 matches of 12-29 and 12-30, bots 2.01 to 2.13, all on Australia Normal.
-const VERSION = 1; // a changed formula scores every match again (trainer.cjs lookAgain)
+const VERSION = 2; // a changed formula scores every match again (trainer.cjs lookAgain)
 const MAX = { land: 40, pace: 25, fight: 20, result: 15 };
 const HELD = 12;
-const SHORTEST = 120; // seconds; a shorter match that nobody won says nothing
 
 // Percent of the land after 1, 2, 3 and 4 minutes: the middle of 8 sides of bot 2.13 against itself.
 const PACE = {
@@ -37,11 +36,11 @@ function rowAt(s, second) {
 /** The seconds the player was there (a match runs on for a while without its player). */
 const played = (g, s) => Math.min(s.length, g.leftAt ?? s.length);
 
-/** The points { land, pace, fight, result }, or null when the match is too short to say anything. */
+/** The points { land, pace, fight, result }, or null for a match left early (trainer-analysis.cjs judge). */
 function score(g, s) {
   const seconds = played(g, s);
   const won = g.result === "win";
-  if (g.result === "left" && seconds < SHORTEST) return null;
+  if (g.result === "left") return null;
 
   let share = 0;
   let rows = 0;
@@ -60,7 +59,7 @@ function score(g, s) {
     const second = 60 * (i + 1);
     if (second > seconds) {
       // not reached: the winner needed no more, the loser had nothing left
-      if (g.result === "left") return;
+      if (g.leftEarly) return; // the player went away: only the minutes that were played
       minutes++;
       if (won) pace++;
       return;
