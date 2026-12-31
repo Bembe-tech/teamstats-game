@@ -231,7 +231,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const RESULT = {
   win: "gracz wygrał",
   loss: "bot wygrał",
-  left: "nierozstrzygnięty, gracz wyszedł przed końcem",
+  left: "gracz wyszedł w ciągu pierwszych 1:30, mecz się nie liczy",
 };
 
 /** The report for Bembe: readable summary, the same as data, and the games. */
@@ -260,7 +260,7 @@ function report(games, readRecord) {
       ...(g.score
         ? [`- Ocena gry gracza: ${Math.round(total(g.score))}/100`]
         : []),
-      `- Wynik: ${RESULT[g.result]}${g.leftEarly && g.result !== "left" ? " (gracz wyszedł przed końcem, wynik z przewagi lądu)" : ""}`,
+      `- Wynik: ${RESULT[g.result]}${g.leftEarly && g.result !== "left" ? " (gracz wyszedł przed końcem, wygrywa ten, kto miał wtedy więcej lądu)" : ""}`,
       `- Wersja bota: ${g.bot}, wersja gry: ${g.commit}`,
       "",
       g.comment
@@ -472,8 +472,9 @@ module.exports = function trainer({ dir, build, ...front }) {
       else if (g.stats !== 1 || g.noSpawn || g.scored === SCORE_VERSION)
         continue;
       looked++;
+      const before = g.result;
       await analysis.check(g);
-      if (first && (g.noSpawn || g.leftEarly))
+      if (first ? g.noSpawn || g.leftEarly : g.result !== before)
         console.log(
           `Trainer game ${g.gameID}: ${g.noSpawn ? "never spawned" : `left early, ${g.result}`}`,
         );
@@ -576,7 +577,7 @@ module.exports = function trainer({ dir, build, ...front }) {
         start: Number(rec.info.start) || g.start,
         end: Date.now(),
         duration: Number(rec.info.duration) || 0,
-        // "left" until the statistics tell who was far ahead (trainer-analysis.cjs)
+        // "left" until the statistics tell who had more land (trainer-analysis.cjs)
         result:
           w === null || gaveUp(rec)
             ? "left"

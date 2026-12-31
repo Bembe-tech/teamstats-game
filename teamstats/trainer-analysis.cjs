@@ -93,10 +93,9 @@ function chart(matches) {
   };
 }
 
-// Who was winning when the player left: one side with this many times the other's land, and this part of the map.
-// In 20 matches that players of 12-29 and 12-30 won, the bot never had such a lead after the first minute.
-const FAR_AHEAD = 2.5;
-const LEAST_LAND = 0.05;
+// A match left before this second of play is "left early" and does not count; later it always has a winner (Bembe
+// 2026-12-31).
+const LEFT_EARLY = 90;
 
 /**
  * The second of play at which the player went. A match runs on without its player: about 20 s when nobody watches, else
@@ -113,15 +112,14 @@ function leftAt(rec, s) {
   return Math.max(0, Math.max(left, last) / 10 - (all / 10 - s.length));
 }
 
-/** "win" | "loss" for the player, or "left" when nobody was far ahead at that moment. */
-function judge(rec, s) {
-  const at = rowAt(s, leftAt(rec, s));
-  if (at < 0) return "left";
-  const mine = s.line[at + 1];
-  const bots = s.line[at + 3];
-  if (Math.max(mine, bots) < LEAST_LAND * s.land) return "left";
-  if (mine >= FAR_AHEAD * bots) return "win";
-  return bots >= FAR_AHEAD * mine ? "loss" : "left";
+/**
+ * Who won a match that the player left at this second: the side with more land then. In 22 finished matches of 12-29 and
+ * 12-30 that side won in the end 9 times out of 10, and always in the last minute; troops told much less.
+ */
+function judge(s, second) {
+  if (second < LEFT_EARLY) return "left";
+  const at = rowAt(s, second);
+  return at >= 0 && s.line[at + 1] > s.line[at + 3] ? "win" : "loss";
 }
 
 module.exports = function analysis({ dir, recordFile, save }) {
@@ -179,13 +177,15 @@ module.exports = function analysis({ dir, recordFile, save }) {
     const s = await read(g.gameID);
     if (!s) return;
     if (s.sides[0].peak === 0) g.noSpawn = true;
-    else if (g.result === "left")
+    else if (g.result === "left" || g.leftEarly)
       try {
-        const data = await fs.promises.readFile(recordFile(g.gameID));
-        const rec = JSON.parse(zlib.gunzipSync(data).toString());
-        g.leftAt = Math.round(leftAt(rec, s));
-        g.result = judge(rec, s);
-        g.leftEarly = true;
+        if (g.leftAt === undefined) {
+          const data = await fs.promises.readFile(recordFile(g.gameID));
+          const rec = JSON.parse(zlib.gunzipSync(data).toString());
+          g.leftAt = Math.round(leftAt(rec, s));
+        }
+        g.result = judge(s, g.leftAt);
+        g.leftEarly = true; // before the end; "left early" for players is the result "left"
       } catch (e) {
         console.error("Trainer statistics:", e.message);
       }
@@ -249,4 +249,5 @@ module.exports = function analysis({ dir, recordFile, save }) {
 };
 module.exports.chart = chart;
 module.exports.judge = judge;
+module.exports.leftAt = leftAt;
 module.exports.replay = replay;

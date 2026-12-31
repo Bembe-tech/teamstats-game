@@ -5,9 +5,8 @@
 // Skill rating = the average of the points for the last 20 matches (trainer-score.cjs, 0 to 100 each), a newer match
 // weighing more. A better bot would pull everybody down, so every match is compared with what other players reach
 // against the same bot version on the same map: see groupEffects.
-// A match that the player left goes to the side that was far ahead then (trainer-analysis.cjs judge). With nobody far
-// ahead it stays "left": neither won nor lost, but the play until then has its points. A match without a spawn, or
-// left within two minutes with nobody ahead, does not count at all.
+// A match that the player left goes to the side with more land then (trainer-analysis.cjs judge). One left within the
+// first 1:30, or without a spawn, does not count at all.
 const { habits, tips, total } = require("./trainer-score.cjs");
 
 const FIRST_BOT = "2.13";
@@ -43,7 +42,7 @@ const counted = (games, since) =>
         newEnough(g) &&
         !g.out && // excluded by an admin
         !g.noSpawn &&
-        (g.result !== "left" || g.score),
+        g.result !== "left",
     )
     .sort((a, b) => a.end - b.end);
 
@@ -246,7 +245,6 @@ async function profile(user, games, since, read, chart) {
   let streak = 0;
   let bestStreak = 0;
   for (const g of mine) {
-    if (g.result === "left") continue;
     const won = g.result === "win";
     streak = won ? Math.max(0, streak) + 1 : Math.min(0, streak) - 1;
     bestStreak = Math.max(bestStreak, streak);

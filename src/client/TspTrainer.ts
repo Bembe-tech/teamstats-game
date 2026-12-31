@@ -20,7 +20,7 @@ export interface TrainerGame {
   end: number;
   duration: number;
   result: "win" | "loss" | "left";
-  /** The player left; the result, if there is one, comes from the land both sides had. */
+  /** The player left; the winner is the side that had more land then ("left" = within 1:30, nobody won). */
   leftEarly?: boolean;
   comment?: string;
   replay: boolean;
