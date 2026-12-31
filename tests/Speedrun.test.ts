@@ -11,20 +11,23 @@ import {
   speedrunShare,
   speedrunTarget,
 } from "@openfront/engine/execution/nation/SpeedrunFinish";
-import { nearestFreeLand } from "@openfront/engine/execution/nation/TrainerPolicy";
+import {
+  nearestFreeLand,
+  trainerPolicy,
+} from "@openfront/engine/execution/nation/TrainerPolicy";
 import fs from "fs";
 import { runSpeedrun, speedrunConfig } from "../scripts/trainer/speedrun";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
 
 // The bot for solo speedruns (Bembe, 2026-12-29)
-async function solo(speedrun?: object) {
+async function solo(speedrun?: object, later?: object[]) {
   const game = await setup(
     "giantworldmap",
     {
       difficulty: Difficulty.Impossible,
       trainerBotName: "bot",
-      trainerPolicy: JSON.stringify({ v: 1, speedrun }),
+      trainerPolicy: JSON.stringify({ v: 1, speedrun, later }),
     },
     [
       new PlayerInfo("bot", PlayerType.Nation, null, "bot_id"),
@@ -49,6 +52,24 @@ describe("speedrun bot", () => {
     expect(speedrunPlan(game, "bot")).toBeNull();
     const { game: run } = await solo({ bombs: 3 });
     expect(speedrunPlan(run, "bot")).toMatchObject({ bombs: 3, silos: 2 });
+  });
+
+  test("plays by other numbers from some tick on", async () => {
+    const { game } = await solo({ bombs: 3, silos: 1 }, [
+      { at: 10, policy: { speedrun: { bombs: 5 }, attack: { tribeEvery: 7 } } },
+      { at: 20, policy: { speedrun: { silos: 4 } } },
+    ]);
+    const start = game.config().numSpawnPhaseTurns();
+    const from = (tick: number) => {
+      while (game.ticks() - start < tick) game.executeNextTick();
+      return speedrunPlan(game, "bot");
+    };
+    expect(from(9)).toMatchObject({ bombs: 3, silos: 1 });
+    expect(from(10)).toMatchObject({ bombs: 5, silos: 1 });
+    expect(trainerPolicy(game, "bot")?.attack?.tribeEvery).toBe(7);
+    // Each entry starts from the first numbers again
+    expect(from(20)).toMatchObject({ bombs: 3, silos: 4 });
+    expect(trainerPolicy(game, "bot")?.attack?.tribeEvery).toBeUndefined();
   });
 
   test("the 1v1 bot has no speedrun numbers", () => {
@@ -125,6 +146,8 @@ describe("speedrun bot", () => {
       turns: best.turns,
     });
     if (record) {
+      // The game's own limit for these numbers (GameConfigSchema)
+      expect(JSON.stringify(record.policy).length).toBeLessThan(20_000);
       expect(
         await runSpeedrun(record.id, speedrunConfig(record.policy)),
       ).toEqual({ time: record.time, turns: record.turns });

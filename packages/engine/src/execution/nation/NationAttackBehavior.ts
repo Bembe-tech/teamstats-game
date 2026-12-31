@@ -59,10 +59,11 @@ import {
   startsInTeamSpawnArea,
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
-import { speedrunPlan, speedrunShare } from "./SpeedrunFinish";
+import { speedrunPlan, speedrunReserve, speedrunShare } from "./SpeedrunFinish";
 import { tribesToCoast } from "./TrainerCoast";
 import { findTrainerCut } from "./TrainerCut";
 import { TribeRace } from "./TrainerDeny";
+import { trainerIslands } from "./TrainerIslands";
 import {
   TRAINER_RAID_EDGE,
   TRAINER_RING_BREAK,
@@ -72,6 +73,7 @@ import {
   trainerNavy,
   trainerOpponentOf,
 } from "./TrainerPolicy";
+import { trainerShave } from "./TrainerShave";
 
 // Reusable neighbor buffer for hot loops; the simulation is single-threaded.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -191,6 +193,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.lastFarBoat = -Infinity;
     this.behindBoat = null;
     this.lastBehindBoat = -Infinity;
+    this.islandBoat = null;
+    this.seen = { coast: false, tick: -Infinity };
+    this.lastShave = -Infinity;
+    this.lastShaveLook = -Infinity;
+    this.thinSpot = null;
+    this.lastIslandLook = -Infinity;
+    this.noWay = new Map();
     this.hydros = new Map();
     this.contact = { tick: -Infinity, on: false };
     this.lastStrike = -Infinity;
@@ -219,6 +228,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   maybeAttack() {
     this.maybeFarBoat();
     this.maybeBehindBoat();
+    this.maybeIslandBoat();
     const routes = new Map<Player, BoatRoute | null>();
     this.boatRoutes = routes;
     let landFront = false;
@@ -292,11 +302,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
         : null;
     if (plan === null) return this.reserveRatio;
     const speedrun = speedrunPlan(this.game, this.player.name());
-    if (
-      speedrun !== null &&
-      speedrunShare(this.game, this.player) >= speedrun.finishShare
-    ) {
-      return speedrun.finishHome;
+    if (speedrun !== null) {
+      const share = speedrunShare(this.game, this.player);
+      return share >= speedrun.finishShare
+        ? speedrun.finishHome
+        : speedrunReserve(
+            speedrun,
+            share,
+            Math.min(this.reserveRatio, plan.homeShare),
+          );
     }
     // The plan follows the game: with a fifth less land than them a strike is what comes next,
     // so more of the army stays home
@@ -404,7 +418,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return;
     }
     const troops = Math.max(1, Math.floor(this.player.troops() * plan.ratio));
-    this.lastFarBoat = now; // also when nothing is found: try again next period
+    // Also when nothing is found: try again next period
+    this.lastFarBoat = plan.atOnce ? now - every + 10 : now;
     const noFallout = this.avoidsFallout();
     const found: { tile: TileRef; launch: TileRef; dist: number }[] = [];
     let checked = 0;
@@ -433,6 +448,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? found[0]
         : null;
     if (best === null) return;
+    this.lastFarBoat = now;
     this.landings.push({ tile: best.tile, tick: now });
     this.game.addExecution(
       new TransportShipExecution(this.player, best.tile, troops),
@@ -494,7 +510,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const ours = this.player.spawnTile();
     const theirs = opponent.spawnTile();
     if (ours === undefined || theirs === undefined) return;
-    this.lastBehindBoat = now; // also when nothing is found: try again later
+    // Also when nothing is found: try again later
+    this.lastBehindBoat = plan.atOnce ? now - 200 + 20 : now;
     // Their side of the map: a bot's coast nearer their spawn than ours (inland bots
     // can't be boated to), the farther behind them the better
     let best: { tile: TileRef; score: number } | null = null;
@@ -535,6 +552,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       best = this.openLane(found.sort((a, b) => b.score - a.score));
     }
     if (best === null) return;
+    this.lastBehindBoat = now;
     const exec = new TransportShipExecution(
       this.player,
       best.tile,
@@ -543,6 +561,88 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.landings.push({ tile: best.tile, tick: now });
     this.game.addExecution(exec);
     this.behindBoat = { exec, tile: best.tile };
+  }
+
+  // TRAINER.PRO (Bembe, 2026-12-30: "there are many such islands on Australia, our bot could take
+  // them too"): one boat at a time to the nearest free island, with just the troops its land
+  // costs. The last free boat stays for the tribes. Not snapshotted, like far boats.
+  private islandBoat: TransportShipExecution | null = null;
+  private lastIslandLook = -Infinity;
+  private noWay = new Map<TileRef, number>(); // islands we can't reach, looked at again after a minute
+  private maybeIslandBoat(): void {
+    const plan = trainerBoatPlan(this.game, this.player.name());
+    if (plan === null || plan.islands <= 0) return;
+    if (this.player.type() !== PlayerType.Nation) return;
+    const now = this.game.ticks();
+    if (now - this.lastIslandLook < 50 || this.islandBoat?.isActive()) return;
+    const config = this.game.config();
+    if (
+      now - config.numSpawnPhaseTurns() < plan.islands ||
+      config.isUnitDisabled(UnitType.TransportShip) ||
+      this.player.unitCount(UnitType.TransportShip) >=
+        config.boatMaxNumber() - 1 ||
+      speedrunPlan(this.game, this.player.name()) !== null ||
+      this.bankNeedsBoats()
+    ) {
+      return;
+    }
+    this.lastIslandLook = now;
+    const crossings: { tile: TileRef; dist: number; troops: number }[] = [];
+    const launches = new Map<TileRef, TileRef>();
+    // Only the ones near our coast are worth a look for a crossing
+    const shores = [...this.player.borderTiles()].filter((t) =>
+      this.game.isShore(t),
+    );
+    const step = Math.max(1, Math.floor(shores.length / 40));
+    const near: { tile: TileRef; tiles: number; dist: number }[] = [];
+    for (const { tiles, shore } of trainerIslands(this.game)) {
+      const tile = shore.find(
+        (t) =>
+          this.game.isLand(t) &&
+          !this.game.hasOwner(t) &&
+          !this.game.hasFallout(t),
+      );
+      if (tile === undefined) continue;
+      if (now - (this.noWay.get(tile) ?? -Infinity) < 600) continue;
+      let dist = Infinity;
+      for (let i = 0; i < shores.length; i += step) {
+        dist = Math.min(dist, this.game.manhattanDist(shores[i], tile));
+      }
+      near.push({ tile, tiles, dist });
+    }
+    near.sort((a, b) => a.dist - b.dist);
+    for (const { tile, tiles } of near.slice(0, 6)) {
+      const launch = canBuildTransportShip(this.game, this.player, tile);
+      if (launch === false) {
+        this.noWay.set(tile, now);
+        continue;
+      }
+      launches.set(tile, launch);
+      crossings.push({
+        tile,
+        dist: this.game.manhattanDist(launch, tile),
+        // Free land costs up to 24 raw a tile
+        troops: Math.min(
+          tiles * 25 + 500,
+          Math.floor(this.player.troops() * plan.ratio * 2),
+        ),
+      });
+    }
+    crossings.sort((a, b) => a.dist - b.dist);
+    const warships = this.hostileWarships();
+    for (const { tile, troops } of crossings.slice(0, 4)) {
+      const launch = launches.get(tile)!;
+      if (this.sail(launch, tile, warships).blocker !== null) continue;
+      if (this.passesWreck(launch, tile)) continue;
+      const exec = new TransportShipExecution(
+        this.player,
+        tile,
+        Math.max(1, troops),
+      );
+      this.game.addExecution(exec);
+      this.islandBoat = exec;
+      return;
+    }
   }
 
   // TRAINER.PRO (Bembe's win over 2.12, aAsEzuffMp): 21 of 26 boats were sunk, all near the same
@@ -576,11 +676,38 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
   }
 
+  // TRAINER.PRO (Bembe, 2026-12-30: "the moment it touches water it has to send boats"): the first
+  // one left 5-21 s after the first coast, as looks without a coast counted as boats too.
+  private seen: { coast: boolean; tick: number } = {
+    coast: false,
+    tick: -Infinity,
+  };
+  private firstCoast(): void {
+    const now = this.game.ticks();
+    if (this.seen.coast || now - this.seen.tick < 5) return;
+    this.seen.tick = now;
+    for (const t of this.player.borderTiles()) {
+      if (this.game.isOceanShore(t)) {
+        this.seen.coast = true;
+        this.lastFarBoat = -Infinity;
+        this.lastBehindBoat = -Infinity;
+        return;
+      }
+    }
+  }
+
   /** Called every tick: notes sunk boats, turns those back that sail for contaminated land, breaks a blockade. */
   trainerSea(): void {
     const plan = trainerBoatPlan(this.game, this.player.name());
     if (plan === null) return;
     const now = this.game.ticks();
+    if (plan.atOnce && !this.game.inSpawnPhase()) {
+      this.firstCoast();
+      if (this.seen.coast && now % 10 === 0) {
+        this.maybeFarBoat();
+        this.maybeBehindBoat();
+      }
+    }
     if (plan.safe) {
       for (const [boat, tile] of this.sailing) {
         if (boat.isActive()) continue;
@@ -822,6 +949,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       enemies.find((e) => e.type() !== PlayerType.Bot) ??
       trainerOpponentOf(this.game, this.player);
     if (opponent !== null && this.trainerHydroFollowUp(opponent)) return;
+    if (opponent !== null) this.trainerShaves(opponent, plan);
     if (opponent !== null && this.trainerSnipe(opponent, plan)) return;
     if (opponent !== null && this.trainerBreakOut(opponent, plan)) return;
     if (opponent !== null && this.trainerBrace(opponent, plan)) {
@@ -839,6 +967,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       opponent !== null &&
       this.game.ticks() - this.game.config().numSpawnPhaseTurns() > 900 &&
       this.bordersByLand(opponent) &&
+      // Against an army of nothing it sent 6k every 3 s for 40 s and never grew back
+      (plan.spent <= 0 ||
+        this.player.troops() >=
+          this.game.config().maxTroops(this.player) * 0.12) &&
       this.player.troops() >=
         opponent.troops() *
           this.crushRatio(opponent, plan) *
@@ -940,6 +1072,73 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.game.addExecution(
       new AttackExecution(troops, this.player, opponent.id()),
     );
+  }
+
+  // TRAINER.PRO: what decided three of the bot's four losses on 2026-12-30. Where a small attack
+  // along the border cuts land of theirs off, it goes in; where one of theirs could do that to us,
+  // it goes in as well: the border moves a few tiles their way and the strip is no longer thin.
+  private lastShave = -Infinity;
+  private lastShaveLook = -Infinity;
+  private thinSpot: TileRef | null = null;
+  private trainerShaves(opponent: Player, plan: TrainerAttackPlan): void {
+    const now = this.game.ticks();
+    if (!plan.shave || now - this.lastShaveLook < 30) return;
+    this.lastShaveLook = now;
+    this.thinSpot = null;
+    if (!this.player.sharesBorderWith(opponent)) return;
+    const own = this.player.numTilesOwned();
+    const risk = trainerShave(this.game, opponent, this.player, 8);
+    const danger = risk?.tiles ?? 0;
+    if (danger > 0) this.thinSpot = risk!.neck;
+    if (
+      now - this.lastShave < 80 ||
+      this.player.outgoingAttacks().some((a) => a.target() === opponent)
+    ) {
+      return;
+    }
+    const chance = trainerShave(this.game, this.player, opponent, 5);
+    if (chance === null) return;
+    const gain = chance.tiles + chance.buildings * 4000;
+    const worth = Math.max(gain, danger);
+    if (worth < Math.max(1500, own * 0.02)) return;
+    const need =
+      chance.eaten *
+      this.tileLoss(opponent) *
+      this.frontCost(opponent, plan) *
+      1.5;
+    // Tribes cost 20-30 (raw) a tile; the land it eats is ours too
+    const home = this.player.troops();
+    if (need > (worth + chance.eaten) * 40 || need > home * 0.35) return;
+    this.lastShave = now;
+    this.game.addExecution(
+      new AttackExecution(Math.ceil(need), this.player, opponent.id()),
+    );
+  }
+
+  /** Troops a small attack of ours loses per tile of this player's land. */
+  private tileLoss(target: Player): number {
+    let loss = 0;
+    for (const terrain of [TerrainType.Plains, TerrainType.Highland]) {
+      loss += this.game.config().attackLogic({
+        terrain,
+        attackTroops: Math.max(1, this.player.troops() * 0.1),
+        attacker: {
+          type: this.player.type(),
+          numTiles: this.player.numTilesOwned(),
+        },
+        defender: {
+          type: target.type(),
+          numTiles: target.numTilesOwned(),
+          troops: target.troops(),
+          isTraitor: target.isTraitor(),
+          isDisconnectedTeammate: false,
+        },
+        defenderHasDefensePost: false,
+        falloutRatio: null,
+        borderSize: 1,
+      }).attackerTroopLoss;
+    }
+    return loss / 2;
   }
 
   // Gold sniping (Bembe, 2026-10-13): only the attack that takes a bot under 100 tiles gets
@@ -1308,7 +1507,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // first second does not count: the attack is still cancelling theirs out.
   private strikes = new Map<
     string,
-    { troops: number; land: number; bad: number; first: boolean }
+    {
+      troops: number;
+      land: number;
+      bad: number;
+      first: boolean;
+      sent: number; // the most it had
+    }
   >();
   trainerPullOut(): void {
     if (this.game.ticks() % 5 !== 0) return;
@@ -1337,7 +1542,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
       running.add(id);
       const last = this.strikes.get(id);
       if (last === undefined) {
-        this.strikes.set(id, { troops, land, bad: 0, first: true });
+        this.strikes.set(id, {
+          troops,
+          land,
+          bad: 0,
+          first: true,
+          sent: troops,
+        });
         continue;
       }
       const lost = last.troops - troops;
@@ -1347,7 +1558,23 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const bad = !last.first && !met && lost > 0 && lost > taken * pay;
       const dear = fast && lost > taken * pay * plan.pullFast;
       const count = bad ? last.bad + (dear ? 2 : 1) : 0;
-      this.strikes.set(id, { troops, land, bad: count, first: false });
+      const sent = Math.max(last.sent, troops);
+      this.strikes.set(id, { troops, land, bad: count, first: false, sent });
+      const left = target.troops();
+      // A small attack that cuts land off (trainerShaves) runs its course
+      if (plan.shave && sent < left * 0.4) continue;
+      // Kris (2026-12-30): "not retreating attacks so it ends up low". In a33FtXJP4w 309k took
+      // 167k tiles and were gone, Kris still had 195k, we 22k at home: 132k tiles went back
+      if (
+        plan.spent > 0 &&
+        !last.first &&
+        troops < left * plan.spent &&
+        this.player.troops() < left * 0.6
+      ) {
+        this.failed.push(this.game.ticks());
+        this.game.addExecution(new RetreatExecution(this.player, id));
+        continue;
+      }
       // Hardly anyone left over there: finish it
       if (count >= (fast ? 4 : 2) && target.troops() > troops * 0.4) {
         this.failed.push(this.game.ticks());
@@ -2197,7 +2424,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         learned?.lookahead ?? 0,
         land > 0 ? (bot) => this.botLandLoss(bot) * land : undefined,
         learned?.tribeWall,
-        speedrunPlan(this.game, this.player.name())?.keepPower,
+        speedrunPlan(this.game, this.player.name()) ?? undefined,
         this.extraLand(learned),
       );
     } else {
@@ -2339,7 +2566,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const cut = this.player.sharesBorderWith(opponent)
         ? findTrainerCut(this.game, opponent, this.player, radius, () => true)
         : null;
-      this.neck = { tick: now, tile: cut?.tile ?? null };
+      this.neck = { tick: now, tile: this.thinSpot ?? cut?.tile ?? null };
     }
     const { tile } = this.neck;
     return (bot) => {

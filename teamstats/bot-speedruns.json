@@ -1,520 +1,520 @@
 {
- "version": "2.13",
- "made": "2026-12-30",
+ "version": "2.14",
+ "made": "2026-12-31",
  "runs": [
   {
-   "id": "Bot212r001",
-   "time": 258,
-   "turns": 2781
-  },
-  {
-   "id": "Bot212r002",
-   "time": 275,
-   "turns": 2951
-  },
-  {
-   "id": "Bot212r003",
-   "time": 273,
-   "turns": 2931
-  },
-  {
-   "id": "Bot212r004",
-   "time": 267,
-   "turns": 2871
-  },
-  {
-   "id": "Bot212r005",
-   "time": 263,
-   "turns": 2831
-  },
-  {
-   "id": "Bot212r006",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r007",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r008",
-   "time": 272,
-   "turns": 2921
-  },
-  {
-   "id": "Bot212r009",
-   "time": 274,
-   "turns": 2941
-  },
-  {
-   "id": "Bot212r010",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r011",
-   "time": 274,
-   "turns": 2941
-  },
-  {
-   "id": "Bot212r012",
-   "time": 277,
-   "turns": 2971
-  },
-  {
-   "id": "Bot212r013",
-   "time": 275,
-   "turns": 2951
-  },
-  {
-   "id": "Bot212r014",
-   "time": 272,
-   "turns": 2921
-  },
-  {
-   "id": "Bot212r015",
-   "time": 263,
-   "turns": 2831
-  },
-  {
-   "id": "Bot212r016",
+   "id": "Bot214r001",
    "time": 279,
    "turns": 2991
   },
   {
-   "id": "Bot212r017",
-   "time": 273,
-   "turns": 2931
+   "id": "Bot214r002",
+   "time": 268,
+   "turns": 2881
   },
   {
-   "id": "Bot212r018",
+   "id": "Bot214r003",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r004",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r005",
+   "time": 275,
+   "turns": 2951
+  },
+  {
+   "id": "Bot214r006",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r007",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r008",
    "time": 277,
    "turns": 2971
   },
   {
-   "id": "Bot212r019",
-   "time": 277,
-   "turns": 2971
-  },
-  {
-   "id": "Bot212r020",
-   "time": 273,
-   "turns": 2931
-  },
-  {
-   "id": "Bot212r021",
-   "time": 275,
-   "turns": 2951
-  },
-  {
-   "id": "Bot212r022",
-   "time": 273,
-   "turns": 2931
-  },
-  {
-   "id": "Bot212r023",
+   "id": "Bot214r009",
    "time": 267,
    "turns": 2871
   },
   {
-   "id": "Bot212r024",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r025",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r026",
-   "time": 271,
-   "turns": 2911
-  },
-  {
-   "id": "Bot212r027",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r028",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r029",
-   "time": 282,
-   "turns": 3021
-  },
-  {
-   "id": "Bot212r030",
-   "time": 278,
-   "turns": 2981
-  },
-  {
-   "id": "Bot212r031",
-   "time": 267,
-   "turns": 2871
-  },
-  {
-   "id": "Bot212r032",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r033",
-   "time": 265,
-   "turns": 2851
-  },
-  {
-   "id": "Bot212r034",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r035",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r036",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r037",
-   "time": 267,
-   "turns": 2871
-  },
-  {
-   "id": "Bot212r038",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r039",
-   "time": 273,
-   "turns": 2931
-  },
-  {
-   "id": "Bot212r040",
-   "time": 272,
-   "turns": 2921
-  },
-  {
-   "id": "Bot212r041",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r042",
-   "time": 275,
-   "turns": 2951
-  },
-  {
-   "id": "Bot212r043",
-   "time": 271,
-   "turns": 2911
-  },
-  {
-   "id": "Bot212r044",
-   "time": 271,
-   "turns": 2911
-  },
-  {
-   "id": "Bot212r045",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r046",
-   "time": 274,
-   "turns": 2941
-  },
-  {
-   "id": "Bot212r047",
-   "time": 263,
-   "turns": 2831
-  },
-  {
-   "id": "Bot212r048",
-   "time": 275,
-   "turns": 2951
-  },
-  {
-   "id": "Bot212r049",
-   "time": 263,
-   "turns": 2831
-  },
-  {
-   "id": "Bot212r050",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r051",
-   "time": 272,
-   "turns": 2921
-  },
-  {
-   "id": "Bot212r052",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r053",
-   "time": 273,
-   "turns": 2931
-  },
-  {
-   "id": "Bot212r054",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r055",
-   "time": 265,
-   "turns": 2851
-  },
-  {
-   "id": "Bot212r056",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r057",
-   "time": 267,
-   "turns": 2871
-  },
-  {
-   "id": "Bot212r058",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r059",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r060",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r061",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r062",
-   "time": 263,
-   "turns": 2831
-  },
-  {
-   "id": "Bot212r063",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r064",
-   "time": 273,
-   "turns": 2931
-  },
-  {
-   "id": "Bot212r065",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r066",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r067",
-   "time": 271,
-   "turns": 2911
-  },
-  {
-   "id": "Bot212r068",
-   "time": 271,
-   "turns": 2911
-  },
-  {
-   "id": "Bot212r069",
+   "id": "Bot214r010",
    "time": 276,
    "turns": 2961
   },
   {
-   "id": "Bot212r070",
-   "time": 285,
-   "turns": 3051
+   "id": "Bot214r011",
+   "time": 262,
+   "turns": 2821
   },
   {
-   "id": "Bot212r071",
-   "time": 278,
-   "turns": 2981
-  },
-  {
-   "id": "Bot212r072",
+   "id": "Bot214r012",
    "time": 269,
    "turns": 2891
   },
   {
-   "id": "Bot212r073",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r074",
-   "time": 263,
-   "turns": 2831
-  },
-  {
-   "id": "Bot212r075",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r076",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r077",
-   "time": 265,
-   "turns": 2851
-  },
-  {
-   "id": "Bot212r078",
-   "time": 267,
-   "turns": 2871
-  },
-  {
-   "id": "Bot212r079",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r080",
-   "time": 269,
-   "turns": 2891
-  },
-  {
-   "id": "Bot212r081",
-   "time": 268,
-   "turns": 2881
-  },
-  {
-   "id": "Bot212r082",
-   "time": 282,
-   "turns": 3021
-  },
-  {
-   "id": "Bot212r083",
-   "time": 270,
-   "turns": 2901
-  },
-  {
-   "id": "Bot212r084",
-   "time": 266,
-   "turns": 2861
-  },
-  {
-   "id": "Bot212r085",
+   "id": "Bot214r013",
    "time": 274,
    "turns": 2941
   },
   {
-   "id": "Bot212r086",
-   "time": 282,
-   "turns": 3021
+   "id": "Bot214r014",
+   "time": 273,
+   "turns": 2931
   },
   {
-   "id": "Bot212r087",
-   "time": 272,
-   "turns": 2921
+   "id": "Bot214r015",
+   "time": 270,
+   "turns": 2901
   },
   {
-   "id": "Bot212r088",
-   "time": 269,
-   "turns": 2891
+   "id": "Bot214r016",
+   "time": 268,
+   "turns": 2881
   },
   {
-   "id": "Bot212r089",
+   "id": "Bot214r017",
+   "time": 265,
+   "turns": 2851
+  },
+  {
+   "id": "Bot214r018",
    "time": 267,
    "turns": 2871
   },
   {
-   "id": "Bot212r090",
-   "time": 282,
-   "turns": 3021
-  },
-  {
-   "id": "Bot212r091",
+   "id": "Bot214r019",
    "time": 263,
    "turns": 2831
   },
   {
-   "id": "Bot212r092",
-   "time": 271,
-   "turns": 2911
+   "id": "Bot214r020",
+   "time": 268,
+   "turns": 2881
   },
   {
-   "id": "Bot212r093",
-   "time": 271,
-   "turns": 2911
+   "id": "Bot214r021",
+   "time": 266,
+   "turns": 2861
   },
   {
-   "id": "Bot212r094",
+   "id": "Bot214r022",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r023",
    "time": 264,
    "turns": 2841
   },
   {
-   "id": "Bot212r095",
+   "id": "Bot214r024",
+   "time": 279,
+   "turns": 2991
+  },
+  {
+   "id": "Bot214r025",
+   "time": 275,
+   "turns": 2951
+  },
+  {
+   "id": "Bot214r026",
+   "time": 273,
+   "turns": 2931
+  },
+  {
+   "id": "Bot214r027",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r028",
+   "time": 274,
+   "turns": 2941
+  },
+  {
+   "id": "Bot214r029",
    "time": 269,
    "turns": 2891
   },
   {
-   "id": "Bot212r096",
-   "time": 269,
-   "turns": 2891
+   "id": "Bot214r030",
+   "time": 262,
+   "turns": 2821
   },
   {
-   "id": "Bot212r097",
-   "time": 272,
-   "turns": 2921
-  },
-  {
-   "id": "Bot212r098",
-   "time": 271,
-   "turns": 2911
-  },
-  {
-   "id": "Bot212r099",
+   "id": "Bot214r031",
    "time": 267,
    "turns": 2871
   },
   {
-   "id": "Bot212r100",
+   "id": "Bot214r032",
    "time": 268,
    "turns": 2881
+  },
+  {
+   "id": "Bot214r033",
+   "time": 267,
+   "turns": 2871
+  },
+  {
+   "id": "Bot214r034",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r035",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r036",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r037",
+   "time": 276,
+   "turns": 2961
+  },
+  {
+   "id": "Bot214r038",
+   "time": 275,
+   "turns": 2951
+  },
+  {
+   "id": "Bot214r039",
+   "time": 278,
+   "turns": 2981
+  },
+  {
+   "id": "Bot214r040",
+   "time": 265,
+   "turns": 2851
+  },
+  {
+   "id": "Bot214r041",
+   "time": 274,
+   "turns": 2941
+  },
+  {
+   "id": "Bot214r042",
+   "time": 274,
+   "turns": 2941
+  },
+  {
+   "id": "Bot214r043",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r044",
+   "time": 273,
+   "turns": 2931
+  },
+  {
+   "id": "Bot214r045",
+   "time": 266,
+   "turns": 2861
+  },
+  {
+   "id": "Bot214r046",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r047",
+   "time": 282,
+   "turns": 3021
+  },
+  {
+   "id": "Bot214r048",
+   "time": 276,
+   "turns": 2961
+  },
+  {
+   "id": "Bot214r049",
+   "time": 276,
+   "turns": 2961
+  },
+  {
+   "id": "Bot214r050",
+   "time": 292,
+   "turns": 3121
+  },
+  {
+   "id": "Bot214r051",
+   "time": 272,
+   "turns": 2921
+  },
+  {
+   "id": "Bot214r052",
+   "time": 278,
+   "turns": 2981
+  },
+  {
+   "id": "Bot214r053",
+   "time": 266,
+   "turns": 2861
+  },
+  {
+   "id": "Bot214r054",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r055",
+   "time": 267,
+   "turns": 2871
+  },
+  {
+   "id": "Bot214r056",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r057",
+   "time": 266,
+   "turns": 2861
+  },
+  {
+   "id": "Bot214r058",
+   "time": 271,
+   "turns": 2911
+  },
+  {
+   "id": "Bot214r059",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r060",
+   "time": 273,
+   "turns": 2931
+  },
+  {
+   "id": "Bot214r061",
+   "time": 271,
+   "turns": 2911
+  },
+  {
+   "id": "Bot214r062",
+   "time": 263,
+   "turns": 2831
+  },
+  {
+   "id": "Bot214r063",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r064",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r065",
+   "time": 272,
+   "turns": 2921
+  },
+  {
+   "id": "Bot214r066",
+   "time": 264,
+   "turns": 2841
+  },
+  {
+   "id": "Bot214r067",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r068",
+   "time": 273,
+   "turns": 2931
+  },
+  {
+   "id": "Bot214r069",
+   "time": 279,
+   "turns": 2991
+  },
+  {
+   "id": "Bot214r070",
+   "time": 267,
+   "turns": 2871
+  },
+  {
+   "id": "Bot214r071",
+   "time": 273,
+   "turns": 2931
+  },
+  {
+   "id": "Bot214r072",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r073",
+   "time": 266,
+   "turns": 2861
+  },
+  {
+   "id": "Bot214r074",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r075",
+   "time": 271,
+   "turns": 2911
+  },
+  {
+   "id": "Bot214r076",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r077",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r078",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r079",
+   "time": 276,
+   "turns": 2961
+  },
+  {
+   "id": "Bot214r080",
+   "time": 273,
+   "turns": 2931
+  },
+  {
+   "id": "Bot214r081",
+   "time": 267,
+   "turns": 2871
+  },
+  {
+   "id": "Bot214r082",
+   "time": 271,
+   "turns": 2911
+  },
+  {
+   "id": "Bot214r083",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r084",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r085",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r086",
+   "time": 275,
+   "turns": 2951
+  },
+  {
+   "id": "Bot214r087",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r088",
+   "time": 276,
+   "turns": 2961
+  },
+  {
+   "id": "Bot214r089",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r090",
+   "time": 268,
+   "turns": 2881
+  },
+  {
+   "id": "Bot214r091",
+   "time": 269,
+   "turns": 2891
+  },
+  {
+   "id": "Bot214r092",
+   "time": 264,
+   "turns": 2841
+  },
+  {
+   "id": "Bot214r093",
+   "time": 278,
+   "turns": 2981
+  },
+  {
+   "id": "Bot214r094",
+   "time": 284,
+   "turns": 3041
+  },
+  {
+   "id": "Bot214r095",
+   "time": 266,
+   "turns": 2861
+  },
+  {
+   "id": "Bot214r096",
+   "time": 265,
+   "turns": 2851
+  },
+  {
+   "id": "Bot214r097",
+   "time": 270,
+   "turns": 2901
+  },
+  {
+   "id": "Bot214r098",
+   "time": 279,
+   "turns": 2991
+  },
+  {
+   "id": "Bot214r099",
+   "time": 271,
+   "turns": 2911
+  },
+  {
+   "id": "Bot214r100",
+   "time": 274,
+   "turns": 2941
   }
  ],
  "record": {
-  "id": "Sjx91142",
-  "time": 254,
-  "turns": 2741,
+  "id": "Z0j932292",
+  "time": 248,
+  "turns": 2681,
   "policy": {
    "v": 1,
    "attack": {
-    "triggerRatio": 0.3426,
+    "triggerRatio": 0.5,
     "reserveRatio": 0.3,
-    "expandRatio": 0.1072,
+    "expandRatio": 0.1,
     "attackRate": 40,
-    "homeShare": 0.31,
+    "homeShare": 0.3486,
     "growthRatio": 0.42,
     "punchRatio": 0.07,
     "crushRatio": 2,
@@ -526,12 +526,14 @@
     "stackEvery": 0,
     "stackRatio": 0.4,
     "snipeTiles": 400,
-    "botRamp": 58,
+    "botRamp": 100,
     "lookahead": 0,
     "braceTicks": 150,
     "atomGold": 0,
     "defend": 1,
-    "tribeEvery": 9,
+    "defendEdge": 1.5,
+    "hydroEdge": 1.5,
+    "tribeEvery": 10,
     "tribeRatio": 1.8,
     "contactShare": 0.4,
     "holdForHydro": 1,
@@ -540,19 +542,18 @@
     "strike": 1,
     "endgame": 1,
     "compactShare": 0.5,
-    "tribeTopUp": 1.7575,
+    "tribeTopUp": 1.711,
     "opening": 0.03,
     "openingLate": 0.03,
     "landFirst": 1,
-    "openingTribes": 600,
-    "tribeLand": 1.2506,
+    "openingTribes": 250,
+    "tribeLand": 1,
     "tribeNeed": 1.1,
-    "annexPart": 10000,
-    "openingTicks": 148
+    "annexPart": 5889
    },
    "boats": {
-    "every": 383,
-    "early": 0
+    "every": 273,
+    "early": 1
    },
    "structures": {
     "ratioPerCity": {
@@ -562,20 +563,263 @@
     "siloCities": 10,
     "maxCities": 0,
     "siloWar": 0,
-    "spread": 0,
+    "spread": 1,
     "cityStack": 1
    },
    "spawn": 2,
    "speedrun": {
-    "stopShare": 0.3027,
+    "stopShare": 0.2797,
     "silos": 2,
-    "bombs": 6,
-    "finishShare": 0.4369,
+    "bombs": 4,
+    "finishShare": 0.4344,
     "finishHome": 0.02,
-    "freeShare": 0.011,
-    "keepPower": 1.3277,
-    "bombShare": 0.9695
-   }
+    "freeShare": 0.0999,
+    "keepPower": 1.3,
+    "keepCost": 0,
+    "homeLate": 0.2912
+   },
+   "later": [
+    {
+     "at": 781,
+     "policy": {
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5
+      }
+     }
+    },
+    {
+     "at": 787,
+     "policy": {
+      "attack": {
+       "tribeEvery": 12
+      },
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5,
+       "keepCost": 0.0197
+      }
+     }
+    },
+    {
+     "at": 797,
+     "policy": {
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5
+      }
+     }
+    },
+    {
+     "at": 879,
+     "policy": {
+      "attack": {
+       "annexPart": 6648
+      },
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5
+      }
+     }
+    },
+    {
+     "at": 1079,
+     "policy": {
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5
+      }
+     }
+    },
+    {
+     "at": 1107,
+     "policy": {
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5,
+       "keepPower": 0.4805
+      }
+     }
+    },
+    {
+     "at": 1381,
+     "policy": {
+      "attack": {
+       "annexPart": 6990
+      },
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5,
+       "keepPower": 0.4805
+      }
+     }
+    },
+    {
+     "at": 1391,
+     "policy": {
+      "boats": {
+       "every": 816
+      },
+      "speedrun": {
+       "bombs": 5,
+       "keepPower": 0.4805
+      }
+     }
+    },
+    {
+     "at": 1507,
+     "policy": {}
+    },
+    {
+     "at": 1623,
+     "policy": {
+      "attack": {
+       "tribeRatio": 1.7594
+      }
+     }
+    },
+    {
+     "at": 1633,
+     "policy": {}
+    },
+    {
+     "at": 1811,
+     "policy": {
+      "speedrun": {
+       "bombs": 3,
+       "finishShare": 0.4475,
+       "keepPower": 1.3995
+      }
+     }
+    },
+    {
+     "at": 1852,
+     "policy": {
+      "speedrun": {
+       "stopShare": 0.2887,
+       "bombs": 3,
+       "finishShare": 0.4475,
+       "keepPower": 1.3995,
+       "keepSwap": 0
+      }
+     }
+    },
+    {
+     "at": 2031,
+     "policy": {
+      "attack": {
+       "tribeLand": 1.5955
+      },
+      "boats": {
+       "every": 388
+      },
+      "speedrun": {
+       "stopShare": 0.2887,
+       "bombs": 3,
+       "finishShare": 0.4475,
+       "keepPower": 1.3995,
+       "keepSwap": 0
+      }
+     }
+    },
+    {
+     "at": 2091,
+     "policy": {
+      "attack": {
+       "tribeTopUp": 0.9306,
+       "tribeNeed": 1.0248
+      },
+      "boats": {
+       "every": 414
+      },
+      "speedrun": {
+       "keepPower": 1.1065
+      }
+     }
+    },
+    {
+     "at": 2291,
+     "policy": {
+      "attack": {
+       "homeShare": 0.3461,
+       "tribeTopUp": 0.9306,
+       "tribeNeed": 1.0248
+      },
+      "boats": {
+       "every": 414
+      },
+      "speedrun": {
+       "finishHome": 0.0683
+      }
+     }
+    },
+    {
+     "at": 2317,
+     "policy": {
+      "attack": {
+       "homeShare": 0.3461,
+       "tribeTopUp": 0.9306,
+       "tribeNeed": 1.0248
+      },
+      "boats": {
+       "every": 414
+      },
+      "speedrun": {
+       "finishHome": 0.0683,
+       "homeMid": 0.3223
+      }
+     }
+    },
+    {
+     "at": 2336,
+     "policy": {
+      "attack": {
+       "homeShare": 0.3461,
+       "tribeTopUp": 0.7165,
+       "tribeNeed": 1.0248
+      },
+      "boats": {
+       "every": 414
+      },
+      "speedrun": {
+       "stopShare": 0.267,
+       "finishHome": 0.0683,
+       "homeMid": 0.3223
+      }
+     }
+    },
+    {
+     "at": 2396,
+     "policy": {
+      "attack": {
+       "homeShare": 0.3461,
+       "tribeTopUp": 0.9306,
+       "tribeNeed": 1.0248
+      },
+      "boats": {
+       "every": 414
+      },
+      "speedrun": {
+       "freeShare": 0.0981,
+       "homeMid": 0.3184
+      }
+     }
+    }
+   ]
   }
  }
 }

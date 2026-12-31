@@ -24,6 +24,12 @@ export interface SpeedrunPlan {
   silos: number;
   bombs: number;
   bombShare: number; // no more bombs from this share on: they would land after the win
+  keepCost: number;
+  keepSwap: boolean;
+  homeEarly: number | null;
+  homeMid: number | null;
+  homeLate: number | null;
+  finishFrom: number | null;
   keepPower: number; // how much many neighbors speak against surrounding a tribe (planBotAttacks)
 }
 
@@ -47,7 +53,34 @@ export function speedrunPlan(
     bombs: Math.round(num(s.bombs, 0, 10, 4)),
     bombShare: num(s.bombShare, 0.05, 1, 1),
     keepPower: num(s.keepPower, 0, 4, 0),
+    keepCost: num(s.keepCost, 0, 1, 0),
+    keepSwap: num(s.keepSwap, 0, 1, 0) >= 0.5,
+    homeEarly: num(s.homeEarly, 0, 0.8, 0) || null,
+    homeMid: num(s.homeMid, 0, 0.8, 0) || null,
+    homeLate: num(s.homeLate, 0, 0.8, 0) || null,
+    finishFrom: num(s.finishFrom, 0, 1, 0) || null,
   };
+}
+
+/** Share of the troop cap that stays home before the last attack; `usual` where nothing else is set. */
+export function speedrunReserve(
+  plan: SpeedrunPlan,
+  share: number,
+  usual: number,
+): number {
+  const early = plan.homeEarly ?? usual;
+  const mid = plan.homeMid ?? usual;
+  const late = plan.homeLate ?? usual;
+  const between = (from: number, a: number, to: number, b: number) =>
+    a + (b - a) * Math.min(1, Math.max(0, (share - from) / (to - from)));
+  const home =
+    share < 0.1
+      ? between(0.03, early, 0.1, mid)
+      : between(0.1, mid, 0.25, late);
+  const from = plan.finishFrom;
+  return from !== null && share > from && from < plan.finishShare
+    ? between(from, home, plan.finishShare, plan.finishHome)
+    : home;
 }
 
 /** Our share of the land that counts for the win: all of it without fallout. */

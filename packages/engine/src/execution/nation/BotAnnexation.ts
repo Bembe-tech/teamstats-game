@@ -28,6 +28,47 @@ export function walledInBots(
   );
 }
 
+const NO_KEEP = { keepPower: 0, keepCost: 0, keepSwap: false };
+
+// Bots to leave standing, no two next to each other; `candidates` come best first. With `swap`
+// one of them makes room for its neighbors where those are worth more together.
+function chooseKept(
+  candidates: BotSurroundings[],
+  swap: boolean,
+  worth: (s: BotSurroundings) => number,
+): Set<Player> {
+  const kept = new Set<Player>();
+  const nextTo = new Set<Player>();
+  for (const s of candidates) {
+    if (nextTo.has(s.bot)) continue;
+    kept.add(s.bot);
+    for (const other of s.bots) nextTo.add(other);
+  }
+  if (!swap) return kept;
+  const value = new Map(candidates.map((s) => [s.bot, worth(s)]));
+  for (let round = 0; round < 4; round++) {
+    let changed = false;
+    for (const s of candidates) {
+      if (!kept.has(s.bot)) continue;
+      const others: Player[] = [];
+      let gain = 0;
+      for (const o of candidates) {
+        if (!s.bots.has(o.bot)) continue;
+        if ([...o.bots].some((b) => b !== s.bot && kept.has(b))) continue;
+        if (others.some((b) => o.bots.has(b))) continue;
+        others.push(o.bot);
+        gain += value.get(o.bot)!;
+      }
+      if (gain <= value.get(s.bot)!) continue;
+      kept.delete(s.bot);
+      for (const other of others) kept.add(other);
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return kept;
+}
+
 // Bots to attack, best first: a checkerboard of bots across our front and the row behind it is
 // left to be annexed for free, and the bots walling them in go first. `lookahead` (TRAINER.PRO,
 // Kris/Bembe 2026-10-13: bot choice decides how fast you grow) also counts the land of the bots
@@ -41,7 +82,7 @@ export function planBotAttacks(
   lookahead = 0,
   landCost: (bot: Player) => number = () => 0,
   wallWeight = 1,
-  keepPower = 0,
+  keep: { keepPower: number; keepCost: number; keepSwap: boolean } = NO_KEEP,
   bonusLand: (bot: Player) => number = () => 0,
 ): Player[] {
   const scanner = new BotScanner(game, player);
@@ -62,8 +103,16 @@ export function planBotAttacks(
 
   // Most land first, divided by the number of bots around to the power keepPower: many of them
   // take long to clear away. Bots that don't border each other; each neighbor earns a share of the land it walls in
-  const worth = (s: BotSurroundings) =>
-    s.bot.numTilesOwned() / pow(s.bots.size, keepPower);
+  const worth = (s: BotSurroundings) => {
+    const land = s.bot.numTilesOwned();
+    const cost = keep.keepCost;
+    const value =
+      cost > 0
+        ? pow(land, 1 - cost) *
+          pow(Math.max(1, s.bot.troops()) + landCost(s.bot), cost)
+        : land;
+    return value / pow(s.bots.size, keep.keepPower);
+  };
   const candidates = [...region.values()]
     .filter(
       (s) =>
@@ -74,14 +123,13 @@ export function planBotAttacks(
     )
     .sort((a, b) => worth(b) - worth(a));
   const kept = new Set<Player>();
-  const nextToKept = new Set<Player>();
+  const chosen = chooseKept(candidates, keep.keepSwap, worth);
   const walledIn = new Map<Player, number>();
   for (const s of candidates) {
-    if (nextToKept.has(s.bot)) continue;
+    if (!chosen.has(s.bot)) continue;
     kept.add(s.bot);
     const share = s.bot.numTilesOwned() / s.bots.size;
     for (const other of s.bots) {
-      nextToKept.add(other);
       walledIn.set(other, (walledIn.get(other) ?? 0) + share);
     }
   }
