@@ -280,6 +280,23 @@ describe("HostLobbyModal disableClanTags", () => {
     expect(ffaEnabled.some((item) => item.label === label)).toBe(false);
   });
 
+  it("hides the difficulty in a lobby against the trainer's bots", () => {
+    const label = translateText("difficulty.difficulty");
+    const shown = (trainerBotName?: string) =>
+      notableLobbySettings(
+        makeGameConfig({
+          gameType: GameType.Private,
+          difficulty: Difficulty.Impossible,
+          nations: 2,
+          trainerBotName,
+        }),
+        null,
+      ).some((item) => item.label === label);
+
+    expect(shown()).toBe(true);
+    expect(shown("Gucio")).toBe(false);
+  });
+
   it("shows a one-shot red toast when host receives clanOverflowBlocked and resets on close", () => {
     const modal = new HostLobbyModal();
     access(modal).lobbyId = "HOST1234";

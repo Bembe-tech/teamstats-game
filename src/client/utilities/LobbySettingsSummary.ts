@@ -91,7 +91,10 @@ export function notableLobbySettings(
       label: translateText("host_modal.crowded"),
       value: enabled,
     });
+  // The trainer's bots play by the player's rules whatever the difficulty says
+  // (Config.nationStatDifficulty), so "Impossible" would suggest a bonus.
   if (
+    c.trainerBotName === undefined &&
     c.nations !== "disabled" &&
     (pm?.isHardNations ||
       (c.gameType === GameType.Private && c.difficulty !== Difficulty.Easy))
