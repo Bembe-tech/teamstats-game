@@ -1064,10 +1064,17 @@ async function storeRecord(rec) {
   return true;
 }
 
+// May this build play the record of that commit? (JoinLobbyModal.checkArchivedGame asks with x-tsp-replay)
+const playable = require("./engine.cjs").sameEngine({
+  dir: RECORDS_DIR,
+  build: String(process.env.GIT_COMMIT || ""),
+});
+
 // 1v1 training against our bot: games, comments and the report (trainer.cjs), next to the records.
 const trainer = require("./trainer.cjs")({
   dir: RECORDS_DIR && ticketsOn ? path.join(RECORDS_DIR, "trainer") : "",
   build: String(process.env.GIT_COMMIT || ""),
+  playable,
   userId: (req) => userId(req),
   siteCall: (p, body) => siteCall(p, body),
   readTicket: (t, aud) => readTicket(t, aud),
@@ -1828,7 +1835,6 @@ location.replace(${scriptJson(safeTo)});
       if (!hosts.has(g.id))
         hosts.set(g.id, uid.startsWith("guest:") ? "Guest" : "Discord host");
     for (const g of live) g.host = hosts.get(g.gameID) || "";
-    const build = String(process.env.GIT_COMMIT || "");
     const n = Math.min(
       200,
       Math.max(1, Number(u.searchParams.get("limit")) || 50),
@@ -1840,7 +1846,7 @@ location.replace(${scriptJson(safeTo)});
       live,
       recent: recordIndex.slice(0, n).map(({ commit, ...g }) => ({
         ...g,
-        replay: build === "DEV" || commit === "DEV" || commit === build,
+        replay: playable(commit),
       })),
     });
   }
@@ -1850,12 +1856,10 @@ location.replace(${scriptJson(safeTo)});
       100,
       Math.max(1, Number(u.searchParams.get("limit")) || 20),
     );
-    // a replay plays only on the build it was recorded on (JoinLobbyModal.checkArchivedGame)
-    const build = String(process.env.GIT_COMMIT || "");
     return sendJson(res, 200, {
       games: recordIndex.slice(0, n).map(({ commit, ...g }) => ({
         ...g,
-        replay: build === "DEV" || commit === "DEV" || commit === build,
+        replay: playable(commit),
       })),
     });
   }
@@ -1875,9 +1879,13 @@ location.replace(${scriptJson(safeTo)});
       gz = withoutReports(gz);
     }
     const gzipOk = /gzip/.test(String(req.headers["accept-encoding"] || ""));
-    const body = gzipOk ? gz : zlib.gunzipSync(gz);
+    const plain = zlib.gunzipSync(gz);
+    const body = gzipOk ? gz : plain;
     res.writeHead(200, {
       "Content-Type": "application/json",
+      "x-tsp-replay": playable(JSON.parse(plain.toString()).gitCommit)
+        ? "1"
+        : "0",
       "Cache-Control": own ? "private, no-store" : "public, max-age=3600",
       ...(gzipOk ? { "Content-Encoding": "gzip" } : {}),
       "Content-Length": body.length,

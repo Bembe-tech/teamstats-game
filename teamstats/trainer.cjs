@@ -355,8 +355,7 @@ module.exports = function trainer({ dir, build, ...front }) {
 
   const starts = new Map(); // account -> times of its starts in the last hour
   const finished = () => index.filter((g) => g.end);
-  const replays = (g) =>
-    !g.gone && (build === "DEV" || g.commit === "DEV" || g.commit === build);
+  const replays = (g) => !g.gone && front.playable(g.commit);
 
   async function start(uid, req, res) {
     const b = await front.readJson(req, 2000);

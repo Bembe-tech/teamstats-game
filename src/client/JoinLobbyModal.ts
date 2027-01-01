@@ -1691,6 +1691,8 @@ export class JoinLobbyModal extends BaseModal {
     // TeamStats.Pro: finished games are kept by the game's own front (teamstats/front.cjs)
     const archiveResponse = await fetch(`/api/tsp/game/${lobbyId}`, {
       method: "GET",
+      // x-tsp-replay below is about this build, a kept answer may be from the last one
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json",
       },
@@ -1710,7 +1712,13 @@ export class JoinLobbyModal extends BaseModal {
     }
 
     const gitCommit = ClientEnv.gitCommit();
-    if (gitCommit !== "DEV" && parsed.data.gitCommit !== gitCommit) {
+    // TeamStats.Pro: another build with the same engine plays it too (teamstats/engine.cjs)
+    const sameEngine = archiveResponse.headers.get("x-tsp-replay") === "1";
+    if (
+      gitCommit !== "DEV" &&
+      parsed.data.gitCommit !== gitCommit &&
+      !sameEngine
+    ) {
       const safeLobbyId = this.sanitizeForLog(lobbyId);
       console.warn(
         `Git commit hash mismatch for game ${safeLobbyId}`,
