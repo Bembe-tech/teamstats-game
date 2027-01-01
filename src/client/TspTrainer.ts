@@ -40,6 +40,9 @@ interface BotSpeedruns {
 export interface TrainerInfo {
   trainer: boolean;
   admin?: boolean;
+  /** Only for an admin: the own account, and whose page can be opened. */
+  user?: string;
+  players?: { user: string; player: string }[];
   bot?: string;
   maps?: string[];
   speedruns?: BotSpeedruns | null;
@@ -74,11 +77,11 @@ export async function api<T>(path: string, body?: object): Promise<T> {
   return d;
 }
 
-/** What this player may see of the training; nothing for guests and on any error. */
-export async function trainerInfo(): Promise<TrainerInfo> {
+/** What this player may see of the training, or `query` for an admin; nothing for guests and on any error. */
+export async function trainerInfo(query = ""): Promise<TrainerInfo> {
   try {
     if (!(await tspMe()).loggedIn) return { trainer: false };
-    return await api<TrainerInfo>("");
+    return await api<TrainerInfo>(query);
   } catch {
     return { trainer: false };
   }

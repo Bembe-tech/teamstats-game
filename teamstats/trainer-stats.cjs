@@ -230,8 +230,11 @@ function averageMatch(all, chart) {
   };
 }
 
-/** What one player sees; `read(gameID)` gives the numbers of a match, `chart` draws attacks on tribes together. */
-async function profile(user, games, since, read, chart) {
+/**
+ * What one player sees; `read(gameID)` gives the numbers of a match, `chart` draws attacks on tribes together.
+ * `names` adds the accounts to the ranking: only for an admin, who opens a player's page with them.
+ */
+async function profile(user, games, since, read, chart, names = false) {
   const mine = counted(
     games.filter((g) => g.user === user),
     since,
@@ -347,6 +350,7 @@ async function profile(user, games, since, read, chart) {
     ranking: table.map(({ user: who, rated: _, ...p }) => ({
       ...p,
       me: who === user,
+      ...(names && { user: who }),
     })),
   };
 }

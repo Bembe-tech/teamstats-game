@@ -247,6 +247,47 @@ describe("the 1v1 bot training", () => {
     expect(others.games).toEqual([]);
   });
 
+  it("shows an admin, and nobody else, the page of a player", async () => {
+    const get = async (id: string, url: string) => {
+      const r = await ask(id, `/api/tsp/trainer${url}`);
+      return { status: r.status, body: await r.json() };
+    };
+    const ids = (b: { games: { gameID: string }[] }) =>
+      b.games.map((g) => g.gameID);
+
+    const own = (await get(PLAYER, "")).body;
+    expect(own.players).toBeUndefined();
+    const me = (await get(ADMIN, "")).body;
+    expect(me.players).toEqual([{ user: PLAYER, player: "Tester" }]);
+    expect(ids(me)).toEqual([]);
+
+    // the same as the player gets
+    const seen = (await get(ADMIN, `?of=${PLAYER}`)).body;
+    expect(ids(own).length).toBeGreaterThan(0);
+    expect(seen.games).toEqual(own.games);
+    const { ranking, ...stats } = (await get(PLAYER, "/stats")).body;
+    const theirs = (await get(ADMIN, `/stats?of=${PLAYER}`)).body;
+    expect(theirs).toMatchObject(stats);
+    expect(theirs.ranking).toHaveLength(ranking.length);
+    for (const p of ranking) expect(p).not.toHaveProperty("user");
+
+    // not for another player, not even for the own account, and not for a player without games
+    for (const url of ["", "/stats"]) {
+      for (const id of [OTHER, PLAYER])
+        expect((await get(id, `${url}?of=${PLAYER}`)).status).toBe(403);
+      expect((await get(OTHER, `${url}?of=`)).status).toBe(403);
+      expect((await get(ADMIN, `${url}?of=${OTHER}`)).status).toBe(404);
+    }
+    expect((await get(NOBODY, `?of=${PLAYER}`)).body).toEqual({
+      trainer: false,
+    });
+    // looking only: a comment stays with the player of the game
+    const c = { gameID: ids(own)[0], text: "not mine" };
+    expect(
+      (await ask(ADMIN, `/api/tsp/trainer/comment?of=${PLAYER}`, c)).status,
+    ).toBe(404);
+  });
+
   it("gives the admin a report that opens as a zip", async () => {
     expect((await ask(PLAYER, "/api/tsp/trainer/report")).status).toBe(404);
     const info = async () => (await asAdminPanel("/admin")).json();

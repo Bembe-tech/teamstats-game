@@ -1,7 +1,8 @@
 // TeamStats.Pro: the player's panel against our bot, over the whole screen (Bembe 2026-12-30): skill rating, statistics,
 // own replays, the ranking of players and the bot's speedrun. Opened by BOT in the home menu (TspHomeMenu.ts), only for
 // the permission TRAINER. teamstats/trainer-stats.cjs counts everything here, from the matches played since it exists.
-// Other players' matches are not here, not even for an admin: they are in the admin panel of teamstats.pro.
+// An admin can open the page of any player as that player sees it, to read only (Bembe 2027-01-01): `of`. The server
+// gives it to nobody else. Everybody's matches in one list are in the admin panel of teamstats.pro.
 import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
 import { html, LitElement, nothing, svg, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -71,6 +72,8 @@ interface RankedPlayer {
   form: Result[];
   last: number;
   me: boolean;
+  /** Only for an admin. */
+  user?: string;
 }
 type Best = { gameID: string; value: number } | null;
 interface Profile {
@@ -249,6 +252,14 @@ const STYLE = `
 .tsb-narrow{max-width:1100px;margin:0 auto}
 .tsb-how{margin-top:20px;color:#b9c4d6;font-size:14px}
 .tsb-how p+p{margin-top:6px}
+.tsb-view{margin:0 0 12px auto;color:#b9c4d6;font-size:14px}
+.tsb-view+.tsb-admin{margin-left:0}
+.tsb-view select{max-width:220px;margin-inline-start:8px;padding:9px 10px;border:1px solid #2b3852;border-radius:4px;background:#141d30;color:#fff;font:700 14px/1.2 "Inter",sans-serif}
+.tsb-of{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:11px 40px;background:#ffd166;color:#1d1603;font-size:15px}
+.tsb-of button{margin-left:auto;padding:9px 16px;border:0;border-radius:4px;background:#1d1603;color:#fff;font:700 14px/1.2 "Inter",sans-serif;cursor:pointer}
+.tsb-of button:hover{background:#43350c}
+.tsb-who{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:#57e6ff88;text-underline-offset:4px;cursor:pointer}
+.tsb-who:hover{color:#57e6ff}
 @media (max-width:1439px){
   .tsb-over{grid-template-columns:320px minmax(0,1fr)}
   .tsb-over>.tsb-col:last-child{grid-column:1/-1;grid-template-columns:1fr 1fr;align-items:start}
@@ -258,7 +269,8 @@ const STYLE = `
   .tsb-back,.tsb-name{margin-bottom:0}.tsb-name{font-size:32px}
   .tsb-tabs{order:3;width:calc(100% + 32px);margin:4px -16px 0;padding:0 8px}
   .tsb-tabs button{padding:12px 10px;font-size:15px}
-  .tsb-admin{margin-bottom:0;font-size:13px}
+  .tsb-admin,.tsb-view{margin-bottom:0;font-size:13px}
+  .tsb-of{padding:10px 16px}
   .tsb-body{padding:14px 12px max(24px,env(safe-area-inset-bottom))}
   .tsb-over,.tsb-two,.tsb-over>.tsb-col:last-child{grid-template-columns:minmax(0,1fr);gap:14px}
   .tsb-over>.tsb-col:nth-child(2){order:-1}
@@ -291,6 +303,10 @@ export class TspTrainerPanel extends LitElement {
   /** The match whose statistics are open, and the one whose comment is being written. */
   @state() private open = "";
   @state() private writing = "";
+  /** Whose page an admin looks at; empty for the own one. */
+  @state() private of = "";
+  /** That player's matches. Not in `info`: the home menu sets it again with the admin's own. */
+  @state() private theirs: TrainerGame[] = [];
   private timer = 0;
   private resize: ResizeObserver | null = null;
 
@@ -323,22 +339,85 @@ export class TspTrainerPanel extends LitElement {
     this.drawRating();
   }
 
+  private get games(): TrainerGame[] {
+    return this.of ? this.theirs : (this.info.games ?? []);
+  }
+
   private async load() {
     window.clearTimeout(this.timer);
+    const of = this.of;
+    const query = of && `?of=${encodeURIComponent(of)}`;
     try {
       const [info, me] = await Promise.all([
-        trainerInfo(),
-        api<Profile>("/stats"),
+        trainerInfo(query),
+        api<Profile>("/stats" + query),
       ]);
-      if (info.trainer) this.info = info;
+      if (of !== this.of) return; // another page was opened meanwhile
+      if (of) {
+        if (!info.trainer) throw new Error("no matches");
+        this.theirs = info.games ?? [];
+      } else if (info.trainer) this.info = info;
       this.me = me;
       this.failed = false;
     } catch {
+      if (of !== this.of) return;
       this.failed = this.me === null;
     }
     // the numbers of a match come a moment after it
     if ((this.me?.waiting ?? 0) > 0 && this.isConnected)
       this.timer = window.setTimeout(() => void this.load(), POLL_MS);
+  }
+
+  /** Another player's page for an admin, or back to the own one. Nothing of the last one stays on the screen. */
+  private view(user: string) {
+    if (user === this.info.user) user = "";
+    if (user === this.of) return;
+    this.of = user;
+    this.me = null;
+    this.failed = false;
+    this.theirs = [];
+    this.filter = "all";
+    this.shown = PAGE;
+    this.open = this.writing = "";
+    this.go(
+      this.tab === "stats" || this.tab === "replays" ? this.tab : "overview",
+    );
+    void this.load();
+  }
+
+  /** A name in the ranking; for an admin it opens that player's page. */
+  private nick(p: RankedPlayer) {
+    const { user } = p;
+    return user === undefined || p.me
+      ? p.player
+      : html`<button
+          type="button"
+          class="tsb-who"
+          title=${text("view_open", { name: p.player })}
+          @click=${() => this.view(user)}
+        >
+          ${p.player}
+        </button>`;
+  }
+
+  /** The admin's choice of a player; also of those without a counted match, who are not in the ranking. */
+  private chooser() {
+    const players = this.info.players ?? [];
+    if (!this.info.admin || players.length === 0) return nothing;
+    return html`<label class="tsb-view"
+      >${text("view_as")}<select
+        .value=${this.of}
+        @change=${(e: Event) => this.view((e.target as HTMLSelectElement).value)}
+      >
+        <option value="" ?selected=${this.of === ""}>${text("view_me")}</option>
+        ${players.map(
+          (p) =>
+            html`<option value=${p.user} ?selected=${this.of === p.user}>
+              ${p.player}
+            </option>`,
+        )}
+      </select></label
+    >`;
   }
 
   private go(tab: Tab) {
@@ -347,7 +426,7 @@ export class TspTrainerPanel extends LitElement {
   }
 
   private showMatch(gameID: string) {
-    const games = this.info.games ?? [];
+    const { games } = this;
     this.filter = "all";
     this.shown = Math.max(
       PAGE,
@@ -697,10 +776,14 @@ export class TspTrainerPanel extends LitElement {
     const last = me.rating.history.slice(-6).reverse();
     return html`<div class="tsb-over">
       <div class="tsb-col">
-        <section class="tsb-card">
-          <h3>${translateText("tsp_trainer.title")}</h3>
-          <tsp-trainer only="duel" .info=${this.info}></tsp-trainer>
-        </section>
+        ${
+          this.of
+            ? nothing
+            : html`<section class="tsb-card">
+                <h3>${translateText("tsp_trainer.title")}</h3>
+                <tsp-trainer only="duel" .info=${this.info}></tsp-trainer>
+              </section>`
+        }
         <section class="tsb-card">
           <h3>${text("last_matches")}</h3>
           ${
@@ -756,7 +839,7 @@ export class TspTrainerPanel extends LitElement {
                         html`<div class=${p.me ? "me" : ""}>
                           <span class="tsb-num">${i + 1}</span
                           ><span class="tsb-nick"
-                            ><span class="tsb-cut">${p.player}</span
+                            ><span class="tsb-cut">${this.nick(p)}</span
                             >${this.fresh(p, me)}</span
                           ><span class="tsb-num">${p.rating}</span>
                         </div>`,
@@ -921,7 +1004,10 @@ export class TspTrainerPanel extends LitElement {
       <div class="tsb-act">
         ${
           g.replay
-            ? html`<a class="tst-btn" href=${"/game/" + g.gameID + "?replay"}
+            ? html`<a
+                class="tst-btn"
+                href=${"/game/" + g.gameID + "?replay"}
+                target=${this.of ? "_blank" : "_self"}
                 >${translateText("tsp_home.watch")}</a
               >`
             : html`<span
@@ -939,7 +1025,7 @@ export class TspTrainerPanel extends LitElement {
           ${translateText(open ? "tsp_trainer.stats_hide" : "tsp_trainer.stats_button")}
         </button>
         ${
-          this.writing === g.gameID
+          this.of || this.writing === g.gameID
             ? nothing
             : html`<button
                 type="button"
@@ -978,7 +1064,7 @@ export class TspTrainerPanel extends LitElement {
 
   private replays(me: Profile) {
     const rated = new Map(me.rating.history.map((m) => [m.gameID, m]));
-    const all = this.info.games ?? [];
+    const all = this.games;
     const games = all.filter(
       (g) =>
         this.filter === "all" ||
@@ -1058,7 +1144,7 @@ export class TspTrainerPanel extends LitElement {
                       (p, i) =>
                         html`<tr class=${p.me ? "me" : ""}>
                           <td>${i + 1}</td>
-                          <td class="l">${p.player}${this.fresh(p, me)}</td>
+                          <td class="l">${this.nick(p)}${this.fresh(p, me)}</td>
                           <td class="tsb-num">${p.rating}</td>
                           <td class="l tsb-wide">${this.badge(p.tier)}</td>
                           <td>${p.games}</td>
@@ -1169,6 +1255,7 @@ export class TspTrainerPanel extends LitElement {
                 </button>`,
             )}
           </nav>
+          ${this.chooser()}
           ${
             this.info.admin
               ? html`<a
@@ -1181,6 +1268,25 @@ export class TspTrainerPanel extends LitElement {
               : nothing
           }
         </header>
+        ${
+          this.of
+            ? html`<div class="tsb-of" role="status">
+                <span
+                  ><b
+                    >${text("view_now", {
+                      name:
+                        this.info.players?.find((p) => p.user === this.of)
+                          ?.player ?? "?",
+                    })}</b
+                  >
+                  ${text("view_hint")}</span
+                >
+                <button type="button" @click=${() => this.view("")}>
+                  ${text("view_back")}
+                </button>
+              </div>`
+            : nothing
+        }
         <div class="tsb-body">
           <div class="tsb-in tst">${this.content()}</div>
         </div>

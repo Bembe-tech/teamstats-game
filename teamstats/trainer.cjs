@@ -2,6 +2,7 @@
 // TRAINER on teamstats.pro (admins always) get a window on the home page (src/client/TspTrainer.ts):
 // pick a 1v1 map and Normal or Compact, play the bot, then write what it did wrong.
 //   GET  /api/tsp/trainer          may I see it, the maps, my games (an admin's own too)
+//   ...?of=<account>               here and on /stats, admin only: the same as that player gets it (Bembe 2027-01-01)
 //   POST /api/tsp/trainer/start    { map, compact } -> { gameID }; the lobby starts when the player is in
 //   POST /api/tsp/trainer/comment  { gameID, text }
 //   GET  /api/tsp/trainer also tells how fast the bot is in speedruns (bot-speedruns.json, below)
@@ -503,6 +504,15 @@ module.exports = function trainer({ dir, build, ...front }) {
     });
   }
 
+  /** Everybody else with a finished game, the last to play first: whose page an admin can open. */
+  function players(uid) {
+    const all = new Map();
+    for (const g of finished().sort((a, b) => b.end - a.end))
+      if (g.user !== uid && !all.has(g.user))
+        all.set(g.user, { user: g.user, player: g.player });
+    return [...all.values()];
+  }
+
   /** Matches out of the statistics, back in, or deleted: the rating and the ranking are counted anew each time. */
   async function change(req, res) {
     const b = await front.readJson(req, 20000);
@@ -642,11 +652,23 @@ module.exports = function trainer({ dir, build, ...front }) {
         else front.sendJson(res, 403, { error: "No permission." });
         return true;
       }
+      // an admin looks at another player's page; it is only for reading, so POST knows nothing of it
+      const of = req.method === "GET" ? u.searchParams.get("of") : null;
+      if (of !== null && !me.admin) {
+        front.sendJson(res, 403, { error: "No permission." });
+        return true;
+      }
+      if (of !== null && !finished().some((g) => g.user === of)) {
+        front.sendJson(res, 404, { error: "not found" });
+        return true;
+      }
+      const whose = of ?? uid;
       if (op === "GET ") {
-        const games = finished().filter((g) => g.user === uid);
+        const games = finished().filter((g) => g.user === whose);
         front.sendJson(res, 200, {
           trainer: true,
           admin: me.admin,
+          ...(me.admin && { user: uid, players: players(uid) }),
           bot: String(bot.version),
           speedruns: speedrunStats(),
           maps: MAPS,
@@ -672,11 +694,12 @@ module.exports = function trainer({ dir, build, ...front }) {
             g
               ? await analysis.match(g)
               : await panel.profile(
-                  uid,
+                  whose,
                   finished(),
                   since,
                   analysis.numbers,
                   chart,
+                  me.admin,
                 ),
           );
       } else if (op === "GET /report" && me.admin)
