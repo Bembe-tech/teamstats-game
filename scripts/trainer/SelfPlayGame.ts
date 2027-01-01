@@ -24,6 +24,7 @@ import {
   setTrainerPolicyFor,
   TrainerPolicy,
 } from "@openfront/engine/execution/nation/TrainerPolicy";
+import { RetreatExecution } from "@openfront/engine/execution/RetreatExecution";
 import { Game, Player } from "@openfront/engine/game/Game";
 import { createGame } from "@openfront/engine/game/GameImpl";
 import { createNationsForGame } from "@openfront/engine/game/NationCreation";
@@ -46,6 +47,9 @@ export interface SelfPlayGame {
   // The baiter also sends everything once, at this tick of play or as soon after it as the two
   // meet with armies about even (Franquito, 2026-12-31: at 1:28)
   rushAt?: number;
+  // The baiter plays like the people who beat bots 2.14 and 2.15 (2027-01-01): from this tick of
+  // play on, whenever the armies are about even, all of it goes in and comes back after 3 s
+  allInFrom?: number;
   // Only this many ticks of play (after the spawn phase); the whole game when unset.
   stopAfter?: number;
 }
@@ -64,14 +68,41 @@ export interface SelfPlayResult {
 
 // Bait: from 3:20, every 30 s, 12% of the troops when the armies at home are about even.
 // Strike: 92% of them once the other home army is under 40% of ours (at most every 15 s).
-function baiting(game: Game, side: "A" | "B", rushAt?: number) {
+function baiting(
+  game: Game,
+  side: "A" | "B",
+  rushAt?: number,
+  allInFrom?: number,
+) {
   const start = game.ticks();
   let lastBait = 0;
   let lastStrike = 0;
   let rushed = rushAt === undefined;
+  let lastAllIn = -Infinity;
   return (a: Player, b: Player) => {
     const now = game.ticks() - start;
     const [us, them] = side === "A" ? [a, b] : [b, a];
+    if (allInFrom !== undefined) {
+      if (now - lastAllIn === 30) {
+        for (const attack of us.outgoingAttacks()) {
+          if (attack.target() !== them || attack.retreating()) continue;
+          attack.orderRetreat();
+          game.addExecution(new RetreatExecution(us, attack.id()));
+        }
+      }
+      if (
+        now >= allInFrom &&
+        now - lastAllIn >= 600 &&
+        us.sharesBorderWith(them) &&
+        us.troops() >= them.troops() * 0.95
+      ) {
+        lastAllIn = now;
+        game.addExecution(
+          new AttackExecution(Math.floor(us.troops() * 0.98), us, them.id()),
+        );
+      }
+      return;
+    }
     if (
       !rushed &&
       now >= rushAt! &&
@@ -208,7 +239,9 @@ export async function runSelfPlayGame(
   const share: Record<"A" | "B", number[]> = { A: [], B: [] };
   const land: Record<"A" | "B", number[]> = { A: [], B: [] };
   const bait =
-    g.baiter === undefined ? null : baiting(game, g.baiter, g.rushAt);
+    g.baiter === undefined
+      ? null
+      : baiting(game, g.baiter, g.rushAt, g.allInFrom);
   while (game.ticks() < end && a.isAlive() && b.isAlive()) {
     if (bait !== null) bait(a, b);
     step();

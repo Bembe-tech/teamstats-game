@@ -2360,12 +2360,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (spare < 1) return false;
     // Kris's bait (aH22p3QdNc, 2026-12-30): 36k in, our whole 206k went back into his 191k at
     // home, took little and left us with 30k. Far more than they keep, or only stop it.
-    const edge =
-      trainerAttackPlan(this.game, this.player.name())?.defendEdge ?? 1;
+    const plan = trainerAttackPlan(this.game, this.player.name());
+    // Mortality, Bloodrite and Miho Nishizumi (2027-01-01): all of theirs in, called back after 3 s.
+    // Our whole army met it one for one and was gone, and the land fell all the same; kept at home
+    // it held as much land and was three times as big after it
+    const part = incoming >= troops * 0.5 ? (plan?.defendPart ?? 1) : 1;
     const send =
-      spare >= need + attacker.troops() * edge
+      spare >= need + attacker.troops() * (plan?.defendEdge ?? 1)
         ? spare
-        : Math.min(spare, need * 1.1);
+        : Math.min(spare, need * 1.1) * part;
+    if (send < 1) return true;
     this.game.addExecution(
       new AttackExecution(Math.floor(send), this.player, attacker.id()),
     );
