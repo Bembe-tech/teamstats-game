@@ -112,7 +112,14 @@ interface Profile {
   ranking: RankedPlayer[];
 }
 
-const TABS = ["overview", "stats", "replays", "ranking", "speedrun"] as const;
+const TABS = [
+  "overview",
+  "stats",
+  "replays",
+  "ranking",
+  "duo",
+  "speedrun",
+] as const;
 type Tab = (typeof TABS)[number];
 const FILTERS = ["all", "win", "lost"] as const;
 const TIER_COLOR: Record<Tier, string> = {
@@ -1185,6 +1192,14 @@ export class TspTrainerPanel extends LitElement {
   }
 
   private content() {
+    if (this.tab === "duo")
+      return html`<section
+        class="tsb-card"
+        style="max-width:760px;margin:0 auto"
+      >
+        <h3>${translateText("tsp_trainer.duo_title")}</h3>
+        <tsp-trainer only="duo" .info=${this.info}></tsp-trainer>
+      </section>`;
     if (this.tab === "speedrun")
       return html`<section
         class="tsb-card"

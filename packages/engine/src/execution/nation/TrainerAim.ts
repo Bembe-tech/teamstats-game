@@ -1,6 +1,7 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { Structures, UnitType } from "@openfront/engine-api/game/GameTypes";
 import { Game, Player, Unit } from "../../game/Game";
+import { duoPartner } from "./TrainerDuo";
 
 type Bomb = UnitType.AtomBomb | UnitType.HydrogenBomb;
 
@@ -31,6 +32,14 @@ const SIDES: readonly (readonly [number, number])[] = [
   [-0.707, -0.707],
 ];
 
+/** Ours and, in a 2v2, the partner's: no bomb comes down on either. */
+const friendly = (game: Game, player: Player): Unit[] => {
+  const partner = duoPartner(game, player);
+  return partner === null
+    ? buildings(player)
+    : [...buildings(player), ...buildings(partner)];
+};
+
 const buildings = (p: Player): Unit[] =>
   p.units().filter((u) => Structures.has(u.type()));
 
@@ -55,7 +64,7 @@ export function hitsOwnBuilding(
   type: Bomb,
 ): boolean {
   const outer = game.config().nukeMagnitudes(type).outer;
-  return buildings(player).some(
+  return friendly(game, player).some(
     (u) => game.euclideanDistSquared(u.tile(), tile) < outer * outer,
   );
 }
@@ -86,7 +95,8 @@ export function trainerAim(
 ): TileRef | null {
   const outer = game.config().nukeMagnitudes(type).outer;
   const outer2 = outer * outer;
-  const ours = buildings(player);
+  const ours = friendly(game, player);
+  const partner = duoPartner(game, player);
   const theirs = buildings(opponent).filter((u) => !doomed(u));
   const spots: { tile: TileRef; worth: number }[] = [];
   const seen = new Set<TileRef>();
@@ -150,7 +160,7 @@ export function trainerAim(
         if (d2 <= outer2) all++;
         if (!game.isValidCoord(cx + dx, cy + dy)) continue;
         const owner = game.owner(game.ref(cx + dx, cy + dy));
-        if (owner === player) {
+        if (owner === player || (partner !== null && owner === partner)) {
           if (d2 <= outer2) own++;
           else soon++;
         } else if (d2 <= outer2 && owner === opponent) land++;

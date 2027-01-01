@@ -10,7 +10,7 @@ import { registeredSite } from "./ClusterCheckin";
 import { deploymentLastActiveAt } from "./DeploymentActivity";
 import { logger } from "./Logger";
 import { ServerEnv } from "./ServerEnv";
-import { sendToSite } from "./SiteLink";
+import { sendToSite, siteUsers } from "./SiteLink";
 
 const log = logger.child({ component: "Archive" });
 
@@ -143,7 +143,14 @@ async function sendRecordToFront(record: GameRecord) {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/internal/game-record`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-tsp-internal": key },
+      headers: {
+        "Content-Type": "application/json",
+        "x-tsp-internal": key,
+        // who may see a match against our bots; never in the record itself, which others can read
+        ...(record.info.config.trainerBotName !== undefined && {
+          "x-tsp-users": JSON.stringify(siteUsers(record)),
+        }),
+      },
       body: JSON.stringify(record, replacer),
       signal: AbortSignal.timeout(20000),
     });

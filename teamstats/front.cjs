@@ -1029,7 +1029,15 @@ function withoutReports(gz) {
   delete rec.info.reports;
   return zlib.gzipSync(JSON.stringify(rec));
 }
-async function storeRecord(rec) {
+// clientID -> site account of the players of a match against our bots (Archive.ts)
+function usersOf(req) {
+  try {
+    return JSON.parse(String(req.headers["x-tsp-users"] || "{}")) || {};
+  } catch {
+    return {};
+  }
+}
+async function storeRecord(rec, users) {
   const id = String(rec?.info?.gameID || "");
   if (!RECORDS_DIR || !/^[A-Za-z0-9]{4,16}$/.test(id)) return false;
   // persistent ids are private (OpenFront's API scrubs them too)
@@ -1047,7 +1055,7 @@ async function storeRecord(rec) {
       )
       .catch((e) => console.error("Cannot keep player reports:", e.message));
   delete rec.info.reports;
-  if (trainer.isTrainerRecord(rec)) return trainer.store(rec);
+  if (trainer.isTrainerRecord(rec)) return trainer.store(rec, users);
   const gz = zlib.gzipSync(Buffer.from(JSON.stringify(rec)));
   await fs.promises.writeFile(recordFile(id), gz);
   recordIndex = recordIndex.filter((g) => g.gameID !== id);
@@ -1076,13 +1084,16 @@ const trainer = require("./trainer.cjs")({
   build: String(process.env.GIT_COMMIT || ""),
   playable,
   userId: (req) => userId(req),
+  userName: (req) => short(siteUser(req)?.name || "Player", 20),
+  lobbyRows: (rooms) => openLobbyRows(rooms),
   siteCall: (p, body) => siteCall(p, body),
   readTicket: (t, aud) => readTicket(t, aud),
   readJson: (req, max) => readJson(req, max),
   sendJson: (res, code, v) => sendJson(res, code, v),
   // A lobby without a host (it starts by itself when its one seat is taken), made by the admin bot's
   // door of a worker: the page itself can never set the bot's part of a game's settings.
-  async createGame(config) {
+  // With `where`, also the worker's port: { gameID, port }.
+  async createGame(config, where = false) {
     const port = WORKER_BASE + Math.floor(Math.random() * NUM_WORKERS);
     try {
       const r = await fetch(
@@ -1098,7 +1109,8 @@ const trainer = require("./trainer.cjs")({
         },
       );
       const j = await r.json();
-      if (r.ok && j.gameID) return String(j.gameID);
+      if (r.ok && j.gameID)
+        return where ? { gameID: String(j.gameID), port } : String(j.gameID);
       console.error("Trainer game refused:", r.status, j.error);
     } catch (e) {
       console.error("Cannot make a trainer game:", e.message);
@@ -1783,7 +1795,7 @@ location.replace(${scriptJson(safeTo)});
           console.error("Traffic game stat refused:", r.status, r.body?.error);
       });
     try {
-      return sendJson(res, 200, { ok: await storeRecord(rec) });
+      return sendJson(res, 200, { ok: await storeRecord(rec, usersOf(req)) });
     } catch (e) {
       console.error("Cannot store game record:", e.message);
       return sendJson(res, 500, { error: "cannot store" });

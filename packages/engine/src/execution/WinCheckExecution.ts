@@ -210,6 +210,23 @@ export class WinCheckExecution implements Execution {
       }
     }
 
+    // 2v2 against our bots: over the moment both of a side are gone, like the 1v1 in checkWinnerFFA
+    if (this.mg.config().gameConfig().trainerBotName !== undefined) {
+      const spawned = this.mg
+        .allPlayers()
+        .filter((p) => p.type() !== PlayerType.Bot && p.hasSpawned());
+      const sides = new Set(spawned.map((p) => p.team()));
+      const alive = new Set(
+        spawned.filter((p) => p.isAlive()).map((p) => p.team()),
+      );
+      const [winner] = alive;
+      if (sides.size === 2 && alive.size === 1 && winner !== null) {
+        this.mg.setWinner(winner, this.mg.stats().stats());
+        this.active = false;
+        return;
+      }
+    }
+
     const teamToTiles = new Map<Team, number>();
     for (const player of this.mg.players()) {
       const team = player.team();

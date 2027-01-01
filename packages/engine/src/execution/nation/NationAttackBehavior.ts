@@ -63,6 +63,14 @@ import { speedrunPlan, speedrunReserve, speedrunShare } from "./SpeedrunFinish";
 import { tribesToCoast } from "./TrainerCoast";
 import { findTrainerCut } from "./TrainerCut";
 import { TribeRace } from "./TrainerDeny";
+import {
+  duoArmy,
+  duoHelp,
+  duoKeep,
+  duoPartner,
+  duoThreat,
+  isTrainerDuo,
+} from "./TrainerDuo";
 import { trainerIslands } from "./TrainerIslands";
 import { trainerNeck } from "./TrainerNeck";
 import {
@@ -325,9 +333,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (plan.contactRatio !== null && this.trainerContact()) {
       // Bane (2026-12-29): "stayed too high on troops early". Enough against what they
       // have at home, never more than contactShare; the rest goes into tribes
-      const opponent = trainerOpponentOf(this.game, this.player);
+      const army = isTrainerDuo(this.game)
+        ? duoThreat(this.game, this.player)
+        : (trainerOpponentOf(this.game, this.player)?.troops() ?? 0);
       const max = this.game.config().maxTroops(this.player);
-      const share = ((opponent?.troops() ?? 0) * plan.contactRatio) / max;
+      const share = (army * plan.contactRatio) / max;
       return Math.min(
         plan.contactShare ?? 0.6,
         Math.max(this.siloRace(plan) ?? plan.homeShare, share),
@@ -370,7 +380,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const opponent = trainerOpponentOf(this.game, this.player);
       this.contact = {
         tick: now,
-        on: opponent !== null && this.player.sharesBorderWith(opponent),
+        on: isTrainerDuo(this.game)
+          ? duoThreat(this.game, this.player) > 0
+          : opponent !== null && this.player.sharesBorderWith(opponent),
       };
     }
     return this.contact.on;
@@ -950,8 +962,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.recallBank(plan);
     if (this.retaliate()) return;
     this.annexWalledInBots();
+    // In a 2v2 both can be our neighbours: trainerOpponentOf picks the one to fight
     const opponent =
-      enemies.find((e) => e.type() !== PlayerType.Bot) ??
+      (isTrainerDuo(this.game)
+        ? undefined
+        : enemies.find((e) => e.type() !== PlayerType.Bot)) ??
       trainerOpponentOf(this.game, this.player);
     if (opponent !== null && this.trainerHydroFollowUp(opponent)) return;
     if (opponent !== null) this.trainerShaves(opponent, plan);
@@ -976,13 +991,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
       (plan.spent <= 0 ||
         this.player.troops() >=
           this.game.config().maxTroops(this.player) * 0.12) &&
-      this.player.troops() >=
-        opponent.troops() *
+      this.player.troops() - duoKeep(this.game, this.player, opponent) >=
+        duoArmy(this.game, this.player, opponent) *
           this.crushRatio(opponent, plan) *
           this.frontCost(opponent, plan) &&
       !this.player.outgoingAttacks().some((a) => a.target() === opponent)
     ) {
-      const keep = this.game.config().maxTroops(this.player) * this.expandRatio;
+      const keep = Math.max(
+        this.game.config().maxTroops(this.player) * this.expandRatio,
+        duoKeep(this.game, this.player, opponent),
+      );
       const troops = Math.floor(this.player.troops() - keep);
       if (troops > 0) {
         this.game.addExecution(
@@ -1105,15 +1123,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
             .reduce((sum, a) => sum + a.troops(), 0)
         : 0;
     const home = this.player.troops();
-    const ours = home + landed;
-    const theirs = opponent.troops();
+    const other = duoKeep(this.game, this.player, opponent);
+    const ours = home + landed - other;
+    const theirs = duoArmy(this.game, this.player, opponent);
     const full = ours >= max * TRAINER_FULL && ours >= theirs * plan.fullEdge;
     const cost = this.frontCost(opponent, plan);
     if (ours < theirs * plan.press * cost && !(full && cost < 1.5)) return;
     // Mortality and Franquito (2026-12-31): three strikes into an even army left 60-70k at home,
     // and all of theirs came back at once
     const troops = Math.floor(
-      home - Math.max(max * 0.1, theirs * plan.strikeKeep),
+      home - Math.max(max * 0.1, theirs * plan.strikeKeep, other),
     );
     if (troops <= 0) return;
     this.lastStrike = now;
@@ -1332,6 +1351,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const map = this.game.map();
     const nbuf = this.nbuf;
     const bots = new Map<Player, number>();
+    const duo = isTrainerDuo(this.game);
     let open = 0;
     let shut = 0;
     let shore = false;
@@ -1349,7 +1369,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         }
         const owner = this.game.owner(nb);
         if (owner === this.player || !owner.isPlayer()) continue;
-        if (owner === opponent) toOpponent = true;
+        if (owner === opponent || (duo && this.isEnemyPlayer(owner)))
+          toOpponent = true;
         else if (owner.type() === PlayerType.Bot) {
           toOpen = true;
           bots.set(owner, (bots.get(owner) ?? 0) + 1);
@@ -2244,7 +2265,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       (difficulty === Difficulty.Hard ||
         difficulty === Difficulty.Impossible) &&
-      this.isFFA() &&
+      (this.isFFA() || isTrainerDuo(this.game)) &&
       this.player.sharesBorderWith(attacker)
     ) {
       return this.sendRetaliation(attacker);
@@ -2457,7 +2478,17 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.botAttackTroopsSent = 0;
     const holds = trainerAttackPlan(this.game, this.player.name());
     if (holds !== null && this.trainerHolds(holds)) return false;
-    const bots = this.neighboringBots();
+    let bots = this.neighboringBots();
+    // In a 2v2 the partner's tribes are the partner's: twice the troops at one tribe were wasted
+    const partner = duoPartner(this.game, this.player);
+    if (partner !== null && bots.length > 0) {
+      const attacks = (p: Player, bot: Player) =>
+        p.outgoingAttacks().some((a) => a.target() === bot);
+      bots = bots.filter(
+        (b) => attacks(this.player, b) || !attacks(partner, b),
+      );
+      if (bots.length === 0) return false;
+    }
     // TRAINER.PRO: a tribe that took a city used to be left alone until we had rebuilt one
     // cheaper; tribes now tear a taken city down within ~10 s (Bembe lost his opponent's
     // city that way, 2026-11-01), so it is taken back at once (ranked first below).
@@ -3049,6 +3080,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // In team games, nations should be willing to attack/boat into stronger
   // enemies - they can rely on teammates to donate. In FFA, going after
   // someone significantly stronger is usually a losing proposition.
+  private isEnemyPlayer(p: Player): boolean {
+    return p.type() !== PlayerType.Bot && !this.player.isFriendly(p);
+  }
+
+  /** 2v2 (Bembe, 2027-01-01): troops for the partner while it is being overrun. Called every tick. */
+  trainerHelpPartner(): void {
+    if (this.game.ticks() % 10 !== 0) return;
+    const partner = duoPartner(this.game, this.player);
+    if (partner === null) return;
+    const troops = duoHelp(this.game, this.player);
+    if (troops <= 0) return;
+    this.game.addExecution(
+      new DonateTroopsExecution(this.player, partner.id(), troops),
+    );
+  }
+
   private isFFA(): boolean {
     return this.game.config().gameConfig().gameMode === GameMode.FFA;
   }

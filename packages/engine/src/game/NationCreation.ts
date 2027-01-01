@@ -1,5 +1,6 @@
 import {
   Cell,
+  GameMode,
   Nation,
   PlayerInfo,
   PlayerType,
@@ -41,12 +42,14 @@ export function createNationsForGame(
   // TRAINER.PRO: the opponent carries our name instead of a country.
   const botName = gameStart.config.trainerBotName;
   if (botName === undefined) return nations;
+  // 2v2 (Bembe, 2027-01-01): two of them on a team need different names
+  const duo = gameStart.config.gameMode === GameMode.Team && nations.length > 1;
   return nations.map(
-    (n) =>
+    (n, i) =>
       new Nation(
         n.spawnCell,
         new PlayerInfo(
-          botName,
+          duo ? `${botName} ${i + 1}` : botName,
           PlayerType.Nation,
           null,
           n.playerInfo.id,

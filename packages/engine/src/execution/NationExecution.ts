@@ -52,6 +52,7 @@ import {
   strongAttackRate,
   StrongNationBehavior,
 } from "./nation/StrongNationBehavior";
+import { duoSeat, duoSpawns, isTrainerDuo } from "./nation/TrainerDuo";
 import {
   isTrainerGame,
   learnedAttackRate,
@@ -99,6 +100,8 @@ export class NationExecution implements Execution {
   private spawnExecTick: number | null = null;
   // TRAINER.PRO: the human spawn tile our spot was picked against (we move when theirs does)
   private pickedAgainst: TileRef | undefined = undefined;
+  // 2v2: the first bot's spawn that ours was picked beside
+  private pickedBeside: TileRef | undefined = undefined;
   private emojiBehavior!: NationEmojiBehavior;
   private mirvBehavior!: NationMIRVBehavior;
   private attackBehavior!: NationAttackBehavior;
@@ -267,7 +270,15 @@ export class NationExecution implements Execution {
       if (this.mg.inSpawnPhase()) {
         const theirs = this.spawnRival()?.spawnTile();
         if (theirs === undefined && !this.spawnsFirst()) return;
-        if (theirs !== undefined && theirs === this.pickedAgainst) return;
+        // The second of two bots (2v2) also moves when the first one came too close, or waits for it
+        const partner = this.duoPartnerSpawn();
+        if (partner === "soon") return;
+        if (
+          theirs !== undefined &&
+          theirs === this.pickedAgainst &&
+          partner === this.pickedBeside
+        )
+          return;
         // Self-play: one pick, the two bots would chase each other
         if (this.player.hasSpawned() && !this.humanPlays()) return;
         if (
@@ -279,6 +290,7 @@ export class NationExecution implements Execution {
         const tile = this.trainerBestSpawn();
         if (tile === null) return;
         this.pickedAgainst = theirs;
+        this.pickedBeside = partner;
         this.mg.addExecution(
           new SpawnExecution(this.gameID, this.nation.playerInfo, tile),
         );
@@ -454,6 +466,7 @@ export class NationExecution implements Execution {
     this.attackBehavior.endTrainerRaid();
     this.attackBehavior.trainerPullOut();
     this.attackBehavior.trainerSea();
+    this.attackBehavior.trainerHelpPartner();
     if (ticks % this.attackRate !== this.attackTick) {
       this.attackBehavior.trainerTribes();
       // A silo of theirs gets its bomb within a second, before it fires at ours
@@ -623,9 +636,56 @@ export class NationExecution implements Execution {
   /** Whose spawn ours is picked against: the human, in self-play the other bot. */
   private spawnRival(): Player | undefined {
     const all = this.mg.allPlayers();
+    if (isTrainerDuo(this.mg)) {
+      // 2v2: one bot beside each of them, the second beside the first while there is only one
+      const humans = all
+        .filter((p) => p.type() === PlayerType.Human)
+        .sort((a, b) => a.smallID() - b.smallID());
+      const seat = duoSeat(this.mg, this.nation.playerInfo.id);
+      const rival = humans[seat] ?? humans[0];
+      if (rival !== undefined) return rival;
+      return all.find(
+        (p) =>
+          p.type() === PlayerType.Nation &&
+          this.player !== null &&
+          p !== this.player &&
+          !this.player.isOnSameTeam(p),
+      );
+    }
     return (
       all.find((p) => p.type() === PlayerType.Human) ??
       all.find((p) => p.type() === PlayerType.Nation && p !== this.player)
+    );
+  }
+
+  /** The first bot's spawn for the second one in a 2v2; "soon" while it is about to pick. */
+  private duoPartnerSpawn(): TileRef | "soon" | undefined {
+    if (!isTrainerDuo(this.mg) || !this.humanPlays()) return undefined;
+    if (duoSeat(this.mg, this.nation.playerInfo.id) === 0) return undefined;
+    const { partner } = this.duoSpawnsToAvoid();
+    if (partner !== undefined) return partner;
+    const first = this.mg
+      .allPlayers()
+      .filter((p) => p.type() === PlayerType.Human)
+      .sort((a, b) => a.smallID() - b.smallID())[0];
+    return first?.hasSpawned() ? "soon" : undefined;
+  }
+
+  private duoSpawnsToAvoid() {
+    return duoSpawns(this.mg, this.nation.playerInfo.id, this.spawnRival());
+  }
+
+  /** In a 2v2: too close to the other opponent or to the partner. */
+  private crowded(tile: TileRef, reach: number): boolean {
+    if (!isTrainerDuo(this.mg)) return false;
+    const { enemies, partner } = this.duoSpawnsToAvoid();
+    const within = (t: TileRef, d: number) =>
+      this.mg.euclideanDistSquared(tile, t) < d * d;
+    return (
+      enemies.some((e) => within(e, reach * 1.3)) ||
+      (partner !== undefined &&
+        duoSeat(this.mg, this.nation.playerInfo.id) > 0 &&
+        within(partner, reach * 2))
     );
   }
 
@@ -800,6 +860,7 @@ export class NationExecution implements Execution {
         if (!mg.isLand(t) || mg.hasOwner(t) || mg.isImpassable(t)) continue;
         // Not closer to them than the spot is
         if (away(t) < away(spot)) continue;
+        if (this.crowded(t, reach / 1.5)) continue;
         if (getSpawnTiles(mg, t, false).length < 10) continue;
         const s = score(t);
         if (s > bestScore) {
@@ -818,7 +879,8 @@ export class NationExecution implements Execution {
     const start = trainerSpawnReply(mg, humanTile, this.nation.playerInfo.name);
     if (start !== null) {
       const tile = nearestFreeLand(mg, start);
-      if (tile !== null) return tile;
+      const near = Math.round(Math.min(mg.width(), mg.height()) / 12);
+      if (tile !== null && !this.crowded(tile, near)) return tile;
     }
     const tribes = mg
       .allPlayers()
@@ -856,6 +918,7 @@ export class NationExecution implements Execution {
     let bestScore = -Infinity;
     for (const c of candidates) {
       if (!mg.isLand(c) || mg.hasOwner(c) || mg.isImpassable(c)) continue;
+      if (this.crowded(c, reach)) continue;
       if (getSpawnTiles(mg, c, false).length < 10) continue;
       let land = 0;
       for (const b of tribes) {

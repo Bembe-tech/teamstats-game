@@ -10,6 +10,7 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { Game, Player } from "../../game/Game";
+import { duoBombTarget, duoTarget, isTrainerDuo } from "./TrainerDuo";
 
 export interface TrainerPolicy {
   v: number;
@@ -521,12 +522,20 @@ export function isCompactMap(game: Game): boolean {
 /** The trainer bot's opponent: the human, else (self-play) the other nation. */
 export function trainerOpponentOf(game: Game, player: Player): Player | null {
   if (!isTrainerGame(game)) return null;
+  if (isTrainerDuo(game)) return duoTarget(game, player);
   const alive = game.players().filter((p) => p.isAlive() && p !== player);
   return (
     alive.find((p) => p.type() === PlayerType.Human) ??
     alive.find((p) => p.type() === PlayerType.Nation) ??
     null
   );
+}
+
+/** Whom the trainer bot bombs and guards its silos against: its opponent, in a 2v2 the more dangerous of the two. */
+export function trainerBombTarget(game: Game, player: Player): Player | null {
+  return isTrainerDuo(game)
+    ? duoBombTarget(game, player)
+    : trainerOpponentOf(game, player);
 }
 
 // Troops grow by (10 + troops^0.73 / 4) * (1 - troops / max), fastest at

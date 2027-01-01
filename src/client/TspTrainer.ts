@@ -1,11 +1,12 @@
 // TeamStats.Pro: our bot (Bembe 2026-12-28), 1v1 against it and how fast it is in speedruns. teamstats/trainer.cjs
 // answers here; only players with the permission TRAINER on teamstats.pro see any of it.
-//   <tsp-trainer>          the BOT window on the home page, 1v1 or Speedrun; with .only just one of them, as a part of the
+//   <tsp-trainer>          the BOT window on the home page, 1v1, 2v2 or Speedrun; with .only just one of them, as a part of the
 //                          player's full-screen panel (TspTrainerPanel.ts: rating, statistics, replays, ranking)
 //   <tsp-trainer-comment>  "What did the bot do wrong?" for one game, here and on the end screen
 import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, LitElement, nothing } from "lit";
+import type { PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { tspMe } from "./TspProfile";
 import { serverText } from "./utilities/ServerText";
@@ -25,6 +26,26 @@ export interface TrainerGame {
   comment?: string;
   replay: boolean;
 }
+
+/** A room where one player waits for another, to play two bots together (teamstats/trainer-duo.cjs). */
+interface DuoRoom {
+  gameID: string;
+  host: string;
+  map: string;
+  compact: boolean;
+  since: number;
+  mine: boolean;
+}
+interface DuoGame extends Omit<TrainerGame, "player" | "leftEarly"> {
+  players: string[];
+  /** False for an admin who was not in it. */
+  mine: boolean;
+}
+interface DuoInfo {
+  rooms: DuoRoom[];
+  games: DuoGame[];
+}
+type Shown = "duel" | "duo" | "speedrun";
 
 /** The bot's recorded speedruns, all of the version named here. */
 interface BotSpeedruns {
@@ -54,6 +75,7 @@ const PATH = "/api/tsp/trainer";
 const REPLAY_PLAYER = "https://teamstats.pro/replay-player.html?play=1&bot=";
 const CHOICE_KEY = "tsp.trainer.choice";
 const MAX_COMMENT = 3000;
+const ROOMS_MS = 4000;
 
 export async function api<T>(path: string, body?: object): Promise<T> {
   let r: Response;
@@ -106,7 +128,7 @@ export const STYLE = `
 .tst-bot{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
 .tst-bot h2{margin:0;font-size:58px;line-height:.85;letter-spacing:.04em;color:#fff}
 .tst-bot span{color:#57e6ff;font:700 16px/1 "Inter",sans-serif}
-.tst-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tst-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
 .tst-tabs button{padding:11px 14px;border:0;border-bottom:3px solid #2b3852;background:none;color:#b9c4d6;font:700 17px/1.2 "Inter",sans-serif;cursor:pointer}
 .tst-tabs button:hover{color:#fff}
 .tst-tabs button[aria-selected="true"]{border-color:#57e6ff;color:#fff}
@@ -134,6 +156,14 @@ a.tst-go{display:block;box-sizing:border-box;text-align:center;text-decoration:n
 .tst-go:hover{background:#8cefff}
 .tst :is(button,a,textarea):focus-visible{outline:2px solid #57e6ff;outline-offset:2px}
 .tst button:disabled{opacity:.6;cursor:default}
+.tst-rooms{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:14px 0 4px}
+.tst-room{display:flex;align-items:center;gap:12px;padding:9px 12px 9px 9px;border:1px solid #57e6ff;border-radius:6px;background:#12303c}
+.tst-room img{flex:none;width:72px;height:46px;border-radius:4px;object-fit:cover}
+.tst-room div{flex:1;min-width:0}
+.tst-room b{display:block;color:#fff;overflow-wrap:anywhere}
+.tst-room span{color:#cfe3ea;font-size:13px}
+.tst-room a{flex:none;padding:11px 16px;border-radius:4px;background:#57e6ff;color:#05222a;font:700 14px/1 "Inter",sans-serif;text-decoration:none}
+.tst-room a:hover{background:#8cefff}
 .tst-more{display:block;width:100%;margin-top:8px}
 .tst-err{margin-top:8px!important;color:#ffb4a8!important}
 .tst h3{margin:26px 0 6px;font:700 21px/1.1 "Rajdhani",sans-serif}
@@ -141,6 +171,7 @@ a.tst-go{display:block;box-sizing:border-box;text-align:center;text-decoration:n
 .tst-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .tst-row b{font-size:15px}
 .tst-row .tst-btn{padding:7px 12px;margin-left:auto}
+.tst-acts{display:flex;gap:8px;margin-left:auto}.tst-acts .tst-btn{margin:0}
 .tst-row .old{margin-left:auto}
 .tst-row span{color:#b9c4d6;font-size:13px}
 .tst-row .win{color:#7ee2a8;font-weight:700}.tst-row .loss{color:#ffb4a8;font-weight:700}
@@ -156,12 +187,20 @@ a.tst-go{display:block;box-sizing:border-box;text-align:center;text-decoration:n
 export class TspTrainerComment extends LitElement {
   @property() gameID = "";
   @property() text = "";
+  /** After a 2v2: a guest invited by link has no account to keep a comment for. */
+  @property({ type: Boolean }) duo = false;
+  @state() private guest = false;
   @state() private busy = false;
   @state() private saved = false;
   @state() private error = "";
 
   createRenderRoot() {
     return this;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (this.duo) void tspMe().then((me) => (this.guest = !me.loggedIn));
   }
 
   private async send() {
@@ -182,6 +221,7 @@ export class TspTrainerComment extends LitElement {
   }
 
   render() {
+    if (this.guest) return nothing;
     const id = `tst-c-${this.gameID}`;
     return html`<style>
         ${STYLE}
@@ -221,10 +261,14 @@ export class TspTrainerComment extends LitElement {
 
 @customElement("tsp-trainer")
 export class TspTrainer extends LitElement {
-  @property() only: "" | "duel" | "speedrun" = "";
+  @property() only: "" | Shown = "";
   @property({ attribute: false }) info: TrainerInfo = { trainer: false };
   @property({ attribute: false }) onMore: () => void = () => {};
-  @state() private tab: "duel" | "speedrun" = "duel";
+  @state() private tab: Shown = "duel";
+  @state() private duo: DuoInfo | null = null;
+  /** The 2v2 match whose comment is being written. */
+  @state() private writing = "";
+  private timer = 0;
   @state() private map = "Australia";
   @state() private compact = false;
   @state() private busy = false;
@@ -245,6 +289,35 @@ export class TspTrainer extends LitElement {
     }
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.clearTimeout(this.timer);
+    this.timer = 0;
+  }
+
+  protected updated(_: PropertyValues) {
+    // the open rooms, while somebody looks at them
+    if (this.shown === "duo" && this.timer === 0) void this.loadDuo();
+  }
+
+  private get shown(): Shown {
+    return this.only || this.tab;
+  }
+
+  private async loadDuo() {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      if (this.isConnected && this.shown === "duo") void this.loadDuo();
+    }, ROOMS_MS);
+    if (document.visibilityState !== "visible" && this.duo !== null) return;
+    try {
+      this.duo = await api<DuoInfo>("/duo");
+    } catch {
+      // asked again in a moment
+    }
+  }
+
   private async play() {
     this.busy = true;
     this.error = "";
@@ -255,8 +328,11 @@ export class TspTrainer extends LitElement {
       // not remembered
     }
     try {
-      const { gameID } = await api<{ gameID: string }>("/start", choice);
-      // the lobby starts by itself once this player is in
+      const { gameID } = await api<{ gameID: string }>(
+        this.shown === "duo" ? "/duo/start" : "/start",
+        choice,
+      );
+      // the lobby starts by itself once this player, in a 2v2 both, are in
       window.location.assign("/game/" + gameID);
     } catch (e) {
       this.error = (e as Error).message;
@@ -265,6 +341,7 @@ export class TspTrainer extends LitElement {
   }
 
   private start() {
+    const duo = this.shown === "duo";
     const maps = this.info.maps ?? [];
     const map = maps.includes(this.map) ? this.map : maps[0];
     if (map !== this.map && map !== undefined) this.map = map;
@@ -277,7 +354,8 @@ export class TspTrainer extends LitElement {
         ${translateText(name)}<small>${translateText(text)}</small>
       </button>`;
     return html`<div class="tst-box">
-      <p>${translateText("tsp_trainer.desc")}</p>
+      <p>${translateText(duo ? "tsp_trainer.duo_desc" : "tsp_trainer.desc")}</p>
+      ${duo ? this.rooms() : nothing}
       <div class="tst-maps" role="group">
         ${maps.map(
           (m) =>
@@ -302,19 +380,128 @@ export class TspTrainer extends LitElement {
         ?disabled=${this.busy}
         @click=${() => void this.play()}
       >
-        ${translateText(this.busy ? "tsp_common.loading" : "tsp_trainer.play")}
+        ${translateText(
+          this.busy
+            ? "tsp_common.loading"
+            : duo
+              ? "tsp_trainer.duo_create"
+              : "tsp_trainer.play",
+        )}
       </button>
       ${
         this.error
           ? html`<p class="tst-err" role="alert">${this.error}</p>`
           : nothing
       }
+      ${
+        duo
+          ? html`<p style="margin-top:10px">
+              ${translateText("tsp_trainer.duo_how")}
+            </p>`
+          : nothing
+      }
     </div>`;
+  }
+
+  /** Players who wait for a second one. */
+  private rooms() {
+    const rooms = this.duo?.rooms ?? [];
+    if (rooms.length === 0) return nothing;
+    return html`<div class="tst-rooms" role="status">
+      ${rooms.map(
+        (r) =>
+          html`<div class="tst-room">
+            <img src=${picture(r.map)} alt="" draggable="false" />
+            <div>
+              <b
+                >${
+                  r.mine
+                    ? translateText("tsp_trainer.duo_yours")
+                    : translateText("tsp_trainer.duo_waits", { name: r.host })
+                }</b
+              >
+              <span
+                >${r.map}${r.compact ? ` · ${translateText("tsp_trainer.compact")}` : ""}</span
+              >
+            </div>
+            <a href=${"/game/" + r.gameID}
+              >${translateText(r.mine ? "tsp_trainer.duo_back" : "tsp_trainer.duo_join")}</a
+            >
+          </div>`,
+      )}
+    </div>`;
+  }
+
+  /** The player's 2v2 matches, an admin sees everybody's; they count in no ranking. */
+  private duoGames() {
+    const games = this.duo?.games;
+    if (games === undefined) return nothing;
+    return html`<h3>${translateText("tsp_trainer.duo_games")}</h3>
+      ${
+        games.length === 0
+          ? html`<p>${translateText("tsp_trainer.duo_none")}</p>`
+          : games.map(
+              (g) =>
+                html`<div class="tst-game">
+                  <div class="tst-row">
+                    <b>${g.players.join(" + ")}</b>
+                    <span class=${g.result}
+                      >${translateText(
+                        g.result === "win"
+                          ? "tsp_trainer.duo_won"
+                          : g.result === "loss"
+                            ? "tsp_trainer.duo_lost"
+                            : "tsp_trainer.duo_left",
+                      )}</span
+                    >
+                    <span
+                      >${g.map}${g.compact ? ` · ${translateText("tsp_trainer.compact")}` : ""}
+                      · ${clock(g.duration)} ·
+                      ${translateText("tsp_trainer.bot_version", { v: g.bot })}</span
+                    >
+                    <div class="tst-acts">
+                      ${
+                        g.replay
+                          ? html`<a class="tst-btn" href=${"/game/" + g.gameID}
+                              >${translateText("tsp_trainer.duo_watch")}</a
+                            >`
+                          : nothing
+                      }
+                      ${
+                        g.mine && this.writing !== g.gameID
+                          ? html`<button
+                              type="button"
+                              class="tst-btn"
+                              @click=${() => (this.writing = g.gameID)}
+                            >
+                              ${translateText(g.comment ? "tsp_trainer.edit" : "tsp_trainer.duo_comment")}
+                            </button>`
+                          : nothing
+                      }
+                    </div>
+                  </div>
+                  ${
+                    this.writing === g.gameID
+                      ? html`<tsp-trainer-comment
+                          .gameID=${g.gameID}
+                          .text=${g.comment ?? ""}
+                          @trainer-comment=${() => {
+                            this.writing = "";
+                            void this.loadDuo();
+                          }}
+                        ></tsp-trainer-comment>`
+                      : g.comment
+                        ? html`<p class="tst-said">${g.comment}</p>`
+                        : nothing
+                  }
+                </div>`,
+            )
+      }`;
   }
 
   /** BOT, which version, and what it plays. */
   private head() {
-    const tab = (name: "duel" | "speedrun", text: string) =>
+    const tab = (name: Shown, text: string) =>
       html`<button
         type="button"
         role="tab"
@@ -337,6 +524,7 @@ export class TspTrainer extends LitElement {
       </div>
       <div class="tst-tabs" role="tablist">
         ${tab("duel", "tsp_trainer.tab_duel")}
+        ${tab("duo", "tsp_trainer.tab_duo")}
         ${tab("speedrun", "tsp_trainer.tab_speedrun")}
       </div>`;
   }
@@ -375,13 +563,14 @@ export class TspTrainer extends LitElement {
   }
 
   render() {
-    const shown = this.only || this.tab;
+    const { shown } = this;
     return html`<style>
         ${STYLE}
       </style>
       <div class="tst">
         ${this.only ? nothing : this.head()}
-        ${shown === "duel" ? this.start() : this.speedruns()}
+        ${shown === "speedrun" ? this.speedruns() : this.start()}
+        ${this.only === "duo" ? this.duoGames() : nothing}
         ${
           this.only
             ? nothing

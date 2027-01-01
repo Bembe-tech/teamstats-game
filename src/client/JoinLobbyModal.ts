@@ -445,7 +445,13 @@ export class JoinLobbyModal extends BaseModal {
     const statusLabel =
       secondsRemaining === null
         ? this.isPrivateLobby()
-          ? translateText("private_lobby.joined_waiting")
+          ? translateText(
+              // a room of a 2v2 against our bots has no host: it starts when full
+              this.gameConfig?.trainerBotName !== undefined &&
+                this.gameConfig.maxPlayers === 2
+                ? "tsp_trainer.duo_waiting"
+                : "private_lobby.joined_waiting",
+            )
           : translateText("public_lobby.waiting_for_players")
         : secondsRemaining > 0
           ? translateText("public_lobby.starting_in", {

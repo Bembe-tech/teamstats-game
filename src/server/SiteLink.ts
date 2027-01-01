@@ -3,9 +3,9 @@
 // socket as x-tsp-user (it drops any such header the browser sent); Worker.ts keeps it here by the
 // server-made clientID at join. At the end of a game Archive.ts turns the record into a short summary and
 // POSTs it to the front on this machine, which signs it and passes it on to the site.
-import { base64url } from "jose";
 import { decodePatternData } from "@openfront/shared/PatternDecoder";
 import type { GameRecord } from "@openfront/shared/WireSchemas";
+import { base64url } from "jose";
 import { logger } from "./Logger";
 
 const log = logger.child({ component: "SiteLink" });
@@ -39,7 +39,9 @@ export function siteVerified(
 export function siteAvatar(v: string | string[] | undefined): string | null {
   const s = Array.isArray(v) ? v[0] : v;
   return typeof s === "string" &&
-    /^https:\/\/(cdn\.discordapp\.com|teamstats\.pro\/avatar)\/[A-Za-z0-9_./?=-]{5,180}$/.test(s)
+    /^https:\/\/(cdn\.discordapp\.com|teamstats\.pro\/avatar)\/[A-Za-z0-9_./?=-]{5,180}$/.test(
+      s,
+    )
     ? s
     : null;
 }
@@ -135,6 +137,16 @@ export function rememberSiteUser(clientID: string, user: string | null) {
     const cutoff = Date.now() - KEEP_MS;
     for (const [k, v] of byClient) if (v.at < cutoff) byClient.delete(k);
   }
+}
+
+/** The site account of each player of this game who has one, by clientID. */
+export function siteUsers(record: GameRecord): Record<string, string> {
+  return Object.fromEntries(
+    record.info.players.flatMap((p) => {
+      const user = byClient.get(p.clientID)?.user;
+      return user ? [[p.clientID, user]] : [];
+    }),
+  );
 }
 
 function count(v: unknown): number {

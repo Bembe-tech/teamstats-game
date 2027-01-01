@@ -25,6 +25,8 @@ const keys = crypto.generateKeyPairSync("ed25519");
 const created: Record<string, unknown>[] = [];
 let front: ChildProcess;
 let base = "";
+/** Players connected to the open 2v2 rooms. */
+let inRoom = 1;
 let dir = "";
 const servers: http.Server[] = [];
 
@@ -133,6 +135,19 @@ beforeAll(async () => {
     );
   });
   const worker = await serve(async (req, res) => {
+    // a room of a 2v2, as the front asks for the list of open ones
+    const room = /^\/api\/game\/(\w+)(\/exists)?$/.exec(req.url ?? "");
+    if (room)
+      return res.end(
+        JSON.stringify(
+          room[2]
+            ? { exists: inRoom > 0, open: true, started: false }
+            : {
+                gameConfig: created[created.length - 1],
+                clients: Array.from({ length: inRoom }, () => ({})),
+              },
+        ),
+      );
     if (
       req.url !== "/api/adminbot/create_game" ||
       req.headers["x-admin-bot-key"] !== "inner"
@@ -548,5 +563,96 @@ describe("a normal lobby", () => {
     expect(parsed).not.toHaveProperty("trainerBotName");
     expect(parsed).not.toHaveProperty("trainerPolicy");
     expect(parsed).not.toHaveProperty("trainerBotPattern");
+  });
+});
+
+describe("2v2 against two bots", () => {
+  const url = "/api/tsp/trainer/duo";
+  const list = async (id: string) => (await ask(id, url)).json();
+
+  it("opens a room that other players with the permission see", async () => {
+    expect((await ask(NOBODY, url)).status).toBe(403);
+    const start = { map: "Asia", compact: true };
+    expect((await ask(NOBODY, `${url}/start`, start)).status).toBe(403);
+    const bad = await ask(PLAYER, `${url}/start`, { map: "World" });
+    expect(bad.status).toBe(400);
+    const { gameID } = await (await ask(PLAYER, `${url}/start`, start)).json();
+    const config = created[created.length - 1]!;
+    expect(config).toMatchObject({
+      gameMap: "Asia",
+      gameMapSize: "Compact",
+      gameMode: "Team",
+      playerTeams: "Humans Vs Nations",
+      maxPlayers: 2,
+      nations: 2,
+      trainerBotName: "Gucio",
+    });
+    expect(GameConfigSchema.safeParse(config).success).toBe(true);
+    const room = { gameID, host: "Player", map: "Asia", compact: true };
+    expect((await list(OTHER)).rooms).toMatchObject([{ ...room, mine: false }]);
+    expect((await list(PLAYER)).rooms).toMatchObject([{ ...room, mine: true }]);
+    inRoom = 2; // full: about to start
+    expect((await list(OTHER)).rooms).toEqual([]);
+    inRoom = 1;
+  });
+
+  it("keeps the match for both players and out of everything of the 1v1", async () => {
+    const before = await (await asAdminPanel("/admin")).json();
+    const mine = await (await ask(PLAYER, "/api/tsp/trainer")).json();
+    const gameID = `TRAIN${created.length}`;
+    await fetch(base + "/internal/game-record", {
+      method: "POST",
+      headers: {
+        "x-tsp-internal": "inner",
+        "x-tsp-users": JSON.stringify({ AAAA1111: PLAYER, BBBB2222: OTHER }),
+      },
+      body: JSON.stringify({
+        gitCommit: "DEV",
+        info: {
+          gameID,
+          winner: ["team", "Humans", "AAAA1111", "BBBB2222"],
+          duration: 420,
+          start: Date.now(),
+          config: created[created.length - 1],
+          players: [
+            { clientID: "AAAA1111", username: "One", persistentID: "secret" },
+            { clientID: "BBBB2222", username: "Two", persistentID: "secret" },
+          ],
+        },
+        turns: [],
+      }),
+    });
+    const game = { gameID, players: ["One", "Two"], result: "win" };
+    for (const id of [PLAYER, OTHER]) {
+      const d = await list(id);
+      expect(d.rooms).toEqual([]);
+      expect(d.games).toMatchObject([{ ...game, mine: true, replay: true }]);
+      expect((await ask(id, `/api/tsp/game/${gameID}`)).status).toBe(200);
+    }
+    expect((await list(ADMIN)).games).toMatchObject([{ ...game, mine: false }]);
+    expect((await ask(ADMIN, `/api/tsp/game/${gameID}`)).status).toBe(200);
+    for (const id of [NOBODY, "guest"])
+      expect((await ask(id, `/api/tsp/game/${gameID}`)).status).toBe(404);
+    expect(JSON.stringify(await list(PLAYER))).not.toContain(OTHER);
+
+    const c = { gameID, text: "they attacked together" };
+    const say = "/api/tsp/trainer/comment";
+    expect((await ask(ADMIN, say, c)).status).toBe(404);
+    expect((await ask(OTHER, say, c)).status).toBe(200);
+    expect((await list(PLAYER)).games[0].comment).toBe(c.text);
+
+    const after = await (await asAdminPanel("/admin")).json();
+    expect(after).toEqual(before);
+    const now = await (await ask(PLAYER, "/api/tsp/trainer")).json();
+    expect(now.games).toEqual(mine.games);
+  });
+
+  it("puts the matches into the report", async () => {
+    const r = await asAdminPanel("/report?what=all");
+    const zip = Buffer.from(await r.arrayBuffer()).toString("utf8");
+    expect(zip).toContain("One + Two");
+    expect(zip).toContain("they attacked together");
+    expect(zip).toContain(`gry-2v2/TRAIN${created.length}.json.gz`);
+    expect(zip).not.toContain(OTHER);
   });
 });

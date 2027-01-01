@@ -14,12 +14,14 @@
 //   GET  /api/tsp/trainer/data/<gameID>   for soothxng tool on teamstats.pro, with a ticket signed by the site;
 //        with the id of the best speedrun: the file of the site's Replay Player (speedrun-replay.cjs)
 //   GET  /api/tsp/trainer/report   ?what=new|all or ?ids=<gameID>,..., admin or that ticket: one .zip with the games and the comments
+//   GET  /api/tsp/trainer/duo, POST .../duo/start    2v2 with another player against two bots (trainer-duo.cjs)
 // The games are kept apart from "Last games": <dir>/index.json and <dir>/<gameID>.json.gz. A report's
 // games are watched again by the bot's developer with scripts/trainer/ReplayTrainerGame.ts.
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const panel = require("./trainer-stats.cjs");
+const makeDuo = require("./trainer-duo.cjs");
 
 const { chart } = require("./trainer-analysis.cjs");
 const { total, VERSION: SCORE_VERSION } = require("./trainer-score.cjs");
@@ -236,8 +238,9 @@ const RESULT = {
 };
 
 /** The report for Bembe: readable summary, the same as data, and the games. */
-function report(games, readRecord) {
+function report(games, readRecord, duos = []) {
   const rows = [];
+  const rows2 = [];
   const files = [];
   const md = [
     "# Raport z treningu 1v1 z botem",
@@ -273,16 +276,49 @@ function report(games, readRecord) {
       "",
     );
   }
+  if (duos.length > 0)
+    md.push("# Mecze 2v2 (dwóch graczy przeciwko dwóm botom)", "");
+  for (const g of duos) {
+    const data = readRecord(g.gameID);
+    const file = data ? `gry-2v2/${g.gameID}.json.gz` : null;
+    if (data) files.push({ name: file, data });
+    const names = g.players.map((p) => p.name);
+    rows2.push({ ...g, players: names, file });
+    md.push(
+      `## ${g.gameID}: ${g.map}${g.compact ? " (compact)" : ""}, ${names.join(" + ")}`,
+      "",
+      `- Kiedy: ${new Date(g.start).toISOString().slice(0, 16).replace("T", " ")} UTC, długość ${clock(g.duration)}`,
+      `- Wynik: ${{ win: "gracze wygrali", loss: "boty wygrały", left: "bez wyniku, gracze wyszli" }[g.result]}`,
+      `- Wersja bota: ${g.bot}, wersja gry: ${g.commit}`,
+      "",
+      g.comment
+        ? g.comment
+            .split("\n")
+            .map((l) => "> " + l)
+            .join("\n")
+        : "(bez komentarza)",
+      "",
+    );
+  }
   return zip([
     { name: "raport.md", data: Buffer.from(md.join("\n")) },
     { name: "gry.json", data: Buffer.from(JSON.stringify(rows, null, 2)) },
+    ...(duos.length > 0
+      ? [
+          {
+            name: "gry-2v2.json",
+            data: Buffer.from(JSON.stringify(rows2, null, 2)),
+          },
+        ]
+      : []),
     ...files,
   ]);
 }
 
 /**
  * front.cjs gives its own tools:
- * userId(req), siteCall(path, body), readJson(req, max), sendJson(res, code, body), createGame(config).
+ * userId(req), userName(req), siteCall(path, body), readJson(req, max), sendJson(res, code, body), createGame(config),
+ * lobbyRows(rooms).
  */
 module.exports = function trainer({ dir, build, ...front }) {
   let index = []; // newest first
@@ -356,8 +392,16 @@ module.exports = function trainer({ dir, build, ...front }) {
   const starts = new Map(); // account -> times of its starts in the last hour
   const finished = () => index.filter((g) => g.end);
   const replays = (g) => !g.gone && front.playable(g.commit);
+  const duo = makeDuo({
+    dir,
+    bot,
+    pattern: botPattern,
+    maxKept: MAX_KEPT,
+    front,
+    replays,
+  });
 
-  async function start(uid, req, res) {
+  async function start(uid, req, res, twos = false) {
     const b = await front.readJson(req, 2000);
     if (!b || !MAPS.includes(b.map))
       return front.sendJson(res, 400, { error: "Unknown map." });
@@ -367,9 +411,9 @@ module.exports = function trainer({ dir, build, ...front }) {
       return front.sendJson(res, 429, {
         error: "Too many games in an hour. Try again a bit later.",
       });
-    const running = index.filter(
-      (g) => !g.end && now - g.start < 20 * 60 * 1000,
-    ).length;
+    const running =
+      index.filter((g) => !g.end && now - g.start < 20 * 60 * 1000).length +
+      duo.running(now);
     if (running >= MAX_AT_ONCE)
       return front.sendJson(res, 503, {
         error:
@@ -377,11 +421,14 @@ module.exports = function trainer({ dir, build, ...front }) {
       });
     starts.set(uid, [...mine, now]);
     const compact = b.compact === true;
-    const gameID = await front.createGame(gameConfig(b.map, compact));
+    const gameID = twos
+      ? await duo.start(uid, front.userName(req), { map: b.map, compact })
+      : await front.createGame(gameConfig(b.map, compact));
     if (!gameID)
       return front.sendJson(res, 502, {
         error: "The game did not start. Try again.",
       });
+    if (twos) return front.sendJson(res, 200, { gameID });
     index = index.filter(
       (g) => g.end || g.comment || now - g.start < UNPLAYED_MS,
     );
@@ -398,9 +445,15 @@ module.exports = function trainer({ dir, build, ...front }) {
     return front.sendJson(res, 200, { gameID });
   }
 
-  async function comment(uid, req, res) {
+  // `guest`: without the permission only a 2v2 that a friend invited them to
+  async function comment(uid, req, res, guest = false) {
     const b = await front.readJson(req, 20000);
-    const g = b && index.find((x) => x.gameID === b.gameID && x.user === uid);
+    const two = b && duo.mine(b.gameID, uid);
+    const g =
+      two ||
+      (!guest &&
+        b &&
+        index.find((x) => x.gameID === b.gameID && x.user === uid));
     if (!g || typeof b.text !== "string")
       return front.sendJson(res, 404, { error: "No such game." });
     const text = b.text
@@ -415,7 +468,7 @@ module.exports = function trainer({ dir, build, ...front }) {
       delete g.comment;
       delete g.commentAt;
     }
-    await save();
+    await (two ? duo.save() : save());
     return front.sendJson(res, 200, { ok: true, comment: text });
   }
 
@@ -545,13 +598,19 @@ module.exports = function trainer({ dir, build, ...front }) {
       (g) =>
         !g.gone && (ids ? ids.includes(g.gameID) : what === "all" || isNew(g)),
     );
-    const body = report(games, (id) => {
-      try {
-        return fs.readFileSync(recordFile(id));
-      } catch {
-        return null;
-      }
-    });
+    const body = report(
+      games,
+      (id) => {
+        try {
+          return fs.readFileSync(recordFile(id));
+        } catch {
+          return null;
+        }
+      },
+      ids
+        ? []
+        : duo.finished().filter((g) => !g.gone && (what === "all" || isNew(g))),
+    );
     const day = new Date().toISOString().slice(0, 10);
     res.writeHead(200, {
       "Content-Type": "application/zip",
@@ -571,12 +630,12 @@ module.exports = function trainer({ dir, build, ...front }) {
     isTrainerRecord: (rec) => rec?.info?.config?.trainerBotName !== undefined,
 
     /** The finished game from the worker; persistent ids and reports are already gone. */
-    async store(rec) {
+    async store(rec, users = {}) {
       const id = String(rec.info.gameID);
       if (!dir || !/^[A-Za-z0-9]{4,16}$/.test(id)) return false;
       const g = index.find((x) => x.gameID === id);
       // Started through here or not at all: without an owner nobody could see it.
-      if (!g) return false;
+      if (!g) return duo.store(rec, users, recordFile);
       const w = Array.isArray(rec.info.winner) ? rec.info.winner : null;
       const p = (rec.info.players || [])[0];
       const data = zlib.gzipSync(JSON.stringify(rec));
@@ -618,6 +677,11 @@ module.exports = function trainer({ dir, build, ...front }) {
       }
       const g = dir && index.find((x) => x.gameID === id && x.end);
       const uid = front.userId(req);
+      const two = dir && uid ? duo.allowed(id, uid) : null;
+      if (two !== null)
+        return two || (await rightsOf(uid)).admin
+          ? fs.promises.readFile(recordFile(id)).catch(() => null)
+          : null;
       if (!g || !uid) return null;
       if (g.user !== uid && !(await rightsOf(uid)).admin) return null;
       return fs.promises.readFile(recordFile(id)).catch(() => null);
@@ -648,6 +712,8 @@ module.exports = function trainer({ dir, build, ...front }) {
       if (!me.trainer) {
         // everybody's home page asks this one
         if (op === "GET ") front.sendJson(res, 200, { trainer: false });
+        else if (op === "POST /comment" && uid && dir)
+          await comment(uid, req, res, true);
         else front.sendJson(res, 403, { error: "No permission." });
         return true;
       }
@@ -679,6 +745,9 @@ module.exports = function trainer({ dir, build, ...front }) {
             })),
         });
       } else if (op === "POST /start") await start(uid, req, res);
+      else if (op === "GET /duo")
+        front.sendJson(res, 200, await duo.list(uid, me.admin));
+      else if (op === "POST /duo/start") await start(uid, req, res, true);
       else if (op === "POST /comment") await comment(uid, req, res);
       else if (op === "GET /stats") {
         const id = u.searchParams.get("game");

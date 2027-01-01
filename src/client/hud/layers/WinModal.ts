@@ -1,4 +1,4 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
+import { GameMode, GameType } from "@openfront/engine-api/game/GameTypes";
 import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
 import type {
   AllPlayersStats,
@@ -792,6 +792,7 @@ export class WinModal extends LitElement implements Controller {
       return html`<tsp-trainer-comment
         class="mt-3 block"
         .gameID=${this.game.gameID()}
+        .duo=${config.gameConfig().gameMode === GameMode.Team}
       ></tsp-trainer-comment>`;
     // TeamStats.Pro: no OpenFront promos (video, Steam, Discord, store)
     return nothing;

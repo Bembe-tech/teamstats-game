@@ -73,7 +73,7 @@ import {
   TRAINER_CHEAP_CITIES,
   TRAINER_HYDRO_GOLD,
   trainerAttackPlan,
-  trainerOpponentOf,
+  trainerBombTarget,
   trainerTribesGone,
 } from "./TrainerPolicy";
 
@@ -220,7 +220,7 @@ export class NationNukeBehavior {
 
   /** TRAINER.PRO: the opponent the trainer bot nukes (the human; the other bot in self-play), or null. */
   trainerOpponent(): Player | null {
-    return trainerOpponentOf(this.game, this.player);
+    return trainerBombTarget(this.game, this.player);
   }
 
   // TRAINER.PRO rules (Bembe): a SAM going up gets an atom bomb before it is finished;
@@ -360,7 +360,7 @@ export class NationNukeBehavior {
 
   // Atom bombs sent to cut land off, until they land. Not snapshotted, like all of the
   // trainer bot's state.
-  private cuts: { tile: TileRef; sent: number }[] = [];
+  private cuts: { tile: TileRef; sent: number; target: Player }[] = [];
   private lastCutSearch = -Infinity;
 
   /** One atom bomb on a narrow strip of theirs, if that hands us enough land (TrainerCut.ts). */
@@ -401,7 +401,7 @@ export class NationNukeBehavior {
       return false;
     }
     this.sendNuke(cut.tile, UnitType.AtomBomb, opponent);
-    this.cuts.push({ tile: cut.tile, sent: now });
+    this.cuts.push({ tile: cut.tile, sent: now, target: opponent });
     return true;
   }
 
@@ -411,16 +411,15 @@ export class NationNukeBehavior {
    */
   followCuts(): void {
     if (this.cuts.length === 0) return;
-    const opponent = this.trainerOpponent();
     const now = this.game.ticks();
-    this.cuts = this.cuts.filter(({ tile, sent }) => {
-      if (opponent === null || now - sent > 200) return false;
+    this.cuts = this.cuts.filter(({ tile, sent, target }) => {
+      if (!target.isAlive() || now - sent > 200) return false;
       if (!this.game.hasFallout(tile)) return true;
       this.game.addExecution(
         new AttackExecution(
           Math.floor(this.player.troops() * 0.04),
           this.player,
-          opponent.id(),
+          target.id(),
         ),
       );
       return false;

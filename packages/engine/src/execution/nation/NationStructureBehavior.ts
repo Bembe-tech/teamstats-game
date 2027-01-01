@@ -51,6 +51,7 @@ import {
   trainerCityStack,
   trainerHydroGuard,
   trainerMaxCities,
+  trainerBombTarget,
   trainerOpponentOf,
   trainerPostPlan,
   trainerSiloPair,
@@ -684,7 +685,7 @@ export class NationStructureBehavior implements NukeFund {
    */
   private trainerSiloAllowed(): boolean {
     if (!trainerSiloWar(this.game, this.trainerName())) return true;
-    const opponent = trainerOpponentOf(this.game, this.player);
+    const opponent = trainerBombTarget(this.game, this.player);
     if (opponent === null) return true;
     const silos = this.player.units(UnitType.MissileSilo);
     const rich =
@@ -718,7 +719,7 @@ export class NationStructureBehavior implements NukeFund {
   /** TRAINER.PRO (Bembe, 2026-12-29): tribes gone and they can't pay a bomb at a new city. */
   private trainerSpendsOnCities(): boolean {
     if (this.trainerLate()) return true;
-    const opponent = trainerOpponentOf(this.game, this.player);
+    const opponent = trainerBombTarget(this.game, this.player);
     return (
       opponent !== null &&
       opponent.gold() <
@@ -747,7 +748,7 @@ export class NationStructureBehavior implements NukeFund {
    */
   private trainerPairs(): boolean {
     const silos = this.player.units(UnitType.MissileSilo);
-    const opponent = trainerOpponentOf(this.game, this.player);
+    const opponent = trainerBombTarget(this.game, this.player);
     return (
       silos.length === 1 &&
       silos[0].isUnderConstruction() &&
