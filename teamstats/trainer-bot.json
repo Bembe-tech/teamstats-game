@@ -1,5 +1,5 @@
 {
-  "version": "2.14",
+  "version": "2.15",
   "note": "Bot of the 1v1 Trainer: numbers found by bot against bot games (scripts/trainer/train.ts).",
   "trainings": 6,
   "round": 881,
@@ -19,7 +19,7 @@
         "reserveRatio": 0.424,
         "expandRatio": 0.03,
         "attackRate": 40,
-        "homeShare": 0.2,
+        "homeShare": 0.27,
         "growthRatio": 0.366,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -69,7 +69,11 @@
         "coast": 2.5,
         "ownCare": 1,
         "shave": 1,
-        "spent": 0.7
+        "spent": 0.7,
+        "boxed": 1.25,
+        "mend": 0.15,
+        "shaveRisk": 0.25,
+        "oneBomb": 1
       },
       "boats": {
         "every": 300,
@@ -88,12 +92,13 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 0,
+        "hydroGuard": 2500000,
         "cityGap": 80,
         "navy": 1,
         "postDepth": 0.8,
         "siloPair": 1,
-        "portGap": 90
+        "portGap": 90,
+        "safeSilo": 1
       },
       "spawn": 2,
       "spawnRoom": 1.375,
@@ -107,7 +112,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.18,
         "attackRate": 40,
-        "homeShare": 0.2,
+        "homeShare": 0.27,
         "growthRatio": 0.3,
         "punchRatio": 0.12,
         "crushRatio": 1.4,
@@ -155,7 +160,11 @@
         "coast": 0,
         "ownCare": 1,
         "shave": 1,
-        "spent": 0.7
+        "spent": 0.7,
+        "boxed": 1.25,
+        "mend": 0.15,
+        "shaveRisk": 0.25,
+        "oneBomb": 1
       },
       "boats": {
         "every": 300,
@@ -174,12 +183,13 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 3,
-        "hydroGuard": 0,
+        "hydroGuard": 2500000,
         "cityGap": 80,
         "navy": 1,
         "postDepth": 0.8,
         "siloPair": 1,
-        "portGap": 90
+        "portGap": 90,
+        "safeSilo": 1
       },
       "spawn": 2,
       "spawnRoom": 1.3
@@ -191,7 +201,7 @@
         "reserveRatio": 0.3,
         "expandRatio": 0.1,
         "attackRate": 40,
-        "homeShare": 0.2,
+        "homeShare": 0.27,
         "growthRatio": 0.42,
         "punchRatio": 0.07,
         "crushRatio": 2,
@@ -239,7 +249,11 @@
         "coast": 0,
         "ownCare": 1,
         "shave": 1,
-        "spent": 0.7
+        "spent": 0.7,
+        "boxed": 1.25,
+        "mend": 0.15,
+        "shaveRisk": 0.25,
+        "oneBomb": 1
       },
       "boats": {
         "every": 300,
@@ -254,16 +268,17 @@
           "port": 0
         },
         "siloCities": 2,
-        "maxCities": 3,
+        "maxCities": 4,
         "siloWar": 1,
         "spread": 1,
-        "posts": 3,
-        "hydroGuard": 0,
+        "posts": 2,
+        "hydroGuard": 2500000,
         "cityGap": 80,
         "navy": 1,
         "postDepth": 0.8,
         "siloPair": 1,
-        "portGap": 90
+        "portGap": 90,
+        "safeSilo": 1
       },
       "spawn": 2,
       "spawnRoom": 1.3
@@ -319,7 +334,11 @@
         "pullFast": 2,
         "failCare": 0.3,
         "coast": 0,
-        "ownCare": 1
+        "ownCare": 1,
+        "boxed": 1.1,
+        "mend": 0.15,
+        "shaveRisk": 0.25,
+        "oneBomb": 1
       },
       "boats": {
         "every": 300,
@@ -338,11 +357,12 @@
         "siloWar": 1,
         "spread": 1,
         "posts": 0,
-        "hydroGuard": 0,
+        "hydroGuard": 2500000,
         "cityGap": 80,
         "navy": 1,
         "siloPair": 1,
-        "portGap": 90
+        "portGap": 90,
+        "safeSilo": 1
       },
       "spawn": 2,
       "spawnReplies": [[1480, 466, 1697, 376]],

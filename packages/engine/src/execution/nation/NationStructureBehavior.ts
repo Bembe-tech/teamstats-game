@@ -55,6 +55,8 @@ import {
   trainerPostPlan,
   trainerSiloPair,
   trainerSiloWar,
+  trainerLateCities,
+  trainerReachesTribes,
   trainerTribesGone,
   trainerPolicy,
 } from "./TrainerPolicy";
@@ -715,12 +717,26 @@ export class NationStructureBehavior implements NukeFund {
 
   /** TRAINER.PRO (Bembe, 2026-12-29): tribes gone and they can't pay a bomb at a new city. */
   private trainerSpendsOnCities(): boolean {
+    if (this.trainerLate()) return true;
     const opponent = trainerOpponentOf(this.game, this.player);
     return (
       opponent !== null &&
       opponent.gold() <
         this.game.unitInfo(UnitType.AtomBomb).cost(this.game, opponent) &&
       trainerTribesGone(this.game, this.trainerName())
+    );
+  }
+
+  /**
+   * TRAINER.PRO (Mortality and Franquito, 2026-12-31): with no tribe left to take, gold comes in at
+   * 1k a second, so the bot sat on 1-4M with 3 to 6 cities while they built 10 to 25.
+   */
+  private trainerLate(): boolean {
+    if (!trainerLateCities(this.game, this.trainerName())) return false;
+    return (
+      trainerTribesGone(this.game, this.trainerName()) ||
+      (this.player.gold() < 4_000_000n &&
+        !trainerReachesTribes(this.game, this.player))
     );
   }
 
@@ -782,9 +798,19 @@ export class NationStructureBehavior implements NukeFund {
     if (plan === null || this.trainerBuilding()) return false;
     const type = UnitType.DefensePost;
     if (game.config().isUnitDisabled(type)) return false;
-    if (this.cityCount() < plan.cities) return false;
-    if (player.gold() < this.cost(type) * BigInt(plan.gold)) return false;
     const opponent = trainerOpponentOf(game, player);
+    // Franquito (2026-12-31) sent 73k into 58k at 1:28, before the first post was due
+    const early =
+      plan.early > 0 &&
+      opponent !== null &&
+      player.units(type).length === 0 &&
+      // The first city comes first: 50k before it cost more land than the post saved (80 games)
+      this.cityCount() > 0 &&
+      game.ticks() - game.config().numSpawnPhaseTurns() > 600 &&
+      opponent.troops() >= player.troops() * plan.early;
+    if (!early && this.cityCount() < plan.cities) return false;
+    if (player.gold() < this.cost(type) * BigInt(early ? 1 : plan.gold))
+      return false;
     if (opponent === null || !player.sharesBorderWith(opponent)) return false;
     // Posts left behind by a border that moved on still count for the price
     if (player.units(type).length >= plan.posts * 2) return false;
@@ -1311,6 +1337,7 @@ export class NationStructureBehavior implements NukeFund {
     // TRAINER.PRO: with a silo up, the next bomb at theirs stays paid for
     if (
       trainerSiloWar(this.game, this.trainerName()) &&
+      !this.trainerLate() &&
       this.player.units(UnitType.MissileSilo).length > 0 &&
       this.player.gold() <
         this.cost(UnitType.City) + this.cost(UnitType.AtomBomb)

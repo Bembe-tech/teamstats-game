@@ -57,11 +57,17 @@ export interface TrainerPolicy {
     noFallout?: number; // 1 = never into contaminated land, not even the free land next to it; 0 = off
     ownCare?: number; // 1 = no bomb on our own buildings or land, aimed where it destroys the most of theirs (TrainerAim.ts); 0 = always at one of their cities
     coast?: number; // without a coast, tribes on the shortest way to the sea count this many times their land more; 0 = off
+    strikeKeep?: number; // a big attack leaves at least this many times their army at home, so their answer does not find it empty; 0 = a tenth of the cap
+    fullEdge?: number; // with our army nearly at the cap the big attack goes from this many times theirs on; 1 by default
+    boxed?: number; // the opponent walled us off from the tribes and still takes them: everything goes in from this many times its army on, posts or not; 0 = off
     postCare?: number; // an all-in needs this much more of an army where their whole front has defense posts or fallout; 0 = off
     bank?: number; // troops at home above this share of the cap go into a tribe attack (Bane's "bot bank"); 0 = off
     boatBank?: number; // cut off from the tribes, troops above this share of the cap go to sea against the opponent; 0 = off
     behindShare?: number; // share of the cap kept home next to an opponent with a quarter more land; 0 = off
     wide?: number; // tribes that make our narrow strips wider count this many times their land more; 0 = off
+    mend?: number; // tribes next to a thin strip that at least this share of our land hangs on come first, which makes it wide (TrainerNeck.ts); 0 = off
+    shaveRisk?: number; // with tribes left, shave only guards a strip of ours that at least this share of our land hangs on; 0 = every one
+    oneBomb?: number; // 1 = no second bomb at a building that one in the air already hits; 0 = off
     leadCrush?: number; // crushRatio once we hold a quarter more land than the opponent; 0 = off
     siloRace?: number; // with our silo shot down, keep only this share of the cap home while taking tribes; 0 = off
     deny?: number; // weight of the land that taking a tribe wins from the opponent in the race for tribes (TrainerDeny.ts); 0 = off
@@ -97,7 +103,10 @@ export interface TrainerPolicy {
     cityGap?: number; // cities at least this many tiles from the opponent's land where there is room; 0 = off
     postDepth?: number; // how far behind the border a post stands, as a share of its range: at 1 its circle just reaches the border; a third by default
     postCities?: number; // cities before the first of them; 2 by default
+    postEarly?: number; // from a minute on, a post for its bare price once the opponent has this many times our army at home; 0 = off
+    lateCities?: number; // 1 = with no tribe left to take, gold goes into cities whatever theirs is; 0 = only while they can't pay a bomb
     postGold?: number; // gold to have before one, times its price, so it never slows the cities down; 8 by default
+    safeSilo?: number; // 1 = silos where an atom bomb on them cuts the least of our land off; 0 = off
     siloCities?: number; // our one missile silo goes up with this many cities (Normal maps)
   };
   // Solo speedruns only (SpeedrunFinish.ts): hydrogen bombs on far tribes at the end
@@ -324,7 +333,13 @@ export function trainerCityStack(
 export function trainerPostPlan(
   game: Game,
   playerName?: string,
-): { posts: number; depth: number; cities: number; gold: number } | null {
+): {
+  posts: number;
+  depth: number;
+  cities: number;
+  gold: number;
+  early: number;
+} | null {
   if (!isTrainerGame(game)) return null;
   const learned = trainerPolicy(game, playerName)?.structures;
   const posts = Math.round(clamp(learned?.posts, 0, 6) ?? 0);
@@ -334,6 +349,7 @@ export function trainerPostPlan(
     depth: clamp(learned?.postDepth, 0.2, 1) ?? 1 / 3,
     cities: Math.round(clamp(learned?.postCities, 0, 5) ?? 2),
     gold: Math.round(clamp(learned?.postGold, 1, 100) ?? 8),
+    early: clamp(learned?.postEarly, 0, 5) ?? 0,
   };
 }
 
@@ -442,6 +458,28 @@ export function trainerSiloWar(game: Game, playerName?: string): boolean {
   );
 }
 
+/** The trainer bot builds cities once it has no tribe left to take (structures.lateCities). */
+export function trainerLateCities(game: Game, playerName?: string): boolean {
+  return (
+    isTrainerGame(game) &&
+    (trainerPolicy(game, playerName)?.structures?.lateCities ?? 0) >= 0.5
+  );
+}
+
+/** Tribes next to this player's land hold more than a scrap (2% of what the player has). */
+export function trainerReachesTribes(game: Game, player: Player): boolean {
+  const seen = new Set<Player>();
+  player.borderTiles().forEach((t) => {
+    for (const n of game.neighbors(t)) {
+      const owner = game.owner(n);
+      if (owner.isPlayer() && owner.type() === PlayerType.Bot) seen.add(owner);
+    }
+  });
+  let land = 0;
+  for (const tribe of seen) land += tribe.numTilesOwned();
+  return land > player.numTilesOwned() * 0.02;
+}
+
 /** Ticks the trainer bot waits before another port against a blockade (structures.portGap). */
 export function trainerPortGap(game: Game, playerName?: string): number {
   const gap = trainerPolicy(game, playerName)?.structures?.portGap;
@@ -453,6 +491,14 @@ export function trainerSiloPair(game: Game, playerName?: string): boolean {
   return (
     isTrainerGame(game) &&
     (trainerPolicy(game, playerName)?.structures?.siloPair ?? 0) >= 0.5
+  );
+}
+
+/** The trainer bot's silos stand where a bomb on them can't split its land (structures.safeSilo). */
+export function trainerSafeSilo(game: Game, playerName?: string): boolean {
+  return (
+    isTrainerGame(game) &&
+    (trainerPolicy(game, playerName)?.structures?.safeSilo ?? 0) >= 0.5
   );
 }
 
@@ -556,10 +602,16 @@ export interface TrainerAttackPlan {
   postCare: number;
   siloRace: number;
   leadCrush: number;
+  boxed: number;
+  strikeKeep: number;
+  fullEdge: number;
   bank: number;
   boatBank: number;
   behindShare: number;
   wide: number;
+  mend: number;
+  shaveRisk: number;
+  oneBomb: boolean;
   deny: number;
   opening: {
     share: number;
@@ -642,10 +694,16 @@ export function trainerAttackPlan(
     postCare: clamp(learned?.postCare, 0, 5) ?? 0,
     siloRace: clamp(learned?.siloRace, 0, 0.6) ?? 0,
     leadCrush: clamp(learned?.leadCrush, 0, 5) ?? 0,
+    boxed: clamp(learned?.boxed, 0, 5) ?? 0,
+    strikeKeep: clamp(learned?.strikeKeep, 0, 1) ?? 0,
+    fullEdge: clamp(learned?.fullEdge, 1, 3) ?? 1,
     bank: clamp(learned?.bank, 0, 1) ?? 0,
     boatBank: clamp(learned?.boatBank, 0, 1) ?? 0,
     behindShare: clamp(learned?.behindShare, 0, 0.8) ?? 0,
     wide: clamp(learned?.wide, 0, 3) ?? 0,
+    mend: clamp(learned?.mend, 0, 1) ?? 0,
+    shaveRisk: clamp(learned?.shaveRisk, 0, 1) ?? 0,
+    oneBomb: (learned?.oneBomb ?? 0) >= 0.5,
     deny: clamp(learned?.deny, 0, 10) ?? 0,
     tribeLand: clamp(learned?.tribeLand, 0, 100) ?? 0,
     contactShare: contactShare < 0.1 ? null : contactShare,

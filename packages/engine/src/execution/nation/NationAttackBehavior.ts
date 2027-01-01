@@ -64,6 +64,7 @@ import { tribesToCoast } from "./TrainerCoast";
 import { findTrainerCut } from "./TrainerCut";
 import { TribeRace } from "./TrainerDeny";
 import { trainerIslands } from "./TrainerIslands";
+import { trainerNeck } from "./TrainerNeck";
 import {
   TRAINER_RAID_EDGE,
   TRAINER_RING_BREAK,
@@ -72,6 +73,7 @@ import {
   trainerBoatPlan,
   trainerNavy,
   trainerOpponentOf,
+  trainerReachesTribes,
 } from "./TrainerPolicy";
 import { trainerShave } from "./TrainerShave";
 
@@ -111,6 +113,8 @@ const TRAINER_RING_LAST = 0.35;
 const TRAINER_RECALL_SHARE = 0.5;
 // Share of our troop cap from which we press the opponent even without more troops than them
 const TRAINER_FULL = 0.9;
+// A strip of our land under twice this many tiles wide is one that gets cut
+const TRAINER_NECK = 6;
 // Gold from which the hydrogen bomb (5M) is a few seconds away (trainerHolds)
 const TRAINER_HYDRO_CLOSE = 4_800_000n;
 // and how long we wait for it: without tribes the last gold can take a minute, and the bot sat
@@ -198,6 +202,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.lastShave = -Infinity;
     this.lastShaveLook = -Infinity;
     this.thinSpot = null;
+    this.mend = null;
     this.lastIslandLook = -Infinity;
     this.noWay = new Map();
     this.hydros = new Map();
@@ -986,6 +991,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         return;
       }
     }
+    if (opponent !== null && this.trainerBoxedIn(opponent, plan)) return;
     if (this.attackBots()) return;
     if (opponent === null) return;
     // Bots first, always (Bembe and DougyJr, 2026-10-14): self-play taught the bot to poke
@@ -1041,6 +1047,44 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
   }
 
+  // TRAINER.PRO (Franquito, 2026-12-31: "when he was blocked he could have won by just push me with
+  // a lot of troops"): walled off from every tribe, the bot sat on 325k against 196k for two
+  // minutes, because of seven defense posts, while the player ate the rest of the map. Waiting
+  // only helps the one who still grows.
+  private trainerBoxedIn(opponent: Player, plan: TrainerAttackPlan): boolean {
+    const now = this.game.ticks();
+    if (
+      plan.boxed <= 0 ||
+      now - this.game.config().numSpawnPhaseTurns() < 900 ||
+      now - this.lastStrike < 200 ||
+      !this.bordersByLand(opponent) ||
+      this.player.outgoingAttacks().some((a) => a.target() === opponent)
+    ) {
+      return false;
+    }
+    const max = this.game.config().maxTroops(this.player);
+    const home = this.player.troops();
+    this.failed = this.failed.filter((t) => now - t < 900);
+    const need = plan.boxed + plan.failCare * this.failed.length;
+    if (home < max * 0.3 || home < opponent.troops() * need) return false;
+    if (
+      trainerReachesTribes(this.game, this.player) ||
+      !trainerReachesTribes(this.game, opponent)
+    )
+      return false;
+    this.lastStrike = now;
+    this.game.addExecution(
+      new AttackExecution(
+        Math.floor(
+          home - Math.max(max * 0.1, opponent.troops() * plan.strikeKeep),
+        ),
+        this.player,
+        opponent.id(),
+      ),
+    );
+    return true;
+  }
+
   // One big attack instead of a small one every 3 s: against Bane and Bembe (2026-12-29) the bot
   // threw 15-40k at a time into armies of 150-250k, lost them all and had nothing left when
   // the strike came.
@@ -1063,10 +1107,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const home = this.player.troops();
     const ours = home + landed;
     const theirs = opponent.troops();
-    const full = ours >= max * TRAINER_FULL && ours >= theirs;
+    const full = ours >= max * TRAINER_FULL && ours >= theirs * plan.fullEdge;
     const cost = this.frontCost(opponent, plan);
     if (ours < theirs * plan.press * cost && !(full && cost < 1.5)) return;
-    const troops = Math.floor(home - max * 0.1);
+    // Mortality and Franquito (2026-12-31): three strikes into an even army left 60-70k at home,
+    // and all of theirs came back at once
+    const troops = Math.floor(
+      home - Math.max(max * 0.1, theirs * plan.strikeKeep),
+    );
     if (troops <= 0) return;
     this.lastStrike = now;
     this.game.addExecution(
@@ -1099,7 +1147,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const chance = trainerShave(this.game, this.player, opponent, 5);
     if (chance === null) return;
     const gain = chance.tiles + chance.buildings * 4000;
-    const worth = Math.max(gain, danger);
+    // Mortality (2027-01-01): at 0:49 a third of the army went out for 1.9k tiles that nobody was
+    // after, and the land it could have bought went to the opponent
+    const guarded =
+      danger >= own * plan.shaveRisk ||
+      !trainerReachesTribes(this.game, this.player)
+        ? danger
+        : 0;
+    const worth = Math.max(gain, guarded);
     if (worth < Math.max(1500, own * 0.02)) return;
     const need =
       chance.eaten *
@@ -2479,7 +2534,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       );
     }
     const rank = (p: Player) => ranks.get(p) ?? 0;
-    const sortedBots = ordered.sort((a, b) => rank(b) - rank(a));
+    const mend = this.tribesAtNeck(plan);
+    const sortedBots = ordered.sort(
+      (a, b) => Number(mend.has(b)) - Number(mend.has(a)) || rank(b) - rank(a),
+    );
     const reducedBots = sortedBots.slice(0, this.getBotAttackMaxParallelism());
 
     for (const bot of reducedBots) {
@@ -2585,6 +2643,23 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
       return land;
     };
+  }
+
+  // TRAINER.PRO (Bembe, 2027-01-01: "cut off and annexed by a tribe"): the tribes along a thin
+  // strip that a good part of our land hangs on. Not snapshotted, like `neck`.
+  private mend: { tick: number; tribes: Set<Player> } | null = null;
+  private tribesAtNeck(plan: TrainerAttackPlan | null): Set<Player> {
+    if (plan === null || plan.mend <= 0) return new Set();
+    const now = this.game.ticks();
+    if (this.mend === null || now - this.mend.tick >= 30) {
+      const neck = trainerNeck(this.game, this.player, TRAINER_NECK);
+      const hangs =
+        neck !== null &&
+        neck.tiles >= this.player.numTilesOwned() * plan.mend &&
+        neck.tiles >= 1000;
+      this.mend = { tick: now, tribes: new Set(hangs ? neck.tribes : []) };
+    }
+    return this.mend.tribes;
   }
 
   /** Share of the bot's border tiles that touch our land (0..1). */

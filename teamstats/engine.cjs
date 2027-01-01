@@ -24,7 +24,9 @@ const SOURCES = [
 // Add a pair only after scripts/trainer/sameReplays.ts gave the same lines for real matches on both engines.
 const BOT_2_13 = "a5966e69c537641407d3cf8b79aeea4a7508deef";
 const BOT_2_14 = "0dd9392eb057cf85590816daba62079143ee5759";
+const BOT_2_15 = "3f8738904dad6f06f48855bd2f4bab7cbf964d51";
 const ALSO_PLAYS = {
+  [BOT_2_15]: [BOT_2_14, BOT_2_13], // the same matches and the 10 against 2.14 in the report of 2026-12-31 20:27
   [BOT_2_14]: [BOT_2_13], // the 16 matches against 2.13 in the report of 2026-12-31 01:15
 };
 // the engines of the builds from before engines.json existed

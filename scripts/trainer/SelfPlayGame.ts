@@ -43,6 +43,9 @@ export interface SelfPlayGame {
   // This side also baits like Kris (aH22p3QdNc): a small attack now and then, and everything
   // the moment the other army has left home
   baiter?: "A" | "B";
+  // The baiter also sends everything once, at this tick of play or as soon after it as the two
+  // meet with armies about even (Franquito, 2026-12-31: at 1:28)
+  rushAt?: number;
   // Only this many ticks of play (after the spawn phase); the whole game when unset.
   stopAfter?: number;
 }
@@ -61,13 +64,26 @@ export interface SelfPlayResult {
 
 // Bait: from 3:20, every 30 s, 12% of the troops when the armies at home are about even.
 // Strike: 92% of them once the other home army is under 40% of ours (at most every 15 s).
-function baiting(game: Game, side: "A" | "B") {
+function baiting(game: Game, side: "A" | "B", rushAt?: number) {
   const start = game.ticks();
   let lastBait = 0;
   let lastStrike = 0;
+  let rushed = rushAt === undefined;
   return (a: Player, b: Player) => {
     const now = game.ticks() - start;
     const [us, them] = side === "A" ? [a, b] : [b, a];
+    if (
+      !rushed &&
+      now >= rushAt! &&
+      us.sharesBorderWith(them) &&
+      us.troops() >= them.troops() * 0.95
+    ) {
+      rushed = true;
+      game.addExecution(
+        new AttackExecution(Math.floor(us.troops() * 0.92), us, them.id()),
+      );
+      return;
+    }
     if (now < 2000 || !us.sharesBorderWith(them)) return;
     const ours = us.troops();
     const send = (share: number) =>
@@ -191,7 +207,8 @@ export async function runSelfPlayGame(
     playStart + Math.min(config.maxTimerValue! * 600, g.stopAfter ?? Infinity);
   const share: Record<"A" | "B", number[]> = { A: [], B: [] };
   const land: Record<"A" | "B", number[]> = { A: [], B: [] };
-  const bait = g.baiter === undefined ? null : baiting(game, g.baiter);
+  const bait =
+    g.baiter === undefined ? null : baiting(game, g.baiter, g.rushAt);
   while (game.ticks() < end && a.isAlive() && b.isAlive()) {
     if (bait !== null) bait(a, b);
     step();

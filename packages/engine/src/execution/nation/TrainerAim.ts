@@ -74,12 +74,20 @@ export function trainerAim(
   opponent: Player,
   type: Bomb,
   allowed: (tile: TileRef) => boolean,
-  { atMost = Infinity, target }: { atMost?: number; target?: Unit } = {},
+  {
+    atMost = Infinity,
+    target,
+    doomed = () => false,
+  }: {
+    atMost?: number;
+    target?: Unit;
+    doomed?: (building: Unit) => boolean; // these count for nothing
+  } = {},
 ): TileRef | null {
   const outer = game.config().nukeMagnitudes(type).outer;
   const outer2 = outer * outer;
   const ours = buildings(player);
-  const theirs = buildings(opponent);
+  const theirs = buildings(opponent).filter((u) => !doomed(u));
   const spots: { tile: TileRef; worth: number }[] = [];
   const seen = new Set<TileRef>();
   const consider = (x: number, y: number) => {

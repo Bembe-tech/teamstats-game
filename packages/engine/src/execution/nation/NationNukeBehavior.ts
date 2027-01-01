@@ -437,7 +437,19 @@ export class NationNukeBehavior {
     const incoming = incomingNukes(this.game);
     const cities = opponent.units(UnitType.City);
     if (cities.length === 0) return null;
-    if (trainerAttackPlan(this.game, this.player.name())?.ownCare === true) {
+    const plan = trainerAttackPlan(this.game, this.player.name());
+    if (plan?.ownCare === true) {
+      // Bembe (2027-01-01): a second bomb went at the same single city, 9 s after the first and
+      // just out of its inner circle
+      const doomed = (u: Unit) =>
+        plan.oneBomb &&
+        incoming.some((nuke) => {
+          if (nuke.type === UnitType.MIRV) return false;
+          const reach = this.game.config().nukeMagnitudes(nuke.type).outer;
+          return (
+            this.game.euclideanDistSquared(u.tile(), nuke.tile) < reach * reach
+          );
+        });
       return trainerAim(
         this.game,
         this.player,
@@ -447,7 +459,7 @@ export class NationNukeBehavior {
           !isNukeAlreadyLandingNear(this.game, incoming, tile, type) &&
           !skip(tile) &&
           this.player.canBuild(type, tile) !== false,
-        { atMost },
+        { atMost, doomed },
       );
     }
     // Cities first; defense posts count a little (Bembe: "raczej w miasta")

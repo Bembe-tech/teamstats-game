@@ -10,9 +10,11 @@ import { Game, Player, Unit } from "../../game/Game";
 import { Cluster } from "../../game/TrainStation";
 import { nearestTileDist, nearestTileDistCapped } from "../Util";
 import { randTerritoryTileArray } from "./NationUtils";
+import { trainerBlastSplit } from "./TrainerNeck";
 import {
   isTrainerGame,
   trainerCityGap,
+  trainerSafeSilo,
   trainerOpponentOf,
   trainerPolicy,
 } from "./TrainerPolicy";
@@ -94,7 +96,27 @@ export class NationStructurePlacement {
     if (tiles.length === 0) return null;
     const valueFunction = this.structureSpawnTileValue(type, coverLand);
     if (valueFunction === null) return null;
+    if (
+      type === UnitType.MissileSilo &&
+      trainerSafeSilo(this.game, this.player.name())
+    ) {
+      tiles = this.whereNoBombSplits(tiles);
+    }
     return this.bestTile(type, tiles, valueFunction);
+  }
+
+  // Bembe (2027-01-01): a silo where the bomb at it can't cut our land in two
+  private whereNoBombSplits(tiles: TileRef[]): TileRef[] {
+    const radius = this.game.config().nukeMagnitudes(UnitType.AtomBomb).outer;
+    const lost = new Map(
+      tiles.map((t) => [
+        t,
+        trainerBlastSplit(this.game, this.player, t, radius),
+      ]),
+    );
+    const least = Math.min(...lost.values());
+    const fine = Math.max(least, this.player.numTilesOwned() * 0.01);
+    return tiles.filter((t) => lost.get(t)! <= fine);
   }
 
   // Bembe (2026-12-30): a city close to the opponent falls to one small attack (6 tiles from Bane
