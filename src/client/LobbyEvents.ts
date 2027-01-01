@@ -26,6 +26,11 @@ export class SendSpectateEvent implements GameEvent {
   constructor(public readonly spectator: boolean) {}
 }
 
+// TeamStats.Pro: "Ready" in the room of a 2v2 against our bots.
+export class SendReadyEvent implements GameEvent {
+  constructor(public readonly ready: boolean) {}
+}
+
 // Host only: the scenario the lobby starts from, or null to clear it.
 export class SendSetLobbyScenarioEvent implements GameEvent {
   constructor(public readonly scenario: LobbyScenario | null) {}

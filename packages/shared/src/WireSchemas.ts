@@ -42,6 +42,7 @@ export type ClientMessage =
   | ClientLogMessage
   | ClientHashMessage
   | ClientSpectateMessage
+  | ClientReadyMessage
   | ClientReportMessage;
 
 export type ServerMessage =
@@ -109,6 +110,7 @@ export type ClientLogMessage = z.infer<typeof ClientLogMessageSchema>;
 export type ClientHashMessage = z.infer<typeof ClientHashSchema>;
 
 export type ClientSpectateMessage = z.infer<typeof ClientSpectateMessageSchema>;
+export type ClientReadyMessage = z.infer<typeof ClientReadyMessageSchema>;
 
 export type PlayerCosmeticRefs = z.infer<typeof PlayerCosmeticRefsSchema>;
 
@@ -254,6 +256,8 @@ export const ClientInfoSchema = z.object({
   avatar: z.string().max(200).optional(),
   // TeamStats.Pro: the clan tag is the clan this teamstats.pro account really is in (after avatar, see above).
   clanMember: z.boolean().optional(),
+  // TeamStats.Pro: pressed "Ready" in the room of a 2v2 against our bots
+  ready: z.boolean().optional(),
 });
 
 export const GameInfoSchema = z.object({
@@ -404,6 +408,7 @@ export interface ClientInfo {
   avatar?: string;
   // TeamStats.Pro: the clan tag is the clan this account really is in.
   clanMember?: boolean;
+  ready?: boolean;
 }
 
 export enum LogSeverity {
@@ -845,6 +850,12 @@ export const ClientSpectateMessageSchema = z.object({
   spectator: z.boolean(),
 });
 
+// TeamStats.Pro: the "Ready" button in the room of a 2v2 against our bots, which starts once both players pressed it.
+export const ClientReadyMessageSchema = z.object({
+  type: z.literal("ready"),
+  ready: z.boolean(),
+});
+
 export const ClientMessageSchema = zb.compile(
   zb.discriminatedUnion("type", [
     ClientSendWinnerSchema,
@@ -857,6 +868,7 @@ export const ClientMessageSchema = zb.compile(
     ClientHashSchema,
     ClientSpectateMessageSchema,
     ClientReportMessageSchema,
+    ClientReadyMessageSchema,
   ]),
 );
 

@@ -56,7 +56,7 @@ import {
   uiAssignment,
 } from "./Experiments";
 import { gamePortal } from "./GamePortal";
-import { SendSpectateEvent } from "./LobbyEvents";
+import { SendReadyEvent, SendSpectateEvent } from "./LobbyEvents";
 import { PublicLobbySocket } from "./LobbySocket";
 import { JoinLobbyEvent } from "./Main";
 import { openReplayViewer } from "./replay/ReplayEntry";
@@ -277,6 +277,55 @@ export class JoinLobbyModal extends BaseModal {
     });
   }
 
+  // A 2v2 against our bots has no host: it starts once both players pressed "Ready" (GameServer.waitsForReady).
+  // `other` is null until the second player is in.
+  private get duo(): { me: ClientInfo; other: ClientInfo | null } | null {
+    if (
+      this.isConnecting ||
+      this.gameConfig?.trainerBotName === undefined ||
+      this.gameConfig.maxPlayers !== 2
+    )
+      return null;
+    const seated = this.players.filter((p) => !p.spectator);
+    const me = seated.find((p) => p.clientID === this.currentClientID);
+    return me === undefined
+      ? null
+      : { me, other: seated.find((p) => p !== me) ?? null };
+  }
+
+  private duoStatus(): string | null {
+    const { duo } = this;
+    if (duo === null) return null;
+    const { me, other } = duo;
+    if (other === null) return translateText("tsp_trainer.duo_waiting");
+    const name = other.username;
+    if (me.ready && other.ready) return translateText("public_lobby.started");
+    if (me.ready) return translateText("tsp_trainer.duo_wait_ready", { name });
+    return translateText(
+      other.ready ? "tsp_trainer.duo_other_ready" : "tsp_trainer.duo_both_in",
+      { name },
+    );
+  }
+
+  /** The button, once both are in; null = the usual play/spectate switch. */
+  private renderReady() {
+    const { duo } = this;
+    if (duo === null || duo.other === null) return null;
+    const ready = duo.me.ready === true;
+    return html`<button
+      type="button"
+      class="shrink-0 px-6 py-3 rounded-lg text-sm font-bold transition ${
+        ready
+          ? "bg-white/10 text-white hover:bg-white/20"
+          : "bg-[#57e6ff] text-[#05222a] hover:bg-[#8cefff]"
+      }"
+      ?disabled=${ready && duo.other.ready === true}
+      @click=${() => this.eventBus?.emit(new SendReadyEvent(!ready))}
+    >
+      ${translateText(ready ? "tsp_trainer.duo_unready" : "tsp_trainer.duo_ready")}
+    </button>`;
+  }
+
   // Play/Spectate switch. Hidden once the game is running: the player list is
   // frozen at start, so the server would refuse to seat anyone new and the
   // control would do nothing.
@@ -445,13 +494,7 @@ export class JoinLobbyModal extends BaseModal {
     const statusLabel =
       secondsRemaining === null
         ? this.isPrivateLobby()
-          ? translateText(
-              // a room of a 2v2 against our bots has no host: it starts when full
-              this.gameConfig?.trainerBotName !== undefined &&
-                this.gameConfig.maxPlayers === 2
-                ? "tsp_trainer.duo_waiting"
-                : "private_lobby.joined_waiting",
-            )
+          ? (this.duoStatus() ?? translateText("private_lobby.joined_waiting"))
           : translateText("public_lobby.waiting_for_players")
         : secondsRemaining > 0
           ? translateText("public_lobby.starting_in", {
@@ -570,7 +613,7 @@ export class JoinLobbyModal extends BaseModal {
                 >
                 <span class="text-sm font-bold text-white">${statusLabel}</span>
               </div>
-              ${this.renderSpectateToggle()}
+              ${this.renderReady() ?? this.renderSpectateToggle()}
               ${
                 maxPlayers > 0
                   ? html`

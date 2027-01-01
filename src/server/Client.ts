@@ -37,6 +37,10 @@ export class Client {
   // priority instead of Roster.connected array order.
   public seatOrder: number = 0;
 
+  // TeamStats.Pro: the players this one pressed "Ready" with (GameServer.readyKey), null = not pressed. Somebody else in
+  // the other seat makes it stale, so nobody is taken into a match with a player they did not see.
+  public readyWith: string | null = null;
+
   // Timestamp when stale-client prune disconnected this client, if any.
   public prunedAt: number | undefined = undefined;
 

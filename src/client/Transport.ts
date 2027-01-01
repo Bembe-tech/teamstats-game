@@ -39,6 +39,7 @@ import {
   ClientReportMessage,
   ClientSendLiveStatsMessage,
   ClientSendWinnerMessage,
+  ClientReadyMessage,
   ClientSpectateMessage,
   LiveStats,
   ReportReason,
@@ -60,6 +61,7 @@ import {
   SendKickPlayerIntentEvent,
   SendSetLobbyMapEvent,
   SendSetLobbyScenarioEvent,
+  SendReadyEvent,
   SendSpectateEvent,
   SendToggleGameStartTimer,
   SendUpdateGameConfigIntentEvent,
@@ -489,6 +491,12 @@ export class Transport {
         type: "spectate",
         spectator: e.spectator,
       } satisfies ClientSpectateMessage);
+    });
+    this.subscribe(SendReadyEvent, (e) => {
+      this.sendMsg({
+        type: "ready",
+        ready: e.ready,
+      } satisfies ClientReadyMessage);
     });
   }
 

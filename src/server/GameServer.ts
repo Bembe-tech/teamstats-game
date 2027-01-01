@@ -580,10 +580,50 @@ export class GameServer {
   private markFullIfAutoStarting(): void {
     if (
       (this.creatorPersistentID === undefined || this.isListed()) &&
-      this.playerCount() >= (this.gameConfig.maxPlayers ?? Infinity)
+      this.playerCount() >= (this.gameConfig.maxPlayers ?? Infinity) &&
+      this.everybodyReady()
     ) {
       this.hasReachedMaxPlayerCount = true;
     }
+  }
+
+  // TeamStats.Pro 2v2 against our bots (Bembe 2027-01-01): a full room waits until both players pressed "Ready".
+  private waitsForReady(): boolean {
+    return (
+      this.gameConfig.trainerBotName !== undefined &&
+      this.gameConfig.maxPlayers === 2
+    );
+  }
+
+  // Who sits in the full room, null while a seat is free.
+  private readyKey(): string | null {
+    const seated = this.clients.active().filter((c) => !c.spectator);
+    return seated.length === 2
+      ? seated
+          .map((c) => c.clientID)
+          .sort()
+          .join()
+      : null;
+  }
+
+  private everybodyReady(): boolean {
+    if (!this.waitsForReady()) return true;
+    const key = this.readyKey();
+    return (
+      key !== null &&
+      this.clients
+        .active()
+        .every((c) => c.spectator === true || c.readyWith === key)
+    );
+  }
+
+  private setReady(client: Client, ready: boolean): void {
+    if (this.hasStarted() || this.ended || this.hasReachedMaxPlayerCount)
+      return;
+    if (!this.waitsForReady() || client.spectator) return;
+    client.readyWith = ready ? this.readyKey() : null;
+    this.markFullIfAutoStarting();
+    this.broadcastLobbyInfo();
   }
 
   // Dispatch a control/gameplay intent from either a websocket client or the
@@ -1267,6 +1307,10 @@ export class GameServer {
       }
       case "spectate": {
         this.setSpectator(client, clientMsg.spectator);
+        break;
+      }
+      case "ready": {
+        this.setReady(client, clientMsg.ready);
         break;
       }
       case "winner": {
@@ -2525,9 +2569,17 @@ export class GameServer {
         ? this.resolveTeamIndices(friendsFor ?? friendsLookup(active))
         : undefined;
     const picks = this.scenarioPicks();
+    const readyKey = this.waitsForReady() ? this.readyKey() : null;
+    const clients = this.names.lobbyClients(viewer, active, previewTeams);
+    if (readyKey !== null)
+      for (const c of active)
+        if (!c.spectator && c.readyWith === readyKey) {
+          const entry = clients.find((x) => x.clientID === c.clientID);
+          if (entry) entry.ready = true;
+        }
     return {
       gameID: this.id,
-      clients: this.names.lobbyClients(viewer, active, previewTeams),
+      clients,
       lobbyCreatorClientID: this.lobbyCreatorID,
       gameConfig,
       startsAt: this.startsAt,
