@@ -79,6 +79,7 @@ export interface TrainerPolicy {
     openingLate?: number; // the same share for the rest of the free land
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
     defendEdge?: number; // our answer to an attack goes on into their land only with this many times what they keep at home, else it just stops the attack; 1 by default
+    defendPart?: number; // against an attack of half our army or more, only this part of our answer goes out: our troops cancel theirs one for one, at home they cost them more; 1 by default
     hydroEdge?: number; // the same for the attack behind our own hydrogen bomb; 1 by default
   };
   boats?: {
@@ -590,6 +591,7 @@ export interface TrainerAttackPlan {
   atomGold: number;
   defend: boolean;
   defendEdge: number;
+  defendPart: number;
   hydroEdge: number;
   trickle: boolean;
   tribeEvery: number | null;
@@ -674,6 +676,7 @@ export function trainerAttackPlan(
     atomGold: Math.round(clamp(learned?.atomGold, 0, 5_000_000) ?? 0),
     defend: (learned?.defend ?? 0) >= 0.5,
     defendEdge: clamp(learned?.defendEdge, 1, 5) ?? 1,
+    defendPart: clamp(learned?.defendPart, 0, 1) ?? 1,
     hydroEdge: clamp(learned?.hydroEdge, 1, 5) ?? 1,
     trickle: (learned?.trickle ?? 0) >= 0.5,
     tribeEvery: tribeEvery < 5 ? null : tribeEvery,
