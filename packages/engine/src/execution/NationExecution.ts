@@ -465,6 +465,7 @@ export class NationExecution implements Execution {
     this.attackBehavior.followUpLandings();
     this.attackBehavior.endTrainerRaid();
     this.attackBehavior.trainerPullOut();
+    this.attackBehavior.trainerAlarm();
     this.attackBehavior.trainerSea();
     this.attackBehavior.trainerHelpPartner();
     if (ticks % this.attackRate !== this.attackTick) {

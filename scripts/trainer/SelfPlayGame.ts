@@ -50,6 +50,7 @@ export interface SelfPlayGame {
   // The baiter plays like the people who beat bots 2.14 and 2.15 (2027-01-01): from this tick of
   // play on, whenever the armies are about even, all of it goes in and comes back after 3 s
   allInFrom?: number;
+  allInBack?: number; // ticks until an all-in is called back; 30 when unset
   // Only this many ticks of play (after the spawn phase); the whole game when unset.
   stopAfter?: number;
 }
@@ -73,6 +74,7 @@ function baiting(
   side: "A" | "B",
   rushAt?: number,
   allInFrom?: number,
+  allInBack = 30,
 ) {
   const start = game.ticks();
   let lastBait = 0;
@@ -83,7 +85,7 @@ function baiting(
     const now = game.ticks() - start;
     const [us, them] = side === "A" ? [a, b] : [b, a];
     if (allInFrom !== undefined) {
-      if (now - lastAllIn === 30) {
+      if (now - lastAllIn === allInBack) {
         for (const attack of us.outgoingAttacks()) {
           if (attack.target() !== them || attack.retreating()) continue;
           attack.orderRetreat();
@@ -241,7 +243,7 @@ export async function runSelfPlayGame(
   const bait =
     g.baiter === undefined
       ? null
-      : baiting(game, g.baiter, g.rushAt, g.allInFrom);
+      : baiting(game, g.baiter, g.rushAt, g.allInFrom, g.allInBack);
   while (game.ticks() < end && a.isAlive() && b.isAlive()) {
     if (bait !== null) bait(a, b);
     step();

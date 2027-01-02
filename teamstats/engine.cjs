@@ -27,7 +27,10 @@ const BOT_2_14 = "0dd9392eb057cf85590816daba62079143ee5759";
 const BOT_2_15 = "3f8738904dad6f06f48855bd2f4bab7cbf964d51";
 const BOT_2_15_DUO = "a701024d541a75f1a63abb1186ef62de6b9a1d76"; // 2.15 with the 2v2 against two bots
 const BOT_2_16 = "40151036c22671deb8e74fa521a2e5eaccf4b1de";
+const BOT_2_17 = "902af06e5b95f1c6efd9cc2ddae384d6db5a31d5";
 const ALSO_PLAYS = {
+  // the same 32 and the 4 against 2.16 in the report of 2027-01-02
+  [BOT_2_17]: [BOT_2_16, BOT_2_15_DUO, BOT_2_15, BOT_2_14, BOT_2_13],
   [BOT_2_16]: [BOT_2_15_DUO, BOT_2_15, BOT_2_14, BOT_2_13], // the same 28 and the 4 in the report of 2027-01-01
   // the 28 matches of both reports below: all the same
   [BOT_2_15_DUO]: [BOT_2_15, BOT_2_14, BOT_2_13],

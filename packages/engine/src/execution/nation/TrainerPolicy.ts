@@ -80,6 +80,9 @@ export interface TrainerPolicy {
     defend?: number; // 1 = answer attacks with the whole army, calling back attacks on bots (trainerDefend); 0 = off
     defendEdge?: number; // our answer to an attack goes on into their land only with this many times what they keep at home, else it just stops the attack; 1 by default
     defendPart?: number; // against an attack of half our army or more, only this part of our answer goes out: our troops cancel theirs one for one, at home they cost them more; 1 by default
+    alarm?: number; // ticks between looks at attacks too big for our army at home (alarmAt), each answered once at that look; 0 = only with the other decisions, every attackRate
+    alarmAt?: number; // with alarm: an attack this many times our army at home is too big; 1.05 by default. Smaller ones break on it by themselves
+    alarmPart?: number; // with alarm: this part of our answer goes out (defendPart for the others); 0.6 by default
     hydroEdge?: number; // the same for the attack behind our own hydrogen bomb; 1 by default
   };
   boats?: {
@@ -592,6 +595,9 @@ export interface TrainerAttackPlan {
   defend: boolean;
   defendEdge: number;
   defendPart: number;
+  alarm: number | null;
+  alarmAt: number;
+  alarmPart: number;
   hydroEdge: number;
   trickle: boolean;
   tribeEvery: number | null;
@@ -647,6 +653,7 @@ export function trainerAttackPlan(
   const learned = trainerPolicy(game, playerName)?.attack;
   const raidEvery = clamp(learned?.raidEvery, 0, 3000) ?? 0;
   const stackEvery = clamp(learned?.stackEvery, 0, 3000) ?? 0;
+  const alarm = Math.round(clamp(learned?.alarm, 0, 100) ?? 0);
   const tribeEvery = Math.round(clamp(learned?.tribeEvery, 0, 100) ?? 0);
   const compactShare = clamp(learned?.compactShare, 0, 0.7) ?? 0;
   const contactShare =
@@ -677,6 +684,9 @@ export function trainerAttackPlan(
     defend: (learned?.defend ?? 0) >= 0.5,
     defendEdge: clamp(learned?.defendEdge, 1, 5) ?? 1,
     defendPart: clamp(learned?.defendPart, 0, 1) ?? 1,
+    alarm: alarm < 1 ? null : alarm,
+    alarmAt: clamp(learned?.alarmAt, 0.1, 10) ?? 1.05,
+    alarmPart: clamp(learned?.alarmPart, 0, 1) ?? 0.6,
     hydroEdge: clamp(learned?.hydroEdge, 1, 5) ?? 1,
     trickle: (learned?.trickle ?? 0) >= 0.5,
     tribeEvery: tribeEvery < 5 ? null : tribeEvery,

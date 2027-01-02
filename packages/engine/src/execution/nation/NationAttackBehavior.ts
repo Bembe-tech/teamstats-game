@@ -226,6 +226,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.pendingStack = null;
     this.landings = [];
     this.strikes = new Map();
+    this.alarmed = new Set();
     this.failed = [];
     this.coastWay = null;
     this.sailing = new Map();
@@ -2295,7 +2296,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // into its land with at least that much (the attacker isn't a threat then,
   // its army is busy with us). Otherwise only cancels, as far as the reserve allows.
   // Never dips below the expand ratio: troop growth nearly stops near zero.
-  private sendRetaliation(attacker: Player): boolean {
+  private sendRetaliation(attacker: Player, answer?: number): boolean {
     let incoming = 0;
     for (const attack of this.player.incomingAttacks()) {
       if (attack.attacker() === attacker) incoming += attack.troops();
@@ -2308,7 +2309,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.player.type() === PlayerType.Nation &&
       trainerAttackPlan(this.game, this.player.name())?.defend === true
     ) {
-      return this.trainerDefend(attacker, incoming, pressing);
+      return this.trainerDefend(attacker, incoming, pressing, answer);
     }
     const troops = this.homeTroops();
     const maxTroops = this.game.config().troopCap(this.player);
@@ -2325,6 +2326,33 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return this.sendLandAttack(attacker, () => send, attacker);
   }
 
+  // TRAINER.PRO (Bloodrite, aRPvwwkv1e, 2027-01-01): 728k came at 595k at home, and the bot, which
+  // decides every 4 s, answered when 390k tiles were gone. Called every tick: looks every `alarm`
+  // ticks for an attack our army can't hold and answers it once. One it can hold breaks on it:
+  // answered at once, those left the bot with less land. Not in 2v2: there the partner sends
+  // troops for it (trainerHelpPartner). Not snapshotted, like the strikes.
+  trainerAlarm(): void {
+    if (isTrainerDuo(this.game)) return;
+    const plan = trainerAttackPlan(this.game, this.player.name());
+    if (plan === null || !plan.defend || plan.alarm === null) return;
+    if (this.game.ticks() % plan.alarm !== 0) return;
+    const incoming = this.player
+      .incomingAttacks()
+      .filter((a) => a.attacker().type() !== PlayerType.Bot && !a.retreating());
+    const seen = new Set(incoming.map((a) => a.id()));
+    for (const id of this.alarmed) if (!seen.has(id)) this.alarmed.delete(id);
+    for (const attack of incoming) {
+      if (this.alarmed.has(attack.id())) continue;
+      if (attack.troops() < this.player.troops() * plan.alarmAt) continue;
+      this.alarmed.add(attack.id());
+      if (this.player.sharesBorderWith(attack.attacker())) {
+        this.sendRetaliation(attack.attacker(), plan.alarmPart);
+      }
+      return;
+    }
+  }
+  private alarmed = new Set<string>();
+
   // TRAINER.PRO (27 replays of games humans won, 2026-11-01): humans throw nearly their
   // whole army at the bot, often with less than the bot has at home, and leave their own
   // land empty. Our reserve ratio (63% of the cap on Australia, more than the bot ever
@@ -2335,6 +2363,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     attacker: Player,
     incoming: number,
     pressing: number,
+    answer?: number,
   ): boolean {
     const need = incoming - pressing;
     if (need <= 0) return false;
@@ -2364,7 +2393,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // Mortality, Bloodrite and Miho Nishizumi (2027-01-01): all of theirs in, called back after 3 s.
     // Our whole army met it one for one and was gone, and the land fell all the same; kept at home
     // it held as much land and was three times as big after it
-    const part = incoming >= troops * 0.5 ? (plan?.defendPart ?? 1) : 1;
+    const part =
+      answer ?? (incoming >= troops * 0.5 ? (plan?.defendPart ?? 1) : 1);
     const send =
       spare >= need + attacker.troops() * (plan?.defendEdge ?? 1)
         ? spare
